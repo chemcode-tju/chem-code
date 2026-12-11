@@ -54,7 +54,47 @@ function showMedia(target, kind, name, href, signal) {
   target.replaceChildren(element);
 }
 
-export async function renderFilePreview({api,name,target,actions,signal,previewUrl,contentUrl,mediaUrl}) {
+export function quoteSelection(code, range, location) {
+  if (!range || range.collapsed || !code.contains(range.commonAncestorContainer)) return '';
+  const prefix = document.createRange();
+  prefix.selectNodeContents(code);
+  prefix.setEnd(range.startContainer, range.startOffset);
+  const start = prefix.toString().split(/\r\n?|\n/).length;
+  const text = range.toString().replace(/\r\n?/g, '\n').replace(/\n$/, '');
+  if (!text.trim()) return '';
+  const lines = text.split('\n');
+  const end = start + lines.length - 1;
+  const label = start === end ? 'L' + start : 'L' + start + '–L' + end;
+  return [location + ' · ' + label, ...lines.map(line => '> ' + line)].join('\n');
+}
+
+function enableQuote(target, actions, signal, location, appendDraft) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'file-action';
+  button.innerHTML = fileIcon('cite');
+  button.title = t('引用选中文本');
+  button.setAttribute('aria-label', button.title);
+  button.disabled = true;
+  actions.prepend(button);
+  let excerpt = '';
+  function capture() {
+    const selection = window.getSelection();
+    const code = target.querySelector('pre code');
+    excerpt = code && selection.rangeCount
+      ? quoteSelection(code, selection.getRangeAt(0), location) : '';
+    button.disabled = !excerpt;
+  }
+  document.addEventListener('selectionchange', capture, {signal});
+  button.addEventListener('mousedown', event => event.preventDefault());
+  button.onclick = () => {
+    if (!signal.aborted && excerpt) appendDraft(excerpt);
+  };
+}
+
+export async function renderFilePreview({
+  api, name, target, actions, signal, previewUrl, contentUrl, mediaUrl, location, appendDraft,
+}) {
   if (signal.aborted) return;
   const extension = name.includes('.') ? name.split('.').at(-1).toLowerCase() : '';
   const kind = Object.hasOwn(mediaKinds,extension) ? mediaKinds[extension] : null;
@@ -70,8 +110,10 @@ export async function renderFilePreview({api,name,target,actions,signal,previewU
   const data = await api(previewUrl,{signal});
   if (signal.aborted) return;
   if (data.downloadable) addDownload(actions,name,contentUrl);
-  if (data.kind === 'text') showFileText(target,name,data,signal);
-  else {
+  if (data.kind === 'text') {
+    showFileText(target,name,data,signal);
+    if (appendDraft) enableQuote(target, actions, signal, location, appendDraft);
+  } else {
     const unit = new Intl.NumberFormat(undefined,{style:'unit',unit:'byte',notation:'compact'});
     fileMessage(target,'此文件格式没有文本预览。').append(` · ${unit.format(data.size)}`);
   }

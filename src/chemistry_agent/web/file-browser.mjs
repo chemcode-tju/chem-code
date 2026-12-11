@@ -26,7 +26,7 @@ function applyFileListKeyDown(event, buttons, highlighted, {onHighlight, onSelec
   event.preventDefault();
 }
 
-export function createFileBrowser({api, session, viewer}) {
+export function createFileBrowser({api, session, viewer, appendDraft}) {
   const byId = id => document.getElementById(id);
   const layout = document.querySelector('.file-browser-layout');
   const sourceMenu = byId('file-browser-source');
@@ -300,7 +300,7 @@ export function createFileBrowser({api, session, viewer}) {
     if (backButton.getClientRects().length) backButton.focus({preventScroll:true});
     try {
       await renderFilePreview({
-        api, name, target:previewBody, actions:previewActions, signal,
+        api, name, target:previewBody, actions:previewActions, signal, location, appendDraft,
         previewUrl:endpoint('preview'), contentUrl:endpoint('content'), mediaUrl:endpoint('media'),
       });
     } catch (error) {
@@ -445,8 +445,8 @@ export function createFileBrowser({api, session, viewer}) {
       sourceMenu.value = source;
       changeSource();
     },
-    openAttachment(id, name) {
-      return showPreview(name,name,attachmentUrl(id,name),'',true);
+    openAttachment(id, name, location = name) {
+      return showPreview(name, location + ' · ' + id, attachmentUrl(id,name), '', true);
     },
     openAttachmentStructure(id, name) {
       const endpoint = attachmentUrl(id,name), href = endpoint('content');

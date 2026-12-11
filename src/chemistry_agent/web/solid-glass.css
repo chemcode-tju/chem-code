@@ -60,10 +60,13 @@ body.workspace-shell {background:var(--opaque-panel);padding:0 8px 8px 0;transit
 }
 .workspace-shell :is(#sidebar-expand,#sidebar-collapse,#tools-toggle,#inspector-close):hover {background:var(--hover);color:var(--text);}
 .workspace-shell :is(#sidebar-expand,#sidebar-collapse,#tools-toggle,#inspector-close) .icon {width:18px;height:18px;}
-.workspace-shell #new-chat {
+.workspace-shell :is(#new-chat,#research-shortcut) {
   height:36px;min-height:36px;background:transparent;border:0;box-shadow:none;
 }
-.workspace-shell #new-chat:hover {background:var(--hover);}
+.workspace-shell :is(#new-chat,#research-shortcut):hover {background:var(--hover);}
+.research-sheet {background:var(--surface);border-radius:var(--radius-panel);}
+.research-filters button[aria-pressed=true] {background:var(--selected);box-shadow:var(--state-shadow);}
+.research-query :is(.research-search,select) {background:var(--input-fill);box-shadow:var(--field-shadow);}
 .workspace-shell .inspector-launcher {gap:8px;}
 .workspace-shell .inspector-launcher button {border:1px solid var(--border);background:var(--panel);border-radius:var(--radius-control);}
 .workspace-shell .inspector-launcher button:hover {background:var(--selected);}

@@ -1,0 +1,129 @@
+"""One compact, read-only projection for the log, workflow monitors and user attention."""
+
+import json
+import math
+from functools import lru_cache
+from pathlib import Path
+from stat import S_ISREG
+
+
+def finite(value: object) -> float | int | None:
+    if type(value) is int and value.bit_length() <= 53:
+        return value
+    if type(value) is float and math.isfinite(value):
+        return value
+    return None
+
+
+def evidence(job: dict) -> dict:
+    """Never derive convergence from scheduler success or compare unlike force definitions."""
+    science = job.get("science") or {}
+    results = job.get("results") if isinstance(job.get("results"), dict) else {}
+    run = results.get("run_status") or {}
+    summary = job.get("summary") if isinstance(job.get("summary"), dict) else {}
+    values = {
+        "energy_ev": finite((results.get("total_energies") or {}).get("energy_extrapolated")),
+        "free_force": finite(summary.get("max_free_force_ev_per_angstrom")),
+        "electronic": run.get("electronic_converged"),
+        "ionic": run.get("ionic_converged") if (finite(run.get("nsw")) or 0) > 0 else None,
+    }
+    for key in ("electronic", "ionic"):
+        if not isinstance(values[key], bool):
+            values[key] = None
+    if science.get("kind") == "neb":
+        values.update(
+            neb_status=science.get("status"),
+            neb_force=finite(science.get("force")),
+            neb_target=finite(science.get("target")),
+        )
+    return {key: value for key, value in values.items() if value is not None}
+
+
+_JOB_FIELDS = (
+    "id",
+    "host",
+    "scheduler_job_id",
+    "scheduler_state",
+    "remote_directory",
+    "name",
+    "checked_at",
+    "paused",
+    "status",
+    "science",
+)
+
+
+@lru_cache(maxsize=1024)
+def indexed_plan(path: Path, signature: tuple[int, int, int, int]) -> dict:
+    """Drop scripts, file contents, histories and snapshots before retaining a revision."""
+    plan = json.loads(path.read_text())
+    nodes, runtime = [], {}
+    for node in plan["nodes"]:
+        key = node["id"]
+        state = (plan.get("runtime") or {}).get(key, {})
+        job = state.get("job") or {}
+        nodes.append(
+            {
+                "id": key,
+                "title": node.get("title") or key,
+                "parent_task": node.get("parent_task"),
+                "kind": node.get("kind"),
+                "host": job.get("host")
+                or (node.get("job") or {}).get("host")
+                or node.get("execution_host"),
+            }
+        )
+        runtime[key] = {
+            "status": state.get("status"),
+            "generic_job_id": state.get("generic_job_id"),
+            "accepted_jobs": state.get("accepted_jobs") or [],
+            "job": {name: job[name] for name in _JOB_FIELDS if name in job},
+            "evidence": evidence(job),
+        }
+    return {
+        "id": plan["id"],
+        "title": plan.get("title") or plan["id"],
+        "revision": plan.get("revision"),
+        "status": plan["status"],
+        "updated_at": plan.get("updated_at") or plan.get("created_at") or "",
+        "nodes": nodes,
+        "runtime": runtime,
+        "task_agents": frozenset(plan.get("task_agents") or {}),
+    }
+
+
+def load_indexed_plan(path: Path) -> dict | None:
+    stat = path.lstat()
+    if not S_ISREG(stat.st_mode) or path.parent.is_symlink() or path.parent.parent.is_symlink():
+        return None
+    return indexed_plan(path, (stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size))
+
+
+def read_plans(
+    root: Path,
+    sessions: dict[str, str],
+) -> tuple[list[dict], int]:
+    records = []
+    unreadable = 0
+    for session, title in sessions.items():
+        directory = root / session / "plans"
+        if not directory.is_dir() or directory.is_symlink() or directory.parent.is_symlink():
+            continue
+        for path in directory.glob("*.json"):
+            try:
+                plan = load_indexed_plan(path)
+                if not plan:
+                    continue
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                unreadable += 1
+                continue
+            records.append(
+                {
+                    **plan,
+                    "session_id": session,
+                    "session_title": title,
+                }
+            )
+    return sorted(records, key=lambda p: str(p.get("updated_at") or ""), reverse=True), unreadable

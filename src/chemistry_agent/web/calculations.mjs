@@ -54,6 +54,8 @@ export function createCalculations({ api, getSession, isBusy, toast, onConfirmed
   const detail = createStepDetail({api,reviseStep,rememberCount,onAttentionChange:refreshAttention});
   const attachments = document.getElementById("structure-attachments");
   let selectedPlan = null, selectedPlanSession = null;
+  let requestNumber = 0;
+  let focusPlan = null;
   panel.addEventListener('change', event=>{if(event.target.matches('[data-plan-select]')){selectedPlan=event.target.value;try{sessionStorage.setItem('chemistry.selectedPlan.'+session,selectedPlan);}catch{}detail.close();render();}});
   let enabled = false, session = null, selected = [], records = null, pending = false;
   const path = (id) => `/api/automation/chat/${encodeURIComponent(id)}`;
@@ -203,7 +205,8 @@ export function createCalculations({ api, getSession, isBusy, toast, onConfirmed
     const target = event.target.closest('button[data-open-kind]');
     if (target) openStructure(target.dataset.openKind, target.dataset.openId, target.dataset.openName);
   });
-  async function refresh() {
+  async function refresh({selectPlan} = {}) {
+    const token = ++requestNumber;
     const id = getSession();
     if (!enabled || !id) {
       records = null;
@@ -215,12 +218,15 @@ export function createCalculations({ api, getSession, isBusy, toast, onConfirmed
     }
     if (session !== id) { selected = []; drawAttachments(); }
     session = id;
-    const response = await api(`${path(id)}/artifacts`).catch(error => {
-      if (id === getSession() && !records) status.textContent = '未能读取计算方案。';
+    const suffix = focusPlan ? '?focus=' + encodeURIComponent(focusPlan) : '';
+    const response = await api(path(id) + '/artifacts' + suffix).catch(error => {
+      if (token === requestNumber && id === getSession() && !records) status.textContent = '未能读取计算方案。';
       throw error;
     });
-    if (id !== getSession()) return;
+    if (token !== requestNumber || id !== getSession()) return;
     records = response;
+    if (records.unreadable) toast(t('部分方案记录暂时无法读取。'));
+    if (selectPlan) { selectedPlan = selectPlan; selectedPlanSession = id; }
     status.textContent = '暂无计算方案';
     onPlans?.(id,records.plans || []);
     void refreshProgress?.(id);
@@ -346,20 +352,35 @@ export function createCalculations({ api, getSession, isBusy, toast, onConfirmed
   async function refreshLive() {
     const id = getSession();
     if (!enabled || !id || pending || polling || document.hidden) return;
+    if (!records) {
+      if (session === id) await refresh().catch(() => {});
+      return;
+    }
     polling = true;
     void refreshProgress?.(id);
     try {
-      const data = await api(`${path(id)}/events`);
-      if (id !== getSession() || !records) return;
-      if (data.latest_report) await syncReport(id,data.latest_report);
-      if (id !== getSession() || !records) return;
-      const graphData=await api(`${path(id)}/workflows`);
-      if(id!==getSession() || !records) return;
-      const graphChanged=JSON.stringify(records.plans)!==JSON.stringify(graphData.plans)
-        || JSON.stringify(records.task_agent_presets)!==JSON.stringify(graphData.task_agent_presets);
-      records.plans=graphData.plans;
-      records.task_agent_presets=graphData.task_agent_presets;
-      onPlans?.(id,records.plans || []);
+      const snapshot = records;
+      const params = new URLSearchParams();
+      if (snapshot.version) params.set('since', snapshot.version);
+      if (focusPlan) params.set('focus', focusPlan);
+      const [graphData, data] = await Promise.all([
+        api(path(id) + '/workflows?' + params),
+        snapshot.legacy_monitor === false ? null : api(path(id) + '/events'),
+      ]);
+      if (id !== getSession() || records !== snapshot) return;
+      if (data?.latest_report) await syncReport(id, data.latest_report);
+      if (id !== getSession() || records !== snapshot) return;
+      const graphChanged = !graphData.unchanged;
+      if (graphChanged) {
+        if (graphData.unreadable && !records.unreadable) toast(t('部分方案记录暂时无法读取。'));
+        Object.assign(records, graphData);
+        onPlans?.(id, records.plans);
+      }
+      if (!data) {
+        if (graphChanged) render();
+        await refreshVisibleCount(id);
+        return;
+      }
       const changes = Object.entries(data.jobs).some(([id, job]) => {
         const previous = records.live_jobs?.[id];
         return !previous || progressSignature(previous) !== progressSignature(job) || renderTaskStatus(previous, records.recovery?.[id]) !== renderTaskStatus(job, data.recovery?.[id]) || Boolean(previous.output_structure) !== Boolean(job.output_structure);
@@ -378,6 +399,21 @@ export function createCalculations({ api, getSession, isBusy, toast, onConfirmed
 
   return {
     refresh, drawStructures,
+    async openStep(item, {fromProgress = false} = {}) {
+      if (item.session !== getSession()) return;
+      focusPlan = item.plan;
+      if (!fromProgress) await refresh({selectPlan:item.plan});
+      if (item.session !== getSession() || focusPlan !== item.plan) return;
+      const plan = records?.plans?.find(value => value.id === item.plan);
+      const node = plan?.nodes.find(value => value.id === item.node);
+      if (!node || (plan.revision ?? null) !== item.revision || (item.job_id && item.job_id !==
+          (plan.runtime[node.id]?.generic_job_id || plan.runtime[node.id]?.job?.id))) {
+        throw new Error(t('事项已更新，请查看当前对话。'));
+      }
+      if (selectedPlan !== plan.id) { selectedPlan = plan.id; render(); }
+      try { sessionStorage.setItem('chemistry.selectedPlan.' + session, selectedPlan); } catch {}
+      detail.openGeneral(plan, node, path(session), attention.items || []);
+    },
     async openAttention(item) {
       await refresh();
       const plan=records?.plans?.find(row=>row.id===item.plan);
@@ -395,6 +431,7 @@ export function createCalculations({ api, getSession, isBusy, toast, onConfirmed
     enabled(value) {
       enabled = value;
       if (enabled) return;
+      requestNumber++;
       detail.close();
       selected = [];
       records = null;
@@ -407,6 +444,8 @@ export function createCalculations({ api, getSession, isBusy, toast, onConfirmed
     selectedIds() { return selected.map((item) => item.id); },
     clearSelection() { selected = []; drawAttachments(); },
     reset(nextSession = null) {
+      requestNumber++;
+      focusPlan = null;
       knownSteps.clear(); detail.close();
       captureMaps(panel,{suspend:true,dispose:true}); panel.replaceChildren();
       selected = []; records = null; session = null;

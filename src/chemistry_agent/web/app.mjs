@@ -1,5 +1,6 @@
 import {createAttention, createDelivery, createSideChat, createTargetMenu, guidanceRows} from "./chat-workspace.mjs";
 import { externalContextView } from "./external-context.mjs";
+import {createResearch, recentResearch} from './research.mjs';
 import {createWorkspaceFiles} from "./workspace-files.mjs";
 import {createFileBrowser} from "./file-browser.mjs";
 import {userQuestions} from './user-questions.mjs';
@@ -43,6 +44,7 @@ const monitorTasks = initMonitorWakes(() => state.sessionId);
 const jobBoard = initJobBoard();
 const workspaces = {
   chat: {path:"/", entry:"chat-workspace-entry", panel:"chat-panel", heading:"conversation-title"},
+  research: {path:"/research", entry:"research-entry", panel:"research-page", heading:"research-heading"},
   monitor: {path:"/monitor", entry:"job-monitor-entry", panel:"queue-page", heading:"queue-heading"},
   tasks: {path:"/monitor/tasks", entry:"monitor-tasks-entry", panel:"monitor-tasks-page", heading:"monitor-tasks-heading"},
   board: {path:"/monitor/board", entry:"job-board-entry", panel:"job-board-page", heading:"job-board-heading"},
@@ -76,7 +78,50 @@ const inspectorTabs = initInspectorTabs(open => {
 const selectInspectorTab = inspectorTabs.select;
 const viewer = createStructureBridge({selectTab:selectInspectorTab, toast});
 const structureDocuments = createStructureDocuments({inspector:inspectorTabs, toast});
-const fileBrowser = createFileBrowser({api, session:()=>state.sessionId, viewer:structureDocuments});
+function appendDraft(text) {
+  const field = $("message-input");
+  if (state.loading || field.disabled) return;
+  const updated = field.value + (field.value ? "\n\n" : "") + text;
+  if (updated.length > (field.maxLength > 0 ? field.maxLength : 20000)) {
+    toast(t("草稿过长，请缩短选区。"));
+    return;
+  }
+  field.value = updated;
+  field.dispatchEvent(new Event("input", {bubbles:true}));
+  if (!splitWorkspace.matches) setInspectorOpen(false);
+  field.focus();
+  field.setSelectionRange(updated.length, updated.length);
+  field.scrollTop = field.scrollHeight;
+}
+const fileBrowser = createFileBrowser({api, session:()=>state.sessionId, viewer:structureDocuments, appendDraft});
+const research = createResearch({
+  api, toast, appendDraft,
+  navigate: () => setWorkspace('research', {navigate:true}),
+  start() {
+    if (state.busy || state.loading || chatModels.saving) return;
+    setWorkspace('chat', {navigate:true, chatSession:null});
+    newConversation({restoreSavedDraft:true});
+  },
+  async open(item) {
+    if (navigationLocked()) {
+      toast(t('对话正在处理请求，请稍后打开。'));
+      return;
+    }
+    await openWorkspaceSession(item.session, item.plan);
+    if (state.sessionId !== item.session || activeWorkspace !== 'chat') return;
+    if (item.file_id) {
+      if (isStructureName(item.name)) fileBrowser.openAttachmentStructure(item.file_id, item.name);
+      else {
+        selectInspectorTab('file');
+        await fileBrowser.openAttachment(item.file_id, item.name, item.path);
+      }
+    } else if (item.plan) {
+      selectInspectorTab('calculation');
+      await calculations.openStep(item);
+    }
+  },
+});
+$("compare-session").onclick = () => research.filterSession(state.sessionId);
 const sideChat = createSideChat({api,state,markdown,toast});
 const delivery = createDelivery({api,state,toast,sync:syncChat,save:saveDraft});
 const targetMenu = createTargetMenu({api,state,toast,openFolder(data){
@@ -133,6 +178,10 @@ async function syncReport(id,event) {
   }
 const progressFeed=createProgressFeed({
   api,getSession:()=>state.sessionId,markdown,
+  onStep(item) {
+    selectInspectorTab('calculation');
+    void calculations.openStep(item, {fromProgress:true}).catch(error => toast(error.message));
+  },
   async onFinal(id,key) {
     await syncReport(id,key);
     if(id!==state.sessionId) return false;
@@ -142,7 +191,10 @@ const progressFeed=createProgressFeed({
 });
 const calculations = createCalculations({
   syncReport, refreshProgress:id=>progressFeed.refresh(id),
-  onPlans:(id,plans)=>progressFeed.setPlans(id,plans),
+  onPlans(id, plans) {
+    progressFeed.setPlans(id, plans);
+    $("compare-session").hidden = !id || !plans.length;
+  },
   reviseStep(id,title,planRevision) {
     const field = $("message-input");
     if (!splitWorkspace.matches) setInspectorOpen(false);
@@ -236,6 +288,7 @@ function syncDrawerAccessibility() {
 function setWorkspace(name, {navigate = false, focus = false, chatSession = state.sessionId} = {}) {
   if (name === activeWorkspace) {
     if (name === "memory" && !navigate) void memoryWorkspace.activate(location.search);
+    if (name === "research" && !navigate) research.activate();
     return;
   }
   const workspace = workspaces[name];
@@ -249,6 +302,7 @@ function setWorkspace(name, {navigate = false, focus = false, chatSession = stat
     setInspectorOpen(false, {focus:false,persist:false});
   }
   if (activeWorkspace === "memory") memoryWorkspace.closeDialogs();
+  if (activeWorkspace === "research") research.deactivate();
   activeWorkspace = name;
   for (const [key, view] of Object.entries(workspaces)) {
     $(view.panel).hidden = name !== key;
@@ -263,6 +317,7 @@ function setWorkspace(name, {navigate = false, focus = false, chatSession = stat
   if (name === "tasks") void monitorTasks.load();
   if (chat && restoreChatInspector) setInspectorOpen(true, {focus:false,persist:false});
   if (name === "memory") void memoryWorkspace.activate(location.search);
+  if (name === "research") research.activate();
   if (focus) $(workspace.heading).focus({preventScroll:true});
 }
 
@@ -270,10 +325,11 @@ function workspaceForPath(path) {
   return Object.keys(workspaces).find(name => workspaces[name].path === path) || "chat";
 }
 
-async function openWorkspaceSession(session) {
+async function openWorkspaceSession(session, plan = null) {
   if (state.busy) return;
   setWorkspace("chat", {navigate:true,chatSession:session});
-  if (session !== state.sessionId) await selectSession(session);
+  if (session !== state.sessionId) await selectSession(session, false, plan);
+  else if (plan) await refreshHealth();
   $("conversation-title").focus({preventScroll:true});
 }
 
@@ -408,8 +464,12 @@ function closeDrawers() {
   setSidebarDrawer(false);
 }
 
+function navigationLocked() {
+  return state.busy || state.loading || chatModels?.saving || calculations.busy();
+}
+
 function updateControls() {
-  const locked = state.busy || state.loading || chatModels?.saving || calculations.busy();
+  const locked = navigationLocked();
   const external = state.health?.agent_backend && state.health.agent_backend !== "builtin";
   const view = nativeContext ? externalContextView(nativeContext) : null;
   $("compact-context").hidden = !state.sessionId || (external && !view?.manual);
@@ -428,6 +488,7 @@ function updateControls() {
   $("send-button").title = sendLabel;
   $("send-button").setAttribute("aria-label", sendLabel);
   $("new-chat").disabled = locked;
+  $("research-new").disabled = locked;
   $("new-project").disabled = locked;
   document.querySelectorAll("[data-new-in]").forEach((button) => { button.disabled = locked; });
   document.querySelectorAll(".session-button,.suggestion-card").forEach((button) => { button.disabled = locked; });
@@ -514,8 +575,10 @@ async function refreshSessions(append = false) {
   const [sessions, projects] = await Promise.all([api(`/sessions?limit=50&offset=${offset}`), api("/api/projects")]);
   if (accountVersion !== state.accountVersion) return;
   projectNavigation.accept(projects);
+  research.projects(projects);
   state.sessions = append ? [...state.sessions, ...sessions] : sessions;
   state.hasMore = sessions.length === 50;
+  recentResearch(state.sessions);
   void attention.refresh();
   renderSessions();
 }
@@ -657,7 +720,7 @@ function renderConversation(scroll = true) {
   updateControls();
 }
 
-async function selectSession(id, quiet = false) {
+async function selectSession(id, quiet = false, plan = null) {
   const openedAt = performance.now();
   if (state.busy) return;
   if(state.sessionId && !state.loading) chatPositions.set(state.sessionId,$("chat-scroll").scrollTop);
@@ -678,12 +741,13 @@ async function selectSession(id, quiet = false) {
   setSidebarDrawer(false);
   if (inspectorSession !== id) restoreInspector(id);
   // Loading model catalogs must never gate reading a saved conversation.
-  void Promise.allSettled([chatModels.loadSession(id), refreshHealth()]).then(() => {
+  const health = refreshHealth();
+  void Promise.allSettled([chatModels.loadSession(id), health]).then(() => {
     if (navigation !== state.navigation || state.sessionId !== id) return;
     state.metadataLoading = false;
     $("conversation").dataset.metadataLoadedMs = String(Math.round(performance.now() - openedAt));
     updateControls();
-    if (!state.loading) void calculations.refresh().catch(() => {});
+    if (!plan && !state.loading) void calculations.refresh().catch(() => {});
     void chatModels.refresh(false);
   });
   try {
@@ -726,9 +790,10 @@ async function selectSession(id, quiet = false) {
       $("conversation").dataset.readyMs = String(Math.round(performance.now() - openedAt));
       renderSessions();
       void syncChat();
-      if (!state.metadataLoading) void calculations.refresh().catch(() => {});
+      if (!plan && !state.metadataLoading) void calculations.refresh().catch(() => {});
       void workspaceFiles.refresh();
       void refreshContext();
+      if (plan) await health;
     }
   }
 }
@@ -832,7 +897,7 @@ const streamed = liveAnswer({
 let syncingChat = false;
 async function syncChat() {
   const id = state.sessionId, generation = state.navigation;
-  if (!id || state.loading || state.busy || syncingChat) return;
+  if (!id || state.loading || state.busy || syncingChat || document.hidden) return;
   syncingChat = true;
   try {
     const receipt = await api(`/sessions/${id}/chat-requests?compact=true`);
@@ -876,6 +941,12 @@ async function syncChat() {
 }
 setInterval(syncChat, 2000);
 window.addEventListener("focus", syncChat);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && $("login-screen").hidden) {
+    void syncChat();
+    void refreshHealth();
+  }
+});
 window.addEventListener("pagehide", () => saveDraft());
 
 async function sendChat(message, context = "", files = uploads.files, retryRequest = null) {
@@ -1084,8 +1155,10 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+window.addEventListener("languagechange", () => recentResearch(state.sessions));
+
 function showLogin(message = "") {
-  sideChat.reset(); attention.reset(); targetMenu.clear(); state.receipts=[];
+  sideChat.reset(); attention.reset(); targetMenu.clear(); research.reset(); state.receipts=[];
   $("workspace-settings").close();
   memoryWorkspace.reset();
   chatPositions.clear();progressFeed.reset();
@@ -1225,7 +1298,7 @@ globalThis.__chemDesktopCommand = (command) => {
   return false;
 };
 initialize();
-setInterval(() => { if ($("login-screen").hidden) refreshHealth(); }, 30000);
+setInterval(() => { if (!document.hidden && $("login-screen").hidden) refreshHealth(); }, 30000);
 
 function setMeter(percent = null) {
   const ring = $("context-ring");
@@ -1336,7 +1409,7 @@ $("compact-context").onclick = async () => {
 };
 setInterval(async () => {
   if (document.hidden || !state.sessionId || state.loading || contextPolling) return;
-  if (state.health?.agent_backend === 'builtin') return;
+  if (state.health?.agent_backend === 'builtin' || activeWorkspace !== 'chat') return;
   contextPolling = true;
   try { await refreshContext(); } finally { contextPolling = false; }
 }, 4000);

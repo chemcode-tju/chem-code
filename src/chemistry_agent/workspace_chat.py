@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-from functools import lru_cache
 from pathlib import Path
 from uuid import UUID, uuid5
 
@@ -14,6 +13,7 @@ from chemistry_agent.backends.service import BackendSettings
 from chemistry_agent.backends.side_chat import SIDE_PROMPT, native_side_answer
 from chemistry_agent.errors import AgentError
 from chemistry_agent.platform.attention import pending_actions
+from chemistry_agent.platform.plan_index import read_plans
 from chemistry_agent.schemas import StrictModel
 
 router = APIRouter()
@@ -158,24 +158,13 @@ async def ask_side(session_id: UUID, body: SideQuestion, request: Request) -> di
         raise AgentError("side_failed", error, 502) from exc
 
 
-@lru_cache(maxsize=256)
-def active_plan(path: Path, modified_ns: int) -> dict | None:
-    """Parse changed platform snapshots once; terminal plans need no attention query."""
-    plan = json.loads(path.read_text())
-    return None if plan["status"] in {"draft", "stopping", "stopped", "completed"} else plan
-
-
 def session_plans(root: Path, sessions: dict[str, str]) -> list[tuple[str, dict]]:
-    plans = []
-    for session in sessions:
-        for path in (root / session / "plans").glob("*.json"):
-            try:
-                plan = active_plan(path, path.stat().st_mtime_ns)
-            except FileNotFoundError:
-                continue
-            if plan:
-                plans.append((session, plan))
-    return plans
+    plans, _ = read_plans(root, sessions)
+    return [
+        (plan["session_id"], plan)
+        for plan in plans
+        if plan["status"] not in {"draft", "stopping", "stopped", "completed"}
+    ]
 
 
 @router.get("/api/chat/attention")

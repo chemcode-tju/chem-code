@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from stat import S_ISREG
 from uuid import UUID
 
 from chemistry_agent.errors import AgentError
@@ -39,12 +40,20 @@ class RecordRepository:
             raise AgentError("artifact_not_found", "当前工作空间中不存在该记录。", 404)
         return json.loads(path.read_text())
 
+    def record_files(self, session: str, kind: str) -> list[tuple[Path, os.stat_result]]:
+        """Keep the exact metadata used to order and identify atomic record revisions."""
+        files = []
+        for path in self.directory(session, kind).glob("*.json"):
+            try:
+                stat = path.lstat()
+                if S_ISREG(stat.st_mode):
+                    files.append((path, stat))
+            except FileNotFoundError:
+                continue
+        return sorted(files, key=lambda item: (item[1].st_mtime_ns, item[0].name), reverse=True)
+
     def list_records(
         self, session_id: str, kind: str, offset: int = 0, limit: int = 100
     ) -> list[dict]:
-        paths = sorted(
-            self.directory(session_id, kind).glob("*.json"),
-            key=lambda path: path.stat().st_mtime,
-            reverse=True,
-        )
-        return [json.loads(path.read_text()) for path in paths[offset : offset + limit]]
+        files = self.record_files(session_id, kind)
+        return [json.loads(path.read_text()) for path, _ in files[offset : offset + limit]]

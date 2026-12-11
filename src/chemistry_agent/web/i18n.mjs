@@ -1,5 +1,70 @@
 // Translate presentation only. User messages, names, file contents and model output are excluded.
 const messages = {
+  "对话正在处理请求，请稍后打开。":"A request is in progress. Try opening this conversation again shortly.",
+  "计算对照":"Calculation comparison",
+  "全部项目":"All projects",
+  "按项目筛选":"Filter by project",
+  "研究台账":"Research log",
+  "选择对照":"Select for comparison",
+  "检索研究记录":"Search research records",
+  "主机与调度":"Host and scheduler",
+  "科学证据":"Scientific evidence",
+  "研究起点":"Start research",
+  "最近研究":"Recent research",
+  "步骤状态":"Step status",
+  "成果文件":"Output files",
+  "对照本次计算":"Compare this calculation",
+  "清除对话筛选":"Clear conversation filter",
+  "清空选择":"Clear selection",
+  "刷新台账":"Refresh research log",
+  "需复核":"Needs review",
+  "步骤完成":"Step complete",
+  "按步骤筛选":"Filter steps",
+  "方案更新":"Plan updated",
+  "方案版本":"Plan revision",
+  "记录类型":"Record type",
+  "返回列表":"Back to list",
+  "导出 CSV":"Export CSV",
+  "对照所选":"Compare selected",
+  "搜索步骤、作业号或主机…":"Search steps, job IDs or hosts…",
+  "搜索项目或对话…":"Search projects or conversations…",
+  "搜索文件名、路径或对话…":"Search file names, paths or conversations…",
+  "暂无计算步骤":"No calculation steps yet",
+  "正在读取记录…":"Loading records…",
+  "没有匹配的研究记录":"No matching records",
+  "引用选中文本":"Quote selected text",
+  "草稿过长，请缩短选区。":"Draft too long. Select a shorter passage.",
+  "自由原子最大力":"Max force on free atoms",
+  "NEB 阈值":"NEB target",
+  "NEB 验收":"NEB acceptance",
+  "作业号":"Job ID",
+  "收敛":"Converged",
+  "吸附位点筛选":"Site screening",
+  "NEB 路径复核":"NEB review",
+  "轨迹分析":"Trajectory analysis",
+  "电子":"Electronic",
+  "离子":"Ionic",
+  "全原子最大力":"Max force on all atoms",
+  "模拟时间":"Simulation time",
+  "瞬时温度":"Instantaneous temperature",
+  "历史尝试":"Past attempt",
+  "调度状态":"Scheduler status",
+  "任务采纳":"Task selection",
+  "正在读取本地输出…":"Reading local outputs…",
+  "无可用记录":"No records available",
+  "本地输出":"Local outputs",
+  "方案状态":"Plan status",
+  "读取失败":"Read failed",
+  "已取回":"Retrieved",
+  "当前工作区无法访问本机计算方案。":"Local calculation plans are unavailable in this workspace.",
+  "无法读取已取回的计算记录。":"Could not read the retrieved calculation records.",
+  "加载更多":"Load more",
+  "未收敛":"Unconverged",
+  "对话":"Conversation",
+  "全部":"All",
+  "请根据我提供的表面结构和吸附物设计位点筛选方案。列出对称不等价位点、覆盖度、参考态、约束与收敛检查，先让我确认方案。":"Design an adsorption site screening plan for the surface and adsorbate I provide. List symmetry-inequivalent sites, coverage, reference states, constraints and convergence checks. Wait for me to confirm the plan.",
+  "请复核 NEB 路径的端点、原子顺序、周期边界与各像能量，逐项检查投影力和验收阈值。区分调度结果与科学收敛，列出缺失的证据。":"Review the NEB endpoints, atom ordering, periodic boundaries and image energies. Check projected forces against the acceptance thresholds. Report scheduler outcomes separately from scientific convergence and list missing evidence.",
+  "请检查轨迹格式、时间步长、周期边界和采样区间。先确认平衡段与原子分组，再设计 RDF 和氢键寿命分析，标明单位和统计误差。":"Check the trajectory format, time step, periodic boundaries and sampling interval. Confirm equilibration and atom groups with me before designing RDF and hydrogen bond lifetime analyses. Include units and statistical uncertainty.",
   "定时任务已变更，请重新打开任务查看最新设置。":"This schedule changed. Reopen it to view the latest settings.",
   "唤醒事件回执":"Wake event receipts","设置定时任务":"Set scheduled task","管理定时任务":"Manage scheduled tasks",
   "监控任务":"Monitoring tasks",
@@ -976,6 +1041,7 @@ function updateDocumentTitle() {
   if(document.body?.classList.contains('terminal-window'))return;
   const page = {
     '/memory':'科研记忆',
+    '/research':'研究台账',
   }[location.pathname] || (document.querySelector('[data-panel],#workspace-settings[open]') ? '设置' : '');
   const title = page ? `${t(page)} · Chem Code` : 'Chem Code';
   if (document.title !== title) document.title = title;
@@ -995,7 +1061,10 @@ if (typeof document !== 'undefined') {
     }
     for (const root of roots) {
       if (!root.isConnected) continue;
-      if ([...roots].some(parent=>parent!==root && parent.contains?.(root))) continue;
+      // A large plan can insert hundreds of siblings in the same batch.
+      let ancestor = root.parentNode;
+      while (ancestor && !roots.has(ancestor)) ancestor = ancestor.parentNode;
+      if (ancestor) continue;
       translateSubtree(root);
     }
     updateDocumentTitle();

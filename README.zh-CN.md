@@ -30,6 +30,7 @@
 
 - **原生 macOS 桌面端与本地隔离** — Apple Silicon 独立安装包内置 Python、RDKit、ASE、SciPy 与 SSH 运行时。无需注册登录 Chem Code，首次打开自动检测本机已授权的 Codex / Antigravity，按系统账户与所选目录隔离工作区数据。
 - **研究对话与多 Agent 协作** — 支持项目文件夹管理、多文件与结构附件、本地 RDKit 工具及多种模型后端（Codex、Antigravity、ChatGPT、DeepSeek 及 OpenAI 兼容服务）。支持配置执行预设，按步骤分配负责人或在对话群组中署名交接。
+- **研究台账** — 按 ⌘K 或 Ctrl+K 跨会话搜索作业号、步骤和成果文件。可跨检索勾选对照，导出含单位和来源标识的 CSV，或把日志选区与行号带回草稿。详见[使用说明](docs/research-log.md)。
 - **多步依赖方案与科学收敛核查** — 在画布与看板视图间切换管理依赖图，通过本机 SSH / Slurm 并行推进独立分支（无需 AiiDA）。内置 VASP / LAMMPS 能量与受力收敛曲线，严格区分调度完成与科学收敛。
 - **内嵌三维结构与轨迹查看器** — 在右侧研究面板集成 Atom Lens WebGL 查看器，支持 POSCAR、CONTCAR、XDATCAR、extxyz、LAMMPS 与 GROMACS 结构及多帧轨迹播放、晶胞显示与几何测量。
 - **Slurm 作业看板与算力统计** — 提供近一年作业提交热力图、当前运行/排队快照、终态分布、提交时段直方图，以及按卡型汇总的 CPU 核时与 GPU 小时消耗。

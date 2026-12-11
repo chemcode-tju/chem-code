@@ -1,5 +1,7 @@
 """Browser confirmation is authoritative; no LLM tool can submit a job."""
 
+import asyncio
+import hashlib
 import json
 from pathlib import Path
 from typing import Literal
@@ -39,15 +41,49 @@ async def upload_structure(session_id: UUID, body: ImportInput, request: Request
     return await chat.import_structure(body, ToolContext(str(session_id), str(uuid4())))
 
 
-@router.get("/{session_id}/artifacts")
-async def artifacts(session_id: UUID, request: Request) -> dict:
-    chat = await session_chat(request, session_id)
-    identifier = str(session_id)
-    monitor = getattr(request.app.state, "task_monitor", None)
+def workflow_snapshot(
+    chat: CalculationChat,
+    session: str,
+    agents: list[dict],
+    since: str | None = None,
+    focus: UUID | None = None,
+) -> dict:
+    """Avoid decoding scripts, histories and large plan outputs on an unchanged poll."""
+    files = chat.records.record_files(session, "plans")
+    window = files[:100]
+    if focus:
+        window.extend(item for item in files[100:] if item[0].stem == str(focus))
+    signatures = [
+        (path.name, stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+        for path, stat in window
+    ]
+    version = hashlib.sha256(json.dumps([signatures, agents]).encode()).hexdigest()
+    if since == version:
+        return {"version": version, "unchanged": True}
+    plans = []
+    for path, _ in window:
+        try:
+            plans.append(chat.plans.public(json.loads(path.read_text())))
+        except (OSError, ValueError, KeyError, AttributeError, TypeError):
+            # Keep other plans available. An incomplete response must not be cached.
+            continue
+    unreadable = len(window) - len(plans)
+    return {
+        "version": None if unreadable else version,
+        "unreadable": unreadable,
+        "plans": plans,
+        "task_agent_presets": agents,
+    }
+
+
+def artifact_snapshot(
+    chat: CalculationChat, identifier: str, agents: list[dict], monitor, focus: UUID | None
+) -> dict:
+    """Read local files and synchronous monitor storage off the ASGI event loop."""
     snapshots = monitor.events.snapshots(identifier) if monitor else {}
     return {
-        "plans": request.app.state.platform.plans.records(identifier),
-        "task_agent_presets": await presets(request.app.state.store),
+        **workflow_snapshot(chat, identifier, agents, focus=focus),
+        "legacy_monitor": bool(monitor),
         "analyses": chat.list_records(identifier, "analyses"),
         "live_jobs": snapshots,
         "monitor": monitor.events.inbox(identifier, limit=1)["monitor"] if monitor else {},
@@ -70,6 +106,20 @@ async def artifacts(session_id: UUID, request: Request) -> dict:
             for item in chat.directory(identifier, "submissions").glob("*.json")
         },
     }
+
+
+@router.get("/{session_id}/artifacts")
+async def artifacts(session_id: UUID, request: Request, focus: UUID | None = None) -> dict:
+    chat = await session_chat(request, session_id)
+    agents = await presets(request.app.state.store)
+    return await asyncio.to_thread(
+        artifact_snapshot,
+        chat,
+        str(session_id),
+        agents,
+        getattr(request.app.state, "task_monitor", None),
+        focus,
+    )
 
 
 @router.get("/{session_id}/plans/{preview_id}/steps/{stage}/{file}")
@@ -232,12 +282,15 @@ async def session_events(session_id: UUID, request: Request) -> dict:
 
 
 @router.get("/{session_id}/workflows")
-async def workflow_plans(session_id: UUID, request: Request) -> dict:
+async def workflow_plans(
+    session_id: UUID,
+    request: Request,
+    since: str | None = Query(None, max_length=64),
+    focus: UUID | None = None,
+) -> dict:
     chat = await session_chat(request, session_id)
-    return {
-        "plans": chat.plans.records(str(session_id)),
-        "task_agent_presets": await presets(request.app.state.store),
-    }
+    agents = await presets(request.app.state.store)
+    return await asyncio.to_thread(workflow_snapshot, chat, str(session_id), agents, since, focus)
 
 
 @router.get("/{session_id}/workflows/{plan_id}/artifacts/{node_id}/{filename:path}")

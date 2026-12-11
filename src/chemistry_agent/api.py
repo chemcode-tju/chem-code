@@ -261,10 +261,12 @@ def create_app(
     from chemistry_agent.guidance import router as guidance_router
     from chemistry_agent.hosting.routes import router as hosting_router
     from chemistry_agent.hosting.terminal import router as terminal_router
+    from chemistry_agent.research import router as research_router
     from chemistry_agent.workspace_chat import router as workspace_chat_router
 
     app.include_router(guidance_router)
     app.include_router(workspace_chat_router)
+    app.include_router(research_router)
     app.include_router(terminal_router)
     app.include_router(hosting_router)
     app.include_router(structures_router)
@@ -346,6 +348,7 @@ def create_app(
 
     @app.get("/", include_in_schema=False)
     @app.get("/memory", include_in_schema=False)
+    @app.get("/research", include_in_schema=False)
     async def index():
         return FileResponse(WEB_DIRECTORY / "index.html")
 

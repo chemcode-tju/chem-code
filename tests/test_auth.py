@@ -75,6 +75,10 @@ async def test_accounts_cannot_read_or_write_each_others_conversations(settings_
         assert len((await alice.get(f"/sessions/{session_id}")).json()["messages"]) == 2
         bob_data = (await bob.post("/chat", json={"message": "Bob 的私有问题"})).json()
         assert (await alice.get("/sessions/" + bob_data["session_id"])).status_code == 404
+        log = (await alice.get("/api/research")).raise_for_status().json()
+        assert log["category"] == "sessions" and not log["steps_available"]
+        assert [item["session"] for item in log["items"]] == [session_id]
+        assert (await bob.get("/api/research?category=steps")).status_code == 403
         # Ownership is resolved server-side; a supplied owner_id is never accepted.
         assert (
             await bob.post(
@@ -85,6 +89,7 @@ async def test_accounts_cannot_read_or_write_each_others_conversations(settings_
         assert (await alice.post("/auth/logout")).status_code == 204
         assert (await alice.get("/sessions")).status_code == 401
         assert (await bob.get("/sessions")).status_code == 200
+        assert (await alice.get("/api/research")).status_code == 401
 
 
 async def test_cookie_properties_revocation_and_tokens_are_hashed(settings_factory):

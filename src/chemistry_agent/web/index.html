@@ -27,6 +27,7 @@
   <script type="module" src="/assets/choices.mjs"></script>
 <link rel="stylesheet" href="/assets/agent-controls.css">
   <link rel="stylesheet" href="/assets/chat-surface.css">
+  <link rel="stylesheet" href="/assets/research.css">
   <link rel="stylesheet" href="/assets/solid-glass.css">
   <link rel="stylesheet" href="/assets/job-monitor.css">
   <link rel="stylesheet" href="/assets/job-board.css">
@@ -42,6 +43,7 @@
     <nav class="workspace-rail" aria-label="功能区">
       <a id="rail-brand" class="icon-button workspace-rail-brand" href="/" aria-label="Chem Code 首页" title="Chem Code"><svg class="icon brand-icon" viewBox="2 15 94 72" aria-hidden="true"><use href="/assets/favicon.svg?v=cat-02#chem-code"/></svg></a>
       <a id="chat-workspace-entry" class="icon-button" href="/" aria-label="对话" title="对话" aria-current="page"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chat"/></svg></a>
+      <a id="research-entry" class="icon-button" href="/research" aria-label="研究台账" title="研究台账" aria-keyshortcuts="Meta+k Control+k"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-find"/></svg></a>
       <div class="workspace-rail-section">
         <a id="job-monitor-entry" class="icon-button" href="/monitor" title="作业监控" aria-label="作业监控" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-queues"/></svg></a>
         <a id="monitor-tasks-entry" class="icon-button" href="/monitor/tasks" title="监控任务" aria-label="监控任务" aria-controls="monitor-tasks-page" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-clock"/></svg></a>
@@ -61,6 +63,7 @@
         <button class="icon-button" id="sidebar-collapse" type="button" title="折叠侧栏" aria-label="折叠侧栏" aria-controls="sidebar-content" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-left-panel"/></svg></button>
       </div>
       <button class="new-chat" id="new-chat" type="button" title="新建对话" aria-label="新建对话"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-edit"/></svg><span class="nav-label">新建对话</span></button>
+      <button class="new-chat" id="research-shortcut" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-compare"/></svg><span>研究台账</span><kbd>⌘ K</kbd></button>
       <div class="sidebar-scroll" id="sidebar-scroll">
         <details id="attention-list" hidden><summary>待处理 <span id="attention-count"></span></summary><nav id="attention-items"></nav></details>
         <div class="history-heading"><span>项目</span><button class="icon-button" id="new-project" aria-label="新建项目" title="新建项目"><svg class="icon"><use href="/assets/ui-icons.svg#i-plus"/></svg></button></div>
@@ -136,10 +139,61 @@
         </div>
       </form>
       <input type="file" id="file-picker" multiple hidden>
+      <section class="research-start" aria-label="研究起点">
+        <div class="research-prompts">
+          <button type="button" data-prompt="sites"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-structures"/></svg>吸附位点筛选</button>
+          <button type="button" data-prompt="path"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-timeline"/></svg>NEB 路径复核</button>
+          <button type="button" data-prompt="md"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-drift"/></svg>轨迹分析</button>
+        </div>
+        <div class="research-recent" hidden>
+          <header><h2>最近研究</h2><button type="button" id="research-all">研究台账<svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-arrow-right"/></svg></button></header>
+          <div id="research-recent"></div>
+        </div>
+      </section>
     </div>
     </div>
   </main>
 
+  <main class="queue-page" id="research-page" hidden>
+    <header class="queue-toolbar">
+      <h1 id="research-heading" tabindex="-1">研究台账</h1>
+      <div class="queue-controls">
+        <button class="icon-button" id="research-reload" type="button" aria-label="刷新台账" title="刷新台账"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-refresh"/></svg></button>
+        <button id="research-new" type="button" class="secondary">新建对话</button>
+      </div>
+    </header>
+    <div class="research-sheet">
+      <div class="research-content">
+        <div class="research-query">
+          <label class="research-search search-field">
+            <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-find"/></svg>
+            <input id="research-search" type="search" maxlength="120" autocomplete="off" aria-label="检索研究记录" placeholder="搜索步骤、作业号或主机…">
+          </label>
+          <select id="research-project" aria-label="按项目筛选"><option value="">全部项目</option></select>
+        </div>
+        <div class="research-categories" role="group" aria-label="记录类型">
+          <button type="button" data-category="steps" hidden>计算步骤</button>
+          <button type="button" data-category="files">成果文件</button>
+          <button type="button" data-category="sessions">对话</button>
+        </div>
+        <button type="button" id="research-scope" hidden>清除对话筛选</button>
+        <div class="research-filters" role="group" aria-label="按步骤筛选" hidden>
+          <button type="button" data-state-filter="all">全部<span></span></button>
+          <button type="button" data-state-filter="review">需复核<span></span></button>
+          <button type="button" data-state-filter="active">进行中<span></span></button>
+          <button type="button" data-state-filter="completed">步骤完成<span></span></button>
+        </div>
+        <div id="research-selection" hidden>
+          <button type="button" id="research-compare">对照所选</button>
+          <button type="button" id="research-export">导出 CSV</button>
+          <button type="button" id="research-clear">清空选择</button>
+        </div>
+        <p id="research-notice" role="status" hidden></p>
+        <div id="research-rows"></div>
+        <button type="button" class="secondary" id="research-more" hidden>加载更多</button>
+      </div>
+    </div>
+  </main>
   <main class="queue-page" id="queue-page" hidden>
     <header class="queue-toolbar">
       <h1 id="queue-heading" tabindex="-1">作业监控</h1>
@@ -433,7 +487,7 @@
       <details id="structure-library" class="structure-library" open><summary>结构文件 <span id="structure-file-count"></span></summary><div class="structure-library-list"><div id="workspace-structures"></div><div id="structure-list"></div></div></details>
       <div class="structure-viewer-shell"><iframe id="structure-viewer-frame" data-src="/structures?embed=1" title="结构查看器"></iframe></div>
     </section>
-    <section class="inspector-scroll" id="inspector-panel-events" role="tabpanel" aria-labelledby="inspector-tab-events" hidden><div id="progress-events" aria-live="polite">暂无计算进度</div></section>
+    <section class="inspector-scroll" id="inspector-panel-events" role="tabpanel" aria-labelledby="inspector-tab-events" hidden><button id="compare-session" class="secondary" type="button" hidden>对照本次计算</button><div id="progress-events" aria-live="polite">暂无计算进度</div></section>
     <section class="inspector-scroll" id="inspector-panel-results" role="tabpanel" aria-labelledby="inspector-tab-results" hidden><div id="session-results"></div></section>
     <section class="side-chat" id="inspector-panel-side" role="tabpanel" aria-labelledby="inspector-tab-side" hidden>
       <div id="side-history" aria-live="polite"></div>

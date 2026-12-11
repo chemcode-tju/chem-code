@@ -2,17 +2,15 @@
 
 import asyncio
 import json
-from functools import lru_cache
 from pathlib import Path
 from uuid import UUID
 
+from chemistry_agent.platform.plan_index import read_plans
 from chemistry_agent.store import Store
 
 
-@lru_cache(maxsize=256)
-def project_plan(path: Path, signature: tuple[int, int, int]) -> dict:
-    """Atomic replacements invalidate the cache even when two revisions share an mtime."""
-    plan = json.loads(path.read_text())
+def project_plan(plan: dict) -> dict:
+    """Limit the monitor API to its public fields."""
     nodes = []
     for node in plan["nodes"]:
         runtime = plan.get("runtime", {}).get(node["id"], {})
@@ -28,41 +26,15 @@ def project_plan(path: Path, signature: tuple[int, int, int]) -> dict:
         )
     return {
         "id": plan["id"],
+        "session_id": plan["session_id"],
+        "session_title": plan["session_title"],
+        "waits": [],
+        "deliveries": {},
         "title": plan.get("title") or plan["id"],
         "status": plan["status"],
         "updated_at": plan.get("updated_at") or plan.get("created_at") or "",
         "nodes": nodes,
     }
-
-
-def read_plans(root: Path, sessions: dict[str, str]) -> tuple[list[dict], int]:
-    records = []
-    unreadable = 0
-    for session, title in sessions.items():
-        directory = root / session / "plans"
-        if not directory.is_dir() or directory.is_symlink() or directory.parent.is_symlink():
-            continue
-        for path in directory.glob("*.json"):
-            if path.is_symlink():
-                continue
-            try:
-                stat = path.stat()
-                plan = project_plan(path, (stat.st_ino, stat.st_mtime_ns, stat.st_size))
-            except FileNotFoundError:
-                continue
-            except (OSError, ValueError, KeyError, TypeError):
-                unreadable += 1
-                continue
-            records.append(
-                {
-                    **plan,
-                    "session_id": session,
-                    "session_title": title,
-                    "waits": [],
-                    "deliveries": {},
-                }
-            )
-    return sorted(records, key=lambda p: p["updated_at"], reverse=True), unreadable
 
 
 async def workflows(store: Store, root: Path, session: UUID | None) -> dict:
@@ -88,7 +60,8 @@ async def workflows(store: Store, root: Path, session: UUID | None) -> dict:
             (scope, scope),
         ) as cursor:
             deliveries = await cursor.fetchall()
-    records, unreadable = await asyncio.to_thread(read_plans, root, sessions)
+    plans, unreadable = await asyncio.to_thread(read_plans, root, sessions)
+    records = [project_plan(plan) for plan in plans]
     by_plan = {(record["session_id"], record["id"]): record for record in records}
     for wait in waits:
         record = by_plan.get((wait["session_id"], wait["plan_id"]))

@@ -218,6 +218,7 @@ class AuthenticationMiddleware:
             public = request.url.path in {
                 "/",
                 "/memory",
+                "/research",
                 "/health",
                 "/auth/status",
                 "/auth/login",

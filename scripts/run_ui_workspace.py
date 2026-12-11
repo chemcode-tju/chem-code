@@ -49,6 +49,7 @@ app.mount("/assets", StaticFiles(directory=web_directory), name="assets")
 @app.api_route("/", methods=["GET", "HEAD"])
 @app.api_route("/settings", methods=["GET", "HEAD"])
 @app.api_route("/memory", methods=["GET", "HEAD"])
+@app.api_route("/research", methods=["GET", "HEAD"])
 @app.api_route("/structure", methods=["GET", "HEAD"])
 @app.api_route("/structures", methods=["GET", "HEAD"])
 async def page(request: Request) -> FileResponse:
@@ -56,6 +57,7 @@ async def page(request: Request) -> FileResponse:
         "/": "index.html",
         "/settings": "settings.html",
         "/memory": "memory.html",
+        "/research": "index.html",
         "/structure": "structure/index.html",
         "/structures": "structure/index.html",
     }[request.url.path]
