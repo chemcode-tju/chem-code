@@ -1,10 +1,12 @@
 import os
 import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from chemistry_agent.api import create_app
+from chemistry_agent.automation import modeling
 from chemistry_agent.automation.modeling import execute_model
 from chemistry_agent.errors import AgentError
 
@@ -35,6 +37,37 @@ def test_shared_mode_has_no_calculation_tools(settings_factory):
             "workspace_publish",
         }
         assert client.get("/api/automation/status").status_code in {401, 403}
+
+
+def test_venv_model_runtime_resolves_only_required_libraries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = tmp_path / "runtime"
+    venv = tmp_path / "venv"
+    stdlib = base / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}"
+    binary = base / "Resources/Python.app/Contents/MacOS/Python"
+    binary.parent.mkdir(parents=True)
+    binary.touch()
+    stdlib.mkdir(parents=True)
+    (base / "Python").touch()
+    library = stdlib.parent / "libffi.8.dylib"
+    library.touch()
+    (stdlib.parent / "libffi.dylib").symlink_to(library)
+    (stdlib.parent / "unrelated.dylib").touch()
+    monkeypatch.setattr(sys, "base_prefix", str(base))
+    monkeypatch.setattr(sys, "prefix", str(venv))
+    monkeypatch.setattr(modeling.sysconfig, "get_path", lambda key: str(stdlib))
+    monkeypatch.setattr(
+        modeling.sysconfig,
+        "get_config_var",
+        lambda key: "Python" if key == "PYTHONFRAMEWORK" else "",
+    )
+    assert modeling.sandbox_python() == binary.resolve()
+    assert set(modeling.runtime_libraries(stdlib)) == {base / "Python", library}
+    profile = modeling.sandbox_profile(tmp_path / "model")
+    assert f'(subpath "{base}")' not in profile
+    assert f'(require-not (subpath "{stdlib / "site-packages"}"))' in profile
+    assert "unrelated" not in profile
 
 
 @pytest.mark.skipif(
