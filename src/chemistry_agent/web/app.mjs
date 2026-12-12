@@ -108,11 +108,6 @@ const fileBrowser = createFileBrowser({api, session:()=>state.sessionId, viewer:
 const research = createResearch({
   api, toast,
   navigate: () => setWorkspace('research', {navigate:true}),
-  start() {
-    if (state.busy || state.loading || chatModels.saving) return;
-    setWorkspace('chat', {navigate:true, chatSession:null});
-    newConversation({restoreSavedDraft:true});
-  },
   async open(item) {
     if (navigationLocked()) {
       toast(t('对话正在处理请求，请稍后打开。'));
@@ -134,7 +129,7 @@ const research = createResearch({
 });
 $("compare-session").onclick = () => research.filterSession(state.sessionId);
 const sideChat = createSideChat({api,state,markdown,toast,catalog:(...args)=>chatModels.catalog(...args)});
-const delivery = createDelivery({api,state,toast,sync:syncChat,save:saveDraft});
+const delivery = createDelivery({api,state,toast,sync:syncChat,save:onDraftInput});
 const targetMenu = createTargetMenu({api,state,toast,openFolder(data){
   selectInspectorTab('file');
   return fileBrowser.openProject({host_id:data.host,directory:data.directory});
@@ -479,6 +474,11 @@ function navigationLocked() {
   return state.busy || state.loading || chatModels?.saving || calculations.busy();
 }
 
+function updateSendButton(locked = navigationLocked()) {
+  const ready = state.health && (chatModels?.grouped || state.health.model_configured);
+  $("send-button").disabled = locked || state.metadataLoading || uploads.uploading || !ready || !$("message-input").value.trim();
+}
+
 function updateControls() {
   const locked = navigationLocked();
   const external = state.health?.agent_backend && state.health.agent_backend !== "builtin";
@@ -491,7 +491,7 @@ function updateControls() {
   for (const id of ['host-picker','folder-picker','folder-clear','monitor-picker']) $(id).disabled = Boolean(locked || state.metadataLoading);
   $("message-input").disabled = state.loading;
   updateMentions($("conversation"));
-  $("send-button").disabled = locked || state.metadataLoading || uploads.uploading || !(state.health && (chatModels?.grouped || state.health.model_configured));
+  updateSendButton(locked);
   $("composer-add").disabled = locked || uploads.uploading;
   sideChat.select(state.sessionId);
   delivery.render();
@@ -499,7 +499,6 @@ function updateControls() {
   $("send-button").title = sendLabel;
   $("send-button").setAttribute("aria-label", sendLabel);
   $("new-chat").disabled = locked;
-  $("research-new").disabled = locked;
   $("new-project").disabled = locked;
   document.querySelectorAll("[data-new-in]").forEach((button) => { button.disabled = locked; });
   document.querySelectorAll(".session-button,.suggestion-card").forEach((button) => { button.disabled = locked; });
@@ -861,6 +860,7 @@ function newConversation({restoreSavedDraft = false} = {}) {
   $("conversation-title").textContent = t("新对话");
   $("message-input").value = "";
   if (restoreSavedDraft) restoreDraft();
+  else resizeDraft();
   uploads.select(null);
   renderConversation(false);
   renderSessions();
@@ -891,6 +891,7 @@ function restoreDraft() {
       error:"发送状态未确认，可重试。",
     } : null;
   } catch { state.pending = null; }
+  resizeDraft();
 }
 
 const streamed = liveAnswer({
@@ -942,7 +943,10 @@ async function syncChat() {
     const signature = JSON.stringify([receipt.updated_at, receipt.active_run_id,
       receipt.requests.map(item=>[item.id,item.status,item.error,item.tools,item.steps,item.guidance,item.native_steer,item.editable,item.status==="queued"?item.body?.message:null])]);
     if (state.pending?.request && receipt.requests.some(item=>item.id===state.pending.request.request_id)) {
-      if ($("message-input").value.trim() === state.pending.message) $("message-input").value = "";
+      if ($("message-input").value.trim() === state.pending.message) {
+        $("message-input").value = "";
+        resizeDraft();
+      }
       state.pending = null;
       saveDraft();
     }
@@ -1124,14 +1128,22 @@ $("chat-form").addEventListener("submit", async (event) => {
 $("message-input").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
     event.preventDefault();
-    $("chat-form").requestSubmit();
+    if (!$("send-button").disabled) $("chat-form").requestSubmit();
   }
 });
-$("message-input").addEventListener("input", () => {
+function resizeDraft() {
+  const field = $("message-input");
+  field.style.height = "";
+  if (field.value && field.clientWidth) field.style.height = `${Math.min(field.scrollHeight, 180)}px`;
+}
+
+function onDraftInput() {
   saveDraft();
-  $("message-input").style.height = "auto";
-  $("message-input").style.height = `${Math.min($("message-input").scrollHeight, 180)}px`;
-});
+  updateSendButton();
+  resizeDraft();
+}
+
+$("message-input").addEventListener("input", onDraftInput);
 $("new-chat").addEventListener("click", newConversation);
 $("session-list").addEventListener("click", (event) => {
   const button = event.target.closest("[data-session]");
@@ -1265,8 +1277,10 @@ async function startWorkspace() {
   if (opening) await opening;
   if (setup) {
     const field = $("message-input");
-    if (!field.value.trim() && !state.pending) field.value = t("请检查我的计算配置，告诉我还需要提供哪些服务器、软件、赝势和队列信息。");
-    else toast(t("当前草稿已保留，可以在对话中询问计算配置。"));
+    if (!field.value.trim() && !state.pending) {
+      field.value = t("请检查我的计算配置，告诉我还需要提供哪些服务器、软件、赝势和队列信息。");
+      onDraftInput();
+    } else toast(t("当前草稿已保留，可以在对话中询问计算配置。"));
     const url = new URL(location.href);
     url.searchParams.delete("setup"); history.replaceState(null,"",url);
     field.focus();

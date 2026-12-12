@@ -84,7 +84,7 @@ const placeholders = {
 };
 const emptyLabels = {steps:'暂无计算步骤', files:'暂无成果文件', sessions:'暂无对话'};
 
-export function createResearch({api, open, start, navigate, toast}) {
+export function createResearch({api, open, navigate, toast}) {
   const page = byId('research-page');
   const search = byId('research-search');
   const project = byId('research-project');
@@ -250,7 +250,6 @@ export function createResearch({api, open, start, navigate, toast}) {
   project.onchange = () => { scope = ''; update(false, true); };
   byId('research-reload').onclick = () => update();
   byId('research-scope').onclick = () => { scope = ''; update(); };
-  byId('research-new').onclick = start;
   byId('research-more').onclick = () => load(true);
   byId('research-clear').onclick = () => {
     if (reading) { reading.abort(); reading = null; message(); }
@@ -292,8 +291,6 @@ export function createResearch({api, open, start, navigate, toast}) {
     }
   });
 
-  byId('research-shortcut').onclick = () => navigate();
-  byId('research-shortcut').querySelector('kbd').textContent = /Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
   document.addEventListener('keydown', event => {
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k'
         || document.querySelector('dialog[open]') || !byId('login-screen').hidden) return;

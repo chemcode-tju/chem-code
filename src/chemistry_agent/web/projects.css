@@ -19,7 +19,6 @@
 .project-row-actions .icon {width:16px;height:16px;}
 .project-group .project-children {margin:0;padding:2px 0 4px;border:0;}
 .project-group .project-children .session-button {padding-inline-start:38px;}
-.project-group .project-children .session-button.active {background:var(--surface);box-shadow:var(--control-shadow);}
 .project-group .sidebar-empty {margin:4px 12px 6px 38px;}
 @media(pointer:coarse) {
   .project-group>.project-folder>summary {height:44px;min-height:44px;padding-right:94px;}

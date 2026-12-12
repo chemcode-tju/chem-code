@@ -51,7 +51,12 @@ def test_workspace_preserves_attachments_structures_models_and_routes(settings_f
         assert 'id="job-monitor-entry"' in workspace_rail
         assert 'id="memory-entry" class="icon-button" href="/memory"' in workspace_rail
         sidebar_content = html.split('id="sidebar-content"', 1)[1].split("</aside>", 1)[0]
-        assert 'id="new-chat"' in sidebar_content
+        assert html.count('id="new-chat"') == 1
+        assert sidebar_content.index('id="new-chat"') < sidebar_content.index('id="sidebar-scroll"')
+        assert "新聊天" in sidebar_content
+        assert 'id="research-shortcut"' not in html and 'id="research-new"' not in html
+        assert 'id="research-entry"' in full_rail
+        assert 'aria-keyshortcuts="Meta+k Control+k"' in full_rail
         assert 'id="sidebar-collapse"' in sidebar_content
         topbar = html.split('<header class="topbar">', 1)[1].split("</header>", 1)[0]
         assert 'id="sidebar-expand"' in topbar and 'id="tools-toggle"' in topbar
@@ -62,9 +67,13 @@ def test_workspace_preserves_attachments_structures_models_and_routes(settings_f
         assert 'id="task-agent-settings"' in settings_sheet
         assert 'id="agent-instances-heading"' in settings_sheet
         assert 'id="workspace-settings"' not in settings_sheet
-        old_agent_link = client.get("/agents?session=fixture&host=cluster-b", follow_redirects=False)
+        old_agent_link = client.get(
+            "/agents?session=fixture&host=cluster-b", follow_redirects=False
+        )
         assert old_agent_link.status_code == 307
-        assert old_agent_link.headers["location"] == "/settings?session=fixture&host=cluster-b#agent"
+        assert (
+            old_agent_link.headers["location"] == "/settings?session=fixture&host=cluster-b#agent"
+        )
         assert client.get("/assets/calculations.mjs").headers["cache-control"] == "no-cache"
         for identifier in (
             "project-list",

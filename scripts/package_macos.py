@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageOps
 output = Path(__file__).resolve().parents[1] / "output" / "macos"
 python_version = "3.11.15"
 minimum_macos = "14.0"
-build_number = "2026.12.12"
+build_number = "2026.12.13"
 
 ROOT = Path(__file__).resolve().parents[1]
 MACHO_MAGIC = {

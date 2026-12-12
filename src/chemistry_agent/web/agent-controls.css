@@ -46,14 +46,11 @@
   .agent-card-actions { flex-wrap:wrap; }
 }
 @media (prefers-reduced-motion:reduce) { .agent-row .disclosure { transition:none; } }
-.composer { --composer-overlap:12px; }
 .composer-header {
   display:flex; align-items:center; gap:4px; min-width:0;
-  margin-inline:clamp(6px, 2%, 14px);
-  padding:4px 8px calc(4px + var(--composer-overlap));
-  border-radius:var(--radius-dialog) var(--radius-dialog) 0 0;
+  padding:7px 10px 0;
 }
-.composer-content { position:relative; margin-top:calc(-1 * var(--composer-overlap)); padding:10px; container:composer / inline-size; }
+.composer-content { position:relative; padding:4px 10px 10px; container:composer / inline-size; }
 .composer-choice {
   display:inline-flex; align-items:center; gap:6px; min-width:0; white-space:nowrap;
   font-size:var(--font-size-secondary); line-height:20px;
@@ -67,7 +64,8 @@
 .composer-folder-control #folder-picker[aria-busy=true] { cursor:progress; }
 .composer-header #monitor-picker { flex:none; }
 .composer-value { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.composer-header .composer-value,.composer-toolbar #agent-picker .composer-value { color:var(--text); }
+.composer-toolbar #agent-picker .composer-value { color:var(--text); }
+.composer-header .composer-choice:hover .composer-value { color:inherit; }
 .composer-header .icon,.composer-choice .icon { width:15px; height:15px; }
 .composer-choice .composer-chevron { width:12px; height:12px; color:var(--muted); }
 .composer-effort { color:var(--muted); }
@@ -83,7 +81,7 @@
 .composer-toolbar #agent-picker { flex:0 1 auto; min-width:var(--button-size); }
 .composer-toolbar .model-status:not(.unavailable) { display:none; }
 .composer-toolbar #context-ring svg { width:var(--button-icon-size); height:var(--button-icon-size); }
-.composer-toolbar .send-button { border-radius:50%; corner-shape:round; }
+.composer-toolbar .send-button { border-radius:50%; corner-shape:round; margin-inline-start:2px; }
 @container composer (max-width:420px) {
   .composer-toolbar #permission-picker,.composer-toolbar #agent-picker { padding-inline:6px; gap:4px; }
   .composer-toolbar #agent-picker .composer-chevron,.composer-effort { display:none; }
@@ -99,7 +97,7 @@
   .composer-toolbar,.composer-toolbar :is(.composer-left,.composer-right) { gap:0; }
 }
 @media (max-width:360px) {
-  .composer-content { padding-inline:8px; }
+  .composer-header,.composer-content { padding-inline:8px; }
   .composer-area { width:calc(100% - 12px); }
 }
 dialog.folder-dialog {
@@ -218,12 +216,17 @@ dialog.folder-dialog {
   .model-picker-panel > section { overflow:visible; }
   .model-picker-panel .model-picker-agents,.model-picker-panel .model-picker-footer { grid-column:1/-1; }
   .model-picker-panel .model-picker-agents { border-bottom:1px solid var(--border); }
+  .model-picker-panel .model-picker-footer { position:sticky; bottom:0; background:var(--raised); }
   .model-picker-panel .model-picker-agents h2 { padding-block:0 4px; }
   .model-picker-agents [data-agents] { display:flex; flex-wrap:wrap; gap:4px; }
   .model-picker-agents .model-picker-option { width:auto; max-width:100%; min-width:0; padding-inline:8px; }
   .model-picker-panel > .model-picker-models { border-inline-start:0; }
 }
-@media (max-width:350px) {
+@media (max-width:420px) {
+  .model-picker-reasoning .model-picker-option { padding-inline:4px; gap:3px; }
+  .model-picker-reasoning .model-picker-option span { white-space:normal; overflow-wrap:anywhere; }
+}
+@media (max-width:310px) {
   .model-picker-panel { grid-template-columns:minmax(0,1fr); }
   .model-picker-panel > .model-picker-reasoning { border-inline-start:0; border-top:1px solid var(--border); }
   .model-picker-reasoning [data-efforts] { display:flex; flex-wrap:wrap; gap:4px; }

@@ -12,10 +12,9 @@ static NSColor *ChemShellBackgroundColor(void) {
             NSAppearanceNameDarkAqua,
             NSAppearanceNameAqua,
         ]];
-        if ([match isEqualToString:NSAppearanceNameDarkAqua]) {
-            return [NSColor colorWithSRGBRed:0.0905 green:0.0905 blue:0.0905 alpha:1.0];
-        }
-        return [NSColor colorWithSRGBRed:0.9282 green:0.9349 blue:0.9485 alpha:1.0];
+        // Match the workbench canvas in theme.css, including the loading view.
+        CGFloat channel = [match isEqualToString:NSAppearanceNameDarkAqua] ? 39.0 / 255.0 : 250.0 / 255.0;
+        return [NSColor colorWithSRGBRed:channel green:channel blue:channel alpha:1.0];
     }];
 }
 
@@ -875,8 +874,7 @@ static NSColor *ChemShellBackgroundColor(void) {
 // workspace. Option values cross WebKit as typed arguments, never as source.
 - (NSDictionary<NSString *, NSString *> *)toolbarSymbols {
     return @{
-        @"toggle-sidebar": @"sidebar.left", @"new-chat": @"square.and.pencil",
-        @"tools-toggle": @"sidebar.right", @"research-new": @"square.and.pencil",
+        @"toggle-sidebar": @"sidebar.left", @"tools-toggle": @"sidebar.right",
         @"new-note": @"note.text.badge.plus", @"research-reload": @"arrow.clockwise",
         @"queue-refresh": @"arrow.clockwise", @"wake-refresh": @"arrow.clockwise",
         @"job-board-refresh": @"arrow.clockwise"
@@ -906,7 +904,7 @@ static NSColor *ChemShellBackgroundColor(void) {
     } else {
         item = [[NSMenuToolbarItem alloc] initWithItemIdentifier:key];
     }
-    item.bordered = YES;
+    item.bordered = !symbol;
     item.autovalidates = NO;
     return item;
 }
@@ -1125,7 +1123,7 @@ static NSColor *ChemShellBackgroundColor(void) {
     [app addItemWithTitle:@"退出 Chem Code" action:@selector(terminate:) keyEquivalent:@"q"];
 
     NSMenu *file = [self addMenu:@"文件" to:bar];
-    [file addItemWithTitle:@"新建对话" action:@selector(newConversation:) keyEquivalent:@"n"].target = self;
+    [file addItemWithTitle:@"新聊天" action:@selector(newConversation:) keyEquivalent:@"n"].target = self;
     if (self.sharedDirectory) {
         [file addItemWithTitle:@"在浏览器中打开" action:@selector(openLocalBrowser:) keyEquivalent:@""].target = self;
     }

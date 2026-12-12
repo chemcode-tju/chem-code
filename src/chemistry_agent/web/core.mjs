@@ -94,6 +94,9 @@ export function createMarkdownRenderer(factory, {katex = globalThis.katex, texma
     }
     return renderer.render(source);
   };
+  // Keep table semantics and column alignment when a wide result needs to scroll.
+  renderer.renderer.rules.table_open = () => '<div class="markdown-table" tabindex="0"><table>\n';
+  renderer.renderer.rules.table_close = () => '</table></div>\n';
   const original = renderer.renderer.rules.link_open;
   const originalClose = renderer.renderer.rules.link_close;
   renderer.renderer.rules.link_open = (tokens, index, options, env, self) => {

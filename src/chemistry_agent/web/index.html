@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="workbench">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -62,8 +62,10 @@
         </a>
         <button class="icon-button" id="sidebar-collapse" type="button" title="折叠侧栏" aria-label="折叠侧栏" aria-controls="sidebar-content" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-left-panel"/></svg></button>
       </div>
-      <button class="new-chat" id="new-chat" type="button" title="新建对话" aria-label="新建对话"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-edit"/></svg><span class="nav-label">新建对话</span></button>
-      <button class="new-chat" id="research-shortcut" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-compare"/></svg><span>研究台账</span><kbd>⌘ K</kbd></button>
+      <button class="new-chat" id="new-chat" type="button" title="新聊天">
+        <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-edit"/></svg>
+        <span class="nav-label">新聊天</span>
+      </button>
       <div class="sidebar-scroll" id="sidebar-scroll">
         <details id="attention-list" hidden><summary>待处理 <span id="attention-count"></span></summary><nav id="attention-items"></nav></details>
         <div class="history-heading"><span>项目</span><button class="icon-button" id="new-project" aria-label="新建项目" title="新建项目"><svg class="icon"><use href="/assets/ui-icons.svg#i-plus"/></svg></button></div>
@@ -124,7 +126,7 @@
               <button id="context-ring" class="icon-button toolbar-button" type="button" data-dialog="context-panel" aria-haspopup="dialog" aria-controls="context-panel" aria-expanded="false" aria-label="上下文用量" title="上下文用量"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.8"/><circle class="context-used" cx="8" cy="8" r="5.8" pathLength="100" transform="rotate(-90 8 8)"/></svg></button>
               <button type="button" id="agent-picker" class="toolbar-button composer-choice" aria-label="Agent、模型与推理强度" title="Agent、模型与推理强度" aria-haspopup="dialog" aria-controls="conversation-model-panel" aria-expanded="false"><svg class="icon agent-logo" aria-hidden="true"><use href="/assets/ui-icons.svg#i-model"/></svg><span class="composer-value" id="composer-model" data-no-i18n></span><span class="composer-effort" id="composer-effort" hidden></span><svg class="icon composer-chevron" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-down"/></svg></button>
               <a href="/settings#agent" class="icon-button toolbar-button model-status" id="model-status" title="Agent 与模型设置" aria-label="Agent 与模型设置" aria-describedby="model-label"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-alert"/></svg><span class="sr-only" id="model-label">正在连接…</span></a>
-              <button class="icon-button toolbar-button primary send-button" id="send-button" type="submit" aria-label="发送消息" title="发送消息"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-arrow"/></svg></button>
+              <button class="icon-button toolbar-button primary send-button" id="send-button" type="submit" disabled aria-label="发送消息" title="发送消息"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-arrow"/></svg></button>
             </div>
           </div>
           <section id="agent-approvals" aria-live="polite" hidden></section>
@@ -140,7 +142,6 @@
       <h1 id="research-heading" tabindex="-1">研究台账</h1>
       <div class="queue-controls">
         <button class="icon-button" id="research-reload" type="button" aria-label="刷新台账" title="刷新台账"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-refresh"/></svg></button>
-        <button id="research-new" type="button" class="secondary">新建对话</button>
       </div>
     </header>
     <div class="research-sheet">

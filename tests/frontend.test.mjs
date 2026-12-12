@@ -8,6 +8,13 @@ import { buildTurns, createMarkdownRenderer, escapeHtml, metricValue, splitRefer
 const require = createRequire(import.meta.url);
 const markdown = createMarkdownRenderer(require("../src/chemistry_agent/web/vendor/markdown-it.min.js"));
 
+test('wide Markdown results scroll together without losing scientific notation or column alignment', () => {
+  const html = markdown.render('| Step | E (eV) |\n|:---|---:|\n| A | -1.2300 |');
+  assert.match(html, /<div class="markdown-table" tabindex="0"><table>/);
+  assert.match(html, /<td style="text-align:right">-1\.2300<\/td>/);
+  assert.match(html, /<\/table><\/div>/);
+});
+
 test('failed background turns stop the timer and replace the old running placeholder', () => {
   const run = {id:'failed',status:'failed',started_at:'2026-11-13T16:47:33Z',
     finished_at:'2026-11-13T16:47:38Z',answer:'后台 Agent 已开始处理',

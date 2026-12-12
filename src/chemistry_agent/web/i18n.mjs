@@ -998,7 +998,7 @@ const messages = {
   "已保存。返回研究空间即可使用新的模型设置。":"Saved. Return to the workspace to use the new model.", "设置已保存，正在测试 AI 响应…":"Saved. Testing the model response…",
   "已启动 ChatGPT 授权，请完成官方登录页面上的操作。":"Authorization started. Complete sign-in on the official page.", "已退出本研究空间的 ChatGPT 登录。":"Signed out of ChatGPT for this workspace.",
   "已删除保存的 API Key，并切换为 ChatGPT 登录方式。":"API key deleted. Switched to ChatGPT sign-in.",
-  "折叠侧栏":"Collapse sidebar", "展开侧栏":"Expand sidebar", "新建对话":"New chat", "新对话":"New chat", "＋ 新对话":"＋ New chat", "结构与轨迹":"Structures & trajectories",
+  "折叠侧栏":"Collapse sidebar", "展开侧栏":"Expand sidebar", "新聊天":"New chat", "新对话":"New chat", "＋ 新对话":"＋ New chat", "结构与轨迹":"Structures & trajectories",
   "项目":"Projects", "聊天":"Chats", "项目与聊天":"Projects & chats", "添加文件":"Add files", "上传文件":"Upload files",
   "新建项目":"New project", "项目文件夹":"Project folders", "按项目整理相关对话":"Organize conversations into projects", "暂无独立聊天":"No chats yet", "暂无对话":"No conversations yet",
   "刷新会话":"Refresh chats", "历史会话":"Chat history", "加载更多对话":"Load more", "会话导航":"Navigation", "关闭侧栏":"Close sidebar", "打开会话导航":"Open navigation",

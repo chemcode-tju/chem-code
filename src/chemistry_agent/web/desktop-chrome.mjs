@@ -1,8 +1,8 @@
 // The page owns navigation and form state. AppKit only mirrors controls from the
 // active workspace, and sends their commands back through the same checked paths.
 const controls = {
-  chat: {buttons:['new-chat', 'tools-toggle']},
-  research: {buttons:['research-reload','research-new']},
+  chat: {buttons:['tools-toggle']},
+  research: {buttons:['research-reload']},
   monitor: {buttons:['queue-refresh'], scope:'queue-host'},
   tasks: {buttons:['wake-refresh'], scope:'wake-scope'},
   board: {buttons:['job-board-refresh'], scope:'job-board-host'},
@@ -58,7 +58,7 @@ export function installDesktopToolbar(workspaces, currentWorkspace) {
   // Observe the small control surfaces only. Streaming messages and canvas
   // mutations should never cause a native toolbar rebuild.
   const observer = new MutationObserver(schedule);
-  for (const el of document.querySelectorAll('.queue-toolbar,.topbar,.sidebar-header,#new-chat')) {
+  for (const el of document.querySelectorAll('.queue-toolbar,.topbar,.sidebar-header')) {
     observer.observe(el,{childList:true,characterData:true,subtree:true,attributes:true,
       attributeFilter:['disabled','aria-label','aria-expanded','selected']});
   }
