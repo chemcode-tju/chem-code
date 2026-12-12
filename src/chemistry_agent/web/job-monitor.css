@@ -17,7 +17,7 @@ body.workspace-shell.sidebar-collapsed { --sidebar:var(--workspace-rail-width); 
   padding:0 0 10px; gap:6px; min-height:0; overflow:auto;
 }
 .workspace-rail .icon-button {
-  width:36px; height:36px; min-width:36px; padding:0;
+  flex:none; width:36px; height:36px; min-width:36px; padding:0;
   color:var(--muted); border-radius:var(--radius-control);
 }
 .workspace-rail .icon-button:hover { background:var(--hover); color:var(--text); }
@@ -29,7 +29,7 @@ body.workspace-shell.sidebar-collapsed { --sidebar:var(--workspace-rail-width); 
   color:var(--text);
 }
 .workspace-rail .workspace-rail-brand .brand-icon { width:26px; height:20px; }
-.workspace-rail-section,.workspace-rail-footer { display:grid; gap:6px; }
+.workspace-rail-section,.workspace-rail-footer { display:grid; flex:none; gap:6px; }
 .workspace-rail-section { padding-top:10px; }
 .workspace-rail-footer { margin-top:auto; }
 .workspace-rail #notification-entry { position:relative; }

@@ -520,8 +520,7 @@ async function refreshHealth() {
         const field = $("message-input");
         field.value = "/shell " + host + "\n" + field.value.replace(/^\/shell[ \t]+[^\n]*\n?/, "");
         field.dispatchEvent(new Event("input", {bubbles:true}));
-        $("composer-upload-menu").hidden = true;
-        $("composer-add").setAttribute("aria-expanded", "false");
+        uploads.closeMenu();
         field.focus(); field.setSelectionRange(field.value.length, field.value.length);
       };
       return button;
@@ -1131,10 +1130,23 @@ $("message-input").addEventListener("keydown", (event) => {
     if (!$("send-button").disabled) $("chat-form").requestSubmit();
   }
 });
+// Let the browser reflow drafts while the user resizes the research pane.
+const autoSizeDraft = CSS.supports("field-sizing", "content");
 function resizeDraft() {
+  if (autoSizeDraft) return;
   const field = $("message-input");
   field.style.height = "";
   if (field.value && field.clientWidth) field.style.height = `${Math.min(field.scrollHeight, 180)}px`;
+}
+
+if (!autoSizeDraft) {
+  let previousWidth;
+  new ResizeObserver(([entry]) => {
+    const {width} = entry.contentRect;
+    if (width === previousWidth) return;
+    previousWidth = width;
+    if (width) requestAnimationFrame(resizeDraft);
+  }).observe($("message-input"));
 }
 
 function onDraftInput() {

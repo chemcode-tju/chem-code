@@ -116,10 +116,8 @@
           <textarea id="message-input" rows="1" maxlength="20000" placeholder="输入研究问题…" required></textarea>
           <div class="composer-toolbar">
             <div class="composer-actions composer-left" role="group" aria-label="附件与权限">
-              <div class="add-menu">
-                <button type="button" class="icon-button toolbar-button" id="composer-add" aria-label="添加附件或工具" title="添加附件或工具" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-plus"/></svg></button>
-                <div class="upload-menu" id="composer-upload-menu" hidden><button type="button" data-upload>上传文件</button><div id="shell-options"></div></div>
-              </div>
+              <button type="button" class="icon-button toolbar-button" id="composer-add" aria-controls="composer-upload-menu" aria-label="添加附件或工具" title="添加附件或工具" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-plus"/></svg></button>
+              <div class="agent-menu upload-menu" id="composer-upload-menu" role="group" aria-labelledby="composer-add" hidden><button type="button" data-upload>上传文件</button><div id="shell-options"></div></div>
               <button type="button" class="toolbar-button composer-choice" id="permission-picker" aria-label="执行权限" title="执行权限" aria-haspopup="menu" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-hand"/></svg><span class="composer-value" id="composer-permission">请求批准</span></button>
             </div>
             <div class="composer-right">

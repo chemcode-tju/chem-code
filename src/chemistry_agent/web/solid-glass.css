@@ -21,6 +21,7 @@ body.workspace-shell {background:var(--surface);padding:0;transition:none;}
 }
 .workspace-shell .topbar {height:var(--workspace-header-height,44px);min-height:var(--workspace-header-height,44px);flex:none;}
 .workspace-shell:not(.inspector-open) .topbar {height:44px;min-height:44px;}
+.chat-workspace {container:conversation / size;}
 .chat-workspace,.inspector-body {
   display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;
   background:var(--surface);overflow:hidden;
@@ -118,7 +119,7 @@ svg:has(>use[href$="#i-cite"]) {width:14px;height:14px;flex:none;}
 .user-bubble {background:var(--bubble);border-radius:var(--radius-dialog);box-shadow:none;}
 
 /* The thickest panes: popup content remains almost opaque over dense text. */
-.choice-menu,.agent-menu,.upload-menu,.map-pop,.tool-card,.floating-panel,
+.choice-menu,.agent-menu,.map-pop,.tool-card,.floating-panel,
 dialog:not(.map-dialog),#atom-panel {
   color:var(--text);background:var(--raised);border:0;border-radius:var(--radius-panel);
   box-shadow:var(--floating-shadow);-webkit-backdrop-filter:var(--sg-glass-blur);backdrop-filter:var(--sg-glass-blur);
@@ -144,8 +145,22 @@ dialog.map-dialog {background:var(--surface);}
 .inspector-strip .dock-tab:has([aria-selected=true]) {background:var(--selected);box-shadow:none;}
 @media (max-width:687px) {
   body.inspector-open:not(.dock-max):has(#inspector-panel-calculation:not([hidden]) #step-screen:not([hidden]),#inspector-panel-side:not([hidden])) {
-    grid-template-rows:minmax(0,1fr) min(61dvh,600px);
+    grid-template-rows:minmax(0,1fr) min(61dvh,600px,max(32dvh,100dvh - 320px));
   }
+}
+
+@container conversation (max-height:380px) {
+  .workspace-shell .composer-area {padding-block:6px max(8px,env(safe-area-inset-bottom));}
+  .workspace-shell .welcome {margin-bottom:12px;}
+  .composer-header {padding-top:4px;}
+  .composer-content {padding-bottom:6px;}
+  .composer-content .attachment-list {flex-wrap:nowrap;margin-block:2px 4px;}
+  .composer-content .attachment-chip {flex:none;padding-block:6px;}
+  .composer-toolbar {margin-top:4px;}
+}
+@container conversation (max-height:250px) {
+  .workspace-shell .welcome {display:none;}
+  .workspace-shell .composer-area {max-height:100%;}
 }
 
 /* Fields and disclosure bars use the same quiet edge; a pressed button loses

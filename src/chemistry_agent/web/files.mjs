@@ -1,4 +1,5 @@
 import { escapeHtml } from "./core.mjs";
+import { createAnchoredPanel } from "./agent-menu.mjs";
 import { structureButton, isStructureName } from "./structure-links.mjs";
 import { attachmentPreviewButton } from "./file-preview.mjs";
 import { t } from "./i18n.mjs";
@@ -14,7 +15,7 @@ export function createFileUploads({ state, toast, updateControls, onChange, onUn
       try {files=JSON.parse(sessionStorage.getItem(key) || '[]');} catch {}
       drafts.set(key,{key,files:Array.isArray(files)?files:[],loading:false,controller:null});
     }
-    active=drafts.get(key);closeMenus();
+    active=drafts.get(key);closeMenu();
   }
   function persist(draft) {
     try {
@@ -23,23 +24,14 @@ export function createFileUploads({ state, toast, updateControls, onChange, onUn
     } catch {}
   }
   const menu = $("composer-upload-menu"), trigger = $("composer-add");
-  function closeMenus() {
-    menu.hidden = true;
-    trigger.setAttribute("aria-expanded", "false");
-  }
+  const {open, close: closeMenu} = createAnchoredPanel(trigger, menu, "start");
   trigger.addEventListener("click", () => {
-    if (menu.hidden) document.dispatchEvent(new CustomEvent('chem:menu-open', {detail:trigger}));
-    menu.hidden = !menu.hidden;
-    trigger.setAttribute("aria-expanded", String(!menu.hidden));
-    if (!menu.hidden) menu.querySelector("button").focus();
-  });
-  document.addEventListener('chem:menu-open', event => { if (event.detail !== trigger) closeMenus(); });
-  document.addEventListener("click", event => { if (!event.target.closest(".add-menu")) closeMenus(); });
-  document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && !menu.hidden) { closeMenus(); trigger.focus(); }
+    if (!menu.hidden) return closeMenu();
+    open();
+    menu.querySelector("button").focus({preventScroll:true});
   });
   document.querySelectorAll("[data-upload]").forEach((button) => button.addEventListener("click", () => {
-    closeMenus(); $("file-picker").click();
+    closeMenu(true); $("file-picker").click();
   }));
   function render() {
     const files=active?.files || [], uploading=active?.loading;
@@ -82,14 +74,15 @@ export function createFileUploads({ state, toast, updateControls, onChange, onUn
   });
   window.addEventListener("languagechange", render);
   return {
+    closeMenu,
     get files() { return [...(active?.files || [])]; }, get uploading() { return Boolean(active?.loading); },
     select(session) { select(session);render(); },
     add(file) { if(!active) select(state.sessionId); if(!active.files.some(item=>item.id===file.id)) {
       active.files.push({id:file.id,name:file.name,size:file.size,text_available:file.text_available});
       persist(active);render();
     } },
-    clear() { if(active) {active.files=[];persist(active);} closeMenus();render(); },
-    reset() { for(const draft of drafts.values()) draft.controller?.abort();drafts.clear();active=null;closeMenus();render(); },
+    clear() { if(active) {active.files=[];persist(active);} closeMenu();render(); },
+    reset() { for(const draft of drafts.values()) draft.controller?.abort();drafts.clear();active=null;closeMenu();render(); },
     render,
   };
 }
