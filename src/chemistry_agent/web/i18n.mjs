@@ -1,5 +1,8 @@
 // Translate presentation only. User messages, names, file contents and model output are excluded.
 const messages = {
+  "历史快照":"Historical snapshot",
+  "历史快照 · 只读":"Historical snapshot · Read only",
+  "历史快照未保留该文件。":"This file was not saved in the historical snapshot.",
   "步骤数":"Steps",
   "进程正常结束":"Process finished normally",
   "错误代码":"Error code",

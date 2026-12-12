@@ -33,7 +33,7 @@ function stepRow(item, index, selected) {
       <small data-no-i18n title="${esc(item.session_title + ' / ' + where)}">${esc(where)}</small>
     </button>
     <div class="research-state" data-status="${esc(item.status || '')}">
-      <span>${esc(stepLabel(item))}</span>${item.accepted ? '<small>已采用</small>' : item.historical ? '<small>历史尝试</small>' : ''}
+      <span>${item.imported ? esc(t("历史快照"))+" · " : ""}${esc(stepLabel(item))}</span>${item.accepted ? '<small>已采用</small>' : item.historical ? '<small>历史尝试</small>' : ''}
     </div>
     <div class="research-job" data-no-i18n ${job || item.scheduler ? '' : 'data-empty'}><span>${esc(job || '—')}</span>${item.scheduler ? `<small>${esc(item.scheduler)}</small>` : ''}</div>
     <div class="research-evidence">${stepEvidence(item)}</div>

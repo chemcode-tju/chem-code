@@ -3,6 +3,7 @@
 import json
 import math
 from functools import lru_cache
+from itertools import product
 from pathlib import Path
 from stat import S_ISREG
 
@@ -118,18 +119,38 @@ def load_indexed_plan(path: Path) -> dict | None:
     return indexed_plan(path, (stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size))
 
 
+def plan_view_path(root: Path, session: str, identifier: str) -> Path:
+    """Resolve a GET only. Executors and edits must continue to use plans exclusively."""
+    live = root / session / "plans" / f"{identifier}.json"
+    snapshot = root / session / "history_plans" / live.name
+    if (
+        not live.exists()
+        and not snapshot.parent.parent.is_symlink()
+        and not snapshot.parent.is_symlink()
+        and not snapshot.is_symlink()
+        and snapshot.is_file()
+    ):
+        return snapshot
+    return live
+
+
 def read_plans(
     root: Path,
     sessions: dict[str, str],
+    *,
+    include_history: bool = False,
 ) -> tuple[list[dict], int]:
     records = []
     unreadable = 0
-    for session, title in sessions.items():
-        directory = root / session / "plans"
+    kinds = ("plans", "history_plans") if include_history else ("plans",)
+    for (session, title), kind in product(sessions.items(), kinds):
+        directory = root / session / kind
         if not directory.is_dir() or directory.is_symlink() or directory.parent.is_symlink():
             continue
         for path in directory.glob("*.json"):
             try:
+                if kind == "history_plans" and (directory.parent / "plans" / path.name).exists():
+                    continue
                 plan = load_indexed_plan(path)
                 if not plan:
                     continue
@@ -141,6 +162,7 @@ def read_plans(
             records.append(
                 {
                     **plan,
+                    **({"imported": True} if kind == "history_plans" else {}),
                     "session_id": session,
                     "session_title": title,
                 }

@@ -276,7 +276,7 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
     view.loading=true;
     const runtime=view.plan?.runtime?.[view.key] || {};
     const initialJob=view.selectedJob || runtime.accepted_jobs?.at(-1) || runtime.jobs?.at(-1) || runtime.generic_job_id;
-    const registeredRead=view.genericJob?results.refresh(view.base,initialJob):Promise.resolve(null);
+    const registeredRead=view.genericJob && !view.plan.imported?results.refresh(view.base,initialJob):Promise.resolve(null);
     if(!info?.points?.length)convergence.update({...info,loading:true},view.id+':'+view.key);
     try {
       const next = await api(view.base+'/info'+jobQuery(view));
@@ -295,7 +295,7 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
         let record=$('step-job-choice').querySelector('.step-current-execution');
         if(!record){record=document.createElement('span');record.className='step-current-execution';$('step-job-choice').append(record);}
         record.hidden=options.length!==1;record.textContent=options[0]?.label || '';
-        registered=view.selectedJob===initialJob?await registeredRead:await results.refresh(view.base,view.selectedJob);
+        if(!view.plan.imported) registered=view.selectedJob===initialJob?await registeredRead:await results.refresh(view.base,view.selectedJob);
         if(current!==view)return;
       }
       if(view.general && view.plan) drawGeneral(view.plan,view.plan.nodes.find(n=>n.id===view.key));
@@ -410,7 +410,7 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
     const name=fileNames.find(name=>info?.files[name]);if(name) selectFile(name);
   });
   $('step-files').onclick=event=>{const image=event.target.closest('[data-result-image]');if(image){results.selectImage(Number(image.dataset.resultImage),false);return;}if(event.target.dataset.stepFile)selectFile(event.target.dataset.stepFile);};
-  setInterval(()=>{if(current && (!info?.terminal || current.failed || info?.investigations?.some(row=>!row.terminal)) && !document.hidden && screen.getClientRects().length)refresh();},20000);
+  setInterval(()=>{if(current && !current.plan?.imported && (!info?.terminal || current.failed || info?.investigations?.some(row=>!row.terminal)) && !document.hidden && screen.getClientRects().length)refresh();},20000);
   function drawGeneralStatus(plan,node) {
     const items = current.attention || [];
     const issue = items.find(item => item.node_id === node.id);
@@ -439,13 +439,13 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
   function drawGeneral(plan,node) {
     current.plan=plan;
     const state=plan.runtime[node.id];
-    taskThread.update(current.base, plan.task_agents?.[node.id]);
+    taskThread.update(current.base, plan.imported ? null : plan.task_agents?.[node.id]);
     $('step-parent').hidden=true;
     const path=$('step-group-path');
     path.innerHTML=`<span data-no-i18n>${esc((node.group_path || []).join(' › '))}</span>`;path.hidden=!path.textContent;
     drawGeneralStatus(plan,node);
     const editing={...info?.editing};
-    if(!['pending','blocked','ready','waiting'].includes(state.status) || state.generic_job_id || state.job_id || state.jobs?.length)editing.purpose=editing.files=false;
+    if(plan.read_only || !['pending','blocked','ready','waiting'].includes(state.status) || state.generic_job_id || state.job_id || state.jobs?.length)editing.purpose=editing.files=false;
     const parameters=info?.parameters || node.job?.files || node.text_files || {};
     textDetails({purpose:node.purpose,parameters:Object.fromEntries(Object.entries(parameters).filter(([name])=>['INCAR','KPOINTS'].includes(name))),
       script:info?.script ?? (node.code || node.job?.script || node.submission_script || ''),editing,
@@ -484,7 +484,7 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
     if (focusItem?.kind === 'science') current.selectedJob = focusItem.job_id;
     const view=workflowView(plan), siblings=view.children.get(view.owners.get(node.id)) || view.nodes;
     const sequence=view.owners.get(node.id)===node.id?graphLayers(view.nodes).flat():siblings;
-    heading(taskLabel(node),kindName(node.kind),node.id,sequence.findIndex(n=>n.id===node.id),sequence.length,plan.title,node.purpose);
+    heading(taskLabel(node),kindName(node.kind),node.id,sequence.findIndex(n=>n.id===node.id),sequence.length,plan.imported ? t('历史快照')+' · '+plan.title : plan.title,node.purpose);
     screen.dataset.planId=plan.id;screen.dataset.nodeId=node.id;
     screen.dispatchEvent(new Event('stepchange'));
     const index=new Map(plan.nodes.map(n=>[n.id,n]));

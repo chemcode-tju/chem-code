@@ -10,7 +10,12 @@ from fastapi import APIRouter, Query, Request
 from chemistry_agent.automation.routes import local_service
 from chemistry_agent.automation.slurm_remote import ionic_energy_points, scientific_snapshot
 from chemistry_agent.errors import AgentError
-from chemistry_agent.platform.plan_index import finite, load_indexed_plan, read_plans
+from chemistry_agent.platform.plan_index import (
+    finite,
+    load_indexed_plan,
+    plan_view_path,
+    read_plans,
+)
 from chemistry_agent.store import Store
 
 router = APIRouter(tags=["research"])
@@ -64,7 +69,9 @@ def step_page(
     root: Path, sessions: list[dict], query: str, state: str, offset: int, limit: int
 ) -> dict:
     by_id = {row["session"]: row for row in sessions}
-    plans, unreadable = read_plans(root, {sid: row["session_title"] for sid, row in by_id.items()})
+    plans, unreadable = read_plans(
+        root, {sid: row["session_title"] for sid, row in by_id.items()}, include_history=True
+    )
     tokens = [
         token.removeprefix("#") if token.startswith("#") and token[1:].isdigit() else token
         for token in query.casefold().split()
@@ -92,7 +99,8 @@ def step_page(
                     continue
             status = node["status"]
             science = node["evidence"]
-            review = not node["historical"] and (
+            actionable = not plan.get("imported") and not node["historical"]
+            review = actionable and (
                 status in _REVIEW
                 or node["paused"]
                 or science.get("neb_status") in {"needs_review", "unconverged"}
@@ -101,7 +109,7 @@ def step_page(
             )
             matches = {
                 "all": True,
-                "active": status in _ACTIVE and not node["historical"] and not node["paused"],
+                "active": status in _ACTIVE and actionable and not node["paused"],
                 "completed": status == "completed" and not node["historical"],
                 "review": review,
             }
@@ -113,6 +121,7 @@ def step_page(
                 items.append(
                     {
                         **session,
+                        "imported": bool(plan.get("imported")),
                         **node,
                         "plan": plan["id"],
                         "plan_title": plan["title"],
@@ -219,7 +228,7 @@ async def attempt_evidence(
     if not visible or not app.settings.automation_enabled:
         raise AgentError("step_not_found", "此方案没有该步骤。", 404)
     chat = app.calculation_chat
-    path = chat.root / str(session) / "plans" / f"{plan}.json"
+    path = plan_view_path(chat.root, str(session), str(plan))
     try:
         record = await asyncio.to_thread(load_indexed_plan, path)
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:

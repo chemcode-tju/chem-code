@@ -20,6 +20,7 @@ from chemistry_agent.automation.routes import local_service
 from chemistry_agent.automation.step_edit import StepEdit, edit_policy, edit_step
 from chemistry_agent.errors import AgentError
 from chemistry_agent.platform.attention import pending_actions, reconcile_job
+from chemistry_agent.platform.plan_index import plan_view_path, step_observation
 from chemistry_agent.platform.results import ResultInspect, ResultRegister
 from chemistry_agent.platform.task_agents import AssignmentInput, assign, presets, task_session
 from chemistry_agent.tools import ToolContext
@@ -41,6 +42,12 @@ async def upload_structure(session_id: UUID, body: ImportInput, request: Request
     return await chat.import_structure(body, ToolContext(str(session_id), str(uuid4())))
 
 
+def load_plan_view(chat: CalculationChat, session: str, identifier: str) -> dict:
+    path = plan_view_path(chat.root, session, identifier)
+    plan = chat.load(session, path.parent.name, identifier)
+    return plan | {"imported": path.parent.name == "history_plans"}
+
+
 def workflow_snapshot(
     chat: CalculationChat,
     session: str,
@@ -50,11 +57,18 @@ def workflow_snapshot(
 ) -> dict:
     """Avoid decoding scripts, histories and large plan outputs on an unchanged poll."""
     files = chat.records.record_files(session, "plans")
+    history = chat.root / session / "history_plans"
+    if not history.parent.is_symlink() and not history.is_symlink() and history.is_dir():
+        live = {path.name for path, _ in files}
+        files.extend(
+            item for item in chat.records.record_files(session, "history_plans")
+            if item[0].name not in live
+        )
     window = files[:100]
     if focus:
         window.extend(item for item in files[100:] if item[0].stem == str(focus))
     signatures = [
-        (path.name, stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+        (path.parent.name, path.name, stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
         for path, stat in window
     ]
     version = hashlib.sha256(json.dumps([signatures, agents]).encode()).hexdigest()
@@ -63,7 +77,10 @@ def workflow_snapshot(
     plans = []
     for path, _ in window:
         try:
-            plans.append(chat.plans.public(json.loads(path.read_text())))
+            plan = chat.plans.public(json.loads(path.read_text()))
+            if path.parent == history:
+                plan.update(imported=True, read_only=True)
+            plans.append(plan)
         except (OSError, ValueError, KeyError, AttributeError, TypeError):
             # Keep other plans available. An incomplete response must not be cached.
             continue
@@ -303,7 +320,7 @@ async def workflow_artifact(
     preview: bool = False,
 ) -> FileResponse:
     chat = await session_chat(request, session_id)
-    plan = chat.load(str(session_id), "plans", str(plan_id))
+    plan = load_plan_view(chat, str(session_id), str(plan_id))
     files = plan["runtime"].get(node_id, {}).get("outputs", {}).get("files", [])
     root = chat.directory(str(session_id), "plan_runs") / str(plan_id) / node_id
     return result_file(root, files, filename, preview)
@@ -482,6 +499,30 @@ async def inspect_display_result(
     return result
 
 
+def historical_preview(chat: CalculationChat, session: str, state: dict, file: str):
+    """Only locally retained inputs and observations are available for old VASP steps."""
+    key = str(UUID(state["preview_id"]))
+    preview = chat.load(session, "history_previews", key)
+    poscar = preview.get("files", {}).get("POSCAR")
+    if file == "info":
+        saved = chat.root / session / "history_snapshots" / f"{key}.json"
+        job = state.get("job") or {}
+        if not saved.parent.is_symlink() and not saved.is_symlink() and saved.is_file():
+            job = json.loads(saved.read_text())
+        return {
+            "files": {"POSCAR": "方案预览"} if poscar else {},
+            "points": [],
+            "ionic_step": None,
+            "terminal": True,
+            "observation": step_observation(job),
+            "results": job.get("results") or {},
+            "note": state.get("error") or state.get("sync_error") or "",
+        }
+    if file != "POSCAR" or not poscar:
+        raise AgentError("step_file_missing", "历史快照未保留该文件。", 404)
+    return Response(poscar, media_type="text/plain", headers={"Cache-Control": "no-store"})
+
+
 @router.get("/{session_id}/workflows/{plan_id}/steps/{node_id}/{file}")
 async def workflow_step(
     session_id: UUID,
@@ -496,10 +537,9 @@ async def workflow_step(
     from ase.io import read
 
     from chemistry_agent.automation.constraints import poscar_text, restore_constraints
-    from chemistry_agent.platform.plan_index import step_observation
 
     chat = await session_chat(request, session_id)
-    plan = chat.load(str(session_id), "plans", str(plan_id))
+    plan = load_plan_view(chat, str(session_id), str(plan_id))
     node = next((item for item in plan["nodes"] if item["id"] == node_id), None)
     if not node:
         raise AgentError("step_not_found", "此方案没有该步骤。", 404)
@@ -520,6 +560,8 @@ async def workflow_step(
                 "X-Structure-Name": result["name"],
             },
         )
+    if plan["imported"] and state.get("preview_id"):
+        return historical_preview(chat, str(session_id), state, file)
     if state.get("preview_id"):
         response = await inspect_step(
             session_id, UUID(state["preview_id"]), "single", file, request

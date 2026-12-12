@@ -19,6 +19,8 @@ class StepEdit(StrictModel):
 
 
 def edit_policy(plan: dict, node: dict) -> dict:
+    if plan.get("imported"):
+        return {"purpose": False, "files": False, "reason": "历史快照 · 只读"}
     state = plan["runtime"][node["id"]]
     started = (
         state.get("status") not in {"pending", "blocked", "ready", "waiting"}

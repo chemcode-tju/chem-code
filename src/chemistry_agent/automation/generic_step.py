@@ -65,7 +65,12 @@ async def inspect_generic_step(
             + state.get("jobs", [])
         )
     )
-    records = [chat.plans.slurm.load(session, identifier) for identifier in identifiers]
+    imported = plan.get("imported", False)
+    records = [
+        chat.load(session, "history_slurm_jobs", key)
+        if imported else chat.plans.slurm.load(session, key)
+        for key in identifiers
+    ]
     if selected and selected not in identifiers:
         raise AgentError("step_job_mismatch", "此作业不属于当前步骤。", 404)
     accepted = state.get("accepted_jobs", [])
@@ -103,6 +108,12 @@ async def inspect_generic_step(
         scheduler_state=record.get("scheduler_state", record.get("status")),
     )
     folder = record.get("retrieved_directory")
+    if imported and folder:
+        root = chat.root / session / "plan_runs" / plan["id"] / node["id"] / "attempts"
+        local_path = root / record["id"]
+        resolved = await asyncio.to_thread(local_path.resolve)
+        present = resolved == local_path and await asyncio.to_thread(resolved.is_dir)
+        folder = local_path if present else None
     local = (
         await asyncio.to_thread(scientific_snapshot, Path(folder), requested) if folder else None
     )
@@ -119,7 +130,7 @@ async def inspect_generic_step(
             name in snapshot["files"]
             for name in ("POSCAR", "CONTCAR", "XDATCAR", "INCAR", "KPOINTS", "OSZICAR", "OUTCAR")
         )
-    if not record.get("terminal") or missing:
+    if not imported and (not record.get("terminal") or missing):
         try:
             remote = await chat.plans.slurm.remote(record, "scientific_snapshot", file=requested)
             first, last = (remote, snapshot) if record.get("terminal") else (snapshot, remote)

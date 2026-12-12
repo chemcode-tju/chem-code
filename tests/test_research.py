@@ -77,6 +77,38 @@ def plan_record() -> dict:
     }
 
 
+async def test_imported_plan_is_visible_but_never_executable(workspace, monkeypatch):
+    client, state, session = workspace
+    chat = state.calculation_chat
+    plan = plan_record()
+    plan["status"] = "running"
+    step = plan["runtime"]["relax"]
+    step["status"] = "running"
+    key = step["generic_job_id"]
+    chat.save(session, "history_slurm_jobs", key, {"id": key, "terminal": False})
+    chat.save(session, "history_plans", plan["id"], plan)
+    base = f"/api/automation/chat/{session}/workflows"
+    snapshot = (await client.get(base)).raise_for_status().json()
+    record, = snapshot["plans"]
+    assert record["imported"] and record["read_only"]
+    assert "snapshots" not in record and not session_plans(chat.root, {session: "Cu"})
+    assert not chat.plans.records(session)
+    page = (await client.get("/api/research")).raise_for_status().json()
+    assert page["counts"]["active"] == page["counts"]["review"] == 0
+    assert len(page["items"]) == 4 and all(item["imported"] for item in page["items"])
+
+    async def no_remote(*args, **kwargs):
+        pytest.fail("An imported snapshot cannot contact a scheduler")
+
+    monkeypatch.setattr(chat.plans.slurm, "remote", no_remote)
+    detail = f"{base}/{plan['id']}/steps/relax"
+    info = (await client.get(detail + "/info")).raise_for_status().json()
+    assert info["selected_job_id"] == key and not info["editing"]["files"]
+    change = {"field": "purpose", "content": "changed", "expected_revision": 3}
+    assert (await client.post(detail + "/edit", json=change)).status_code == 404
+    assert chat.load(session, "history_plans", plan["id"]) == plan
+
+
 async def test_current_steps_pagination_prior_attempt_and_evidence(workspace):
     client, state, session = workspace
     plan = plan_record()
