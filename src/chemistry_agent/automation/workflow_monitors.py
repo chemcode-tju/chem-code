@@ -22,6 +22,10 @@ def project_plan(plan: dict) -> dict:
                 "status": runtime.get("status"),
                 "scheduler_state": job.get("scheduler_state"),
                 "scheduler_job_id": job.get("scheduler_job_id"),
+                "host": node.get("host"),
+                "monitor_host": runtime.get("monitor_host"),
+                "checked_at": job.get("checked_at"),
+                "polled_at": runtime.get("polled_at"),
             }
         )
     return {
@@ -47,7 +51,8 @@ async def workflows(store: Store, root: Path, session: UUID | None) -> dict:
         ) as cursor:
             sessions = dict(await cursor.fetchall())
         async with store.db.execute(
-            "SELECT w.session_id,w.plan_id,w.spec,w.status,e.status AS delivery FROM agent_waits w "
+            "SELECT w.session_id,w.plan_id,w.spec,w.status,w.checked_at,w.error,"
+            "e.status AS delivery FROM agent_waits w "
             "JOIN sessions s ON w.session_id=s.id LEFT JOIN agent_events e ON e.id=w.event_id "
             "WHERE s.owner_id IS NULL AND (? IS NULL OR w.session_id=?) ORDER BY w.created_at DESC",
             (scope, scope),
@@ -72,6 +77,9 @@ async def workflows(store: Store, root: Path, session: UUID | None) -> dict:
                     "key": spec["key"],
                     "instruction": spec["instruction"],
                     "condition": spec["condition"],
+                    "poll_seconds": spec.get("poll_seconds", 30),
+                    "checked_at": wait["checked_at"],
+                    "check_failed": bool(wait["error"]),
                     "status": wait["status"],
                     "delivery": wait["delivery"],
                 }

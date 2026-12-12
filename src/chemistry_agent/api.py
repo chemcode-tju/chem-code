@@ -31,6 +31,7 @@ from chemistry_agent.auth import COOKIE_NAME, AuthenticationMiddleware, AuthMana
 from chemistry_agent.automation.chat import CalculationChat
 from chemistry_agent.automation.chat_routes import router as calculation_chat_router
 from chemistry_agent.automation.job_history import JobHistory
+from chemistry_agent.automation.monitor_policy import load_timing
 from chemistry_agent.automation.monitor_schedules import router as monitor_wake_router
 from chemistry_agent.automation.monitor_schedules import scheduler
 from chemistry_agent.automation.routes import local_service
@@ -213,6 +214,9 @@ def create_app(
                     # Historical event records remain available; no legacy daemon is started.
                     app.state.task_monitor = None
                     calculation_chat.monitor = None
+                    async with store.lock:
+                        timing = await load_timing(store)
+                    calculation_chat.plans.timing = timing
                     if calculation_enabled:
                         calculation_chat.plans.start(
                             store,
@@ -222,6 +226,7 @@ def create_app(
                     await app.state.chat_queue.recover(app)
                     app.state.browser_connections = BrowserConnections(settings.platform_path)
                     app.state.job_history = JobHistory(calculation_chat.plans.slurm)
+                    app.state.job_history.set_interval(timing.history_seconds)
                     if calculation_enabled:
                         app.state.job_history.start()
                     if settings.research_memory_enabled:

@@ -34,8 +34,9 @@ body.workspace-shell.sidebar-collapsed { --sidebar:var(--workspace-rail-width); 
 .workspace-rail-footer { margin-top:auto; }
 .workspace-rail #notification-entry { position:relative; }
 .workspace-rail #unread-count:not(:empty) {
-  position:absolute; top:4px; inset-inline-end:4px; width:6px; height:6px;
-  border-radius:50%; background:var(--accent); overflow:hidden; color:transparent;
+  position:absolute; top:-3px; inset-inline-end:-4px; min-width:18px; padding:0 4px;
+  border-radius:10px; background:var(--text); color:var(--surface);
+  font:500 var(--font-size-secondary)/18px var(--font-ui); font-variant-numeric:tabular-nums;
 }
 .sidebar-content {
   grid-area:1/2; display:flex; flex-direction:column; min-width:0; min-height:0;
@@ -209,3 +210,49 @@ button.queue-file-name:hover { background:var(--hover); }
 #monitor-tasks-scroll .wake-heading:first-child { margin-top:0; }
 #monitor-tasks-page .queue-controls { min-width:0; }
 #wake-scope { max-width:min(180px,34vw); }
+
+/* Queue cadence and background monitoring have independent clocks. */
+.queue-modes {align-items:center;flex-wrap:wrap;}
+#queue-settings,#timing-tasks {display:inline-flex;align-items:center;gap:6px;font:inherit;color:var(--muted);margin-left:auto;}
+#queue-settings .icon,#timing-tasks .icon {width:16px;height:16px;}
+.queue-timing,.queue-summary {display:flex;flex-wrap:wrap;gap:4px 14px;font-variant-numeric:tabular-nums;}
+#queue-updated:empty {display:none;}
+#monitor-preferences {width:min(550px,calc(100vw - 24px));max-height:none;padding:0;overflow:hidden;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel);box-shadow:var(--floating-shadow);}
+#timing-form {display:flex;flex-direction:column;font-size:var(--font-size-ui);max-height:min(86dvh,820px);}
+#timing-form header,#timing-form footer,#timing-form label,.timing-wakes {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+#timing-form header,#timing-form footer {padding:12px 20px;flex:none;}
+#timing-form header {border-bottom:1px solid var(--border);}
+#timing-form h2 {margin:0;font-size:16px;font-weight:600;}
+#timing-form footer {border-top:1px solid var(--border);}
+#timing-form footer button {min-height:var(--control-height);font-size:var(--font-size-ui);}
+#timing-status {margin:8px 20px;overflow-wrap:anywhere;}
+.timing-body {overflow:auto;min-height:0;padding:0 20px;overscroll-behavior:contain;}
+.timing-body section {padding:14px 0;}
+.timing-body section+section {border-top:1px solid var(--border);}
+.timing-body label span,.timing-wakes strong {font-weight:600;}
+.timing-body select {width:168px;max-width:100%;min-height:var(--control-height);padding-inline:10px;font-size:inherit;}
+.timing-body p,.timing-detail {margin:6px 0 0;line-height:1.55;overflow-wrap:anywhere;}
+.timing-body p {color:var(--text);}
+.timing-detail,.timing-body details {color:var(--muted);font-size:var(--font-size-secondary);}
+.timing-detail,#timing-instruction {white-space:pre-wrap;}
+#timing-tasks,#timing-defaults {border:0;background:none;box-shadow:none;padding-inline:4px;}
+#timing-tasks:hover,#timing-defaults:hover {color:var(--text);background:var(--hover);}
+.timing-body summary {display:flex;align-items:center;gap:5px;margin-top:8px;cursor:pointer;width:fit-content;list-style:none;}
+.timing-body summary::-webkit-details-marker {display:none;}
+.timing-body summary::after {content:"";width:14px;height:14px;mask:var(--icon-chevron) center/contain no-repeat;background:currentColor;}
+.timing-body details[open] summary::after {transform:rotate(90deg);}
+.timing-body details code {overflow-wrap:anywhere;font-size:var(--font-size-secondary);}
+#timing-mechanism {white-space:pre-wrap;}
+@media (max-width:520px) {
+  #queue-settings span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;}
+  #queue-page .queue-toolbar {gap:4px;flex-wrap:wrap;}
+  #queue-page .queue-controls {min-width:0;flex:1;justify-content:flex-end;}
+  #queue-page .queue-controls select {min-width:0;max-width:min(36vw,160px);}
+  .queue-modes button {padding-inline:7px;}
+  .timing-body {padding-inline:14px;}
+  #timing-form header,#timing-form footer {padding:10px 14px;}
+  .timing-body select {width:142px;}
+}
+@media (pointer:coarse) {
+  #timing-form :is(button,select,summary) {min-height:44px;}
+}

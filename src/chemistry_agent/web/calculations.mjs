@@ -399,14 +399,14 @@ export function createCalculations({ api, getSession, isBusy, toast, onConfirmed
 
   return {
     refresh, drawStructures,
-    async openStep(item, {fromProgress = false} = {}) {
+    async openStep(item, {fromProgress = false, fromNotice = false} = {}) {
       if (item.session !== getSession()) return;
       focusPlan = item.plan;
       if (!fromProgress) await refresh({selectPlan:item.plan});
       if (item.session !== getSession() || focusPlan !== item.plan) return;
       const plan = records?.plans?.find(value => value.id === item.plan);
       const node = plan?.nodes.find(value => value.id === item.node);
-      if (!node || (plan.revision ?? null) !== item.revision || (item.job_id && item.job_id !==
+      if (!node || (!fromNotice && (plan.revision ?? null) !== item.revision) || (item.job_id && item.job_id !==
           (plan.runtime[node.id]?.generic_job_id || plan.runtime[node.id]?.job?.id))) {
         throw new Error(t('事项已更新，请查看当前对话。'));
       }

@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import sqlite3
+import time
 from contextlib import closing, suppress
 from datetime import date, datetime, timedelta
 
@@ -68,6 +69,29 @@ class JobHistory:
             )
         )
         self.worker: asyncio.Task | None = None
+        self.interval = SYNC_SECONDS
+        self.last_attempts: dict[str, dict] = {}
+        self.next_at: float | None = None
+        self.changed = asyncio.Event()
+
+    def set_interval(self, seconds: int) -> None:
+        if seconds != self.interval:
+            self.interval = seconds
+            self.changed.set()
+
+    async def wait_for_next(self, succeeded: bool) -> None:
+        """Recalculate the deadline on preference edits without starting an extra scan."""
+        finished = time.time()
+        try:
+            while True:
+                self.changed.clear()
+                self.next_at = finished + (self.interval if succeeded else RETRY_SECONDS)
+                try:
+                    await asyncio.wait_for(self.changed.wait(), max(0, self.next_at - time.time()))
+                except TimeoutError:
+                    return
+        finally:
+            self.next_at = None
 
     def start(self) -> None:
         if self.hosts and (self.worker is None or self.worker.done()):
@@ -85,22 +109,26 @@ class JobHistory:
             available = set(self.scheduler.hosts())
             for host in self.hosts:
                 if host not in available:
+                    self.last_attempts[host] = {"status": "disabled"}
                     continue
                 try:
                     snapshot = await self.snapshot(host, "all")
                     if snapshot["accounting_available"]:
                         await asyncio.to_thread(self.save, host, snapshot)
+                        self.last_attempts[host] = {"at": time.time(), "status": "ok"}
                     else:
+                        self.last_attempts[host] = {"at": time.time(), "status": "unavailable"}
                         succeeded = False
                         logger.warning(
                             "Slurm accounting unavailable for history collection on %s", host
                         )
                 except Exception as exc:
+                    self.last_attempts[host] = {"at": time.time(), "status": "error"}
                     succeeded = False
                     logger.warning(
                         "Slurm history collection failed on %s (%s)", host, type(exc).__name__
                     )
-            await asyncio.sleep(SYNC_SECONDS if succeeded else RETRY_SECONDS)
+            await self.wait_for_next(succeeded)
 
     async def snapshot(self, host: str, period: str) -> dict:
         return await self.scheduler.request(

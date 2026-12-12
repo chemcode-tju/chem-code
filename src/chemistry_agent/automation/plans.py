@@ -25,6 +25,7 @@ from chemistry_agent.automation.events import (
 from chemistry_agent.automation.job_models import JobSettings
 from chemistry_agent.automation.modeling import execute_model
 from chemistry_agent.automation.models import StructureInput
+from chemistry_agent.automation.monitor_policy import PLAN_SWEEP_SECONDS, Timing
 from chemistry_agent.automation.plan_authority import auto_queue, auto_request, repair_target
 from chemistry_agent.automation.plan_files import stage_dependencies
 from chemistry_agent.automation.plan_groups import display_nodes
@@ -80,6 +81,8 @@ class CalculationPlans:
     def __init__(self, chat) -> None:
         self.chat = chat
         self.slurm = SlurmJobs(chat)
+        self.timing = Timing()
+        self.last_sweep: str | None = None
         from chemistry_agent.platform.adapters.chat import ChatAgentAdapter
         from chemistry_agent.platform.dispatch import SessionDispatcher
 
@@ -748,7 +751,9 @@ class CalculationPlans:
         from datetime import datetime
 
         checked = state.get("polled_at")
-        if checked and (datetime.now(UTC) - datetime.fromisoformat(checked)).total_seconds() < 30:
+        if checked and (
+            datetime.now(UTC) - datetime.fromisoformat(checked)
+        ).total_seconds() < self.timing.job_seconds:
             return
         state["polled_at"] = utc_now()
         record = await self.slurm.inspect(session, state["generic_job_id"], release_waiter=True)
@@ -1061,7 +1066,8 @@ class CalculationPlans:
                     raise
                 except Exception:
                     logger.exception("Plan scheduling delayed")
-            await asyncio.sleep(5)
+            self.last_sweep = utc_now()
+            await asyncio.sleep(PLAN_SWEEP_SECONDS)
 
     async def interpret_next_step(self) -> bool:
         progress = self.chat.progress

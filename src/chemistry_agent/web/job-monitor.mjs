@@ -1,4 +1,6 @@
 import {escapeHtml as esc} from './core.mjs';
+import {t} from './i18n.mjs';
+import {duration,clockTime,monitorPreferences} from './monitor-preferences.mjs';
 import {fileIcon} from './file-actions.mjs';
 import {fileMessage, renderFilePreview, showSlowDirectoryRead} from './file-preview.mjs';
 import {createStructureBridge, getFileBlob, isStructureName, isStreamableStructure} from './structure-links.mjs';
@@ -62,6 +64,8 @@ export function initJobMonitor(currentSession) {
     $('queue-count').textContent = history
       ? `最近 7 天 · ${jobs.length} 项历史作业${visible.some(row => row.truncated) ? ' · 每台最多 300 项' : ''}`
       : `${jobs.length} 项作业 · ${running} 运行中 · ${pending} 排队中`;
+    if (!visible.length) $('queue-count').textContent=t('尚未配置计算服务器');
+    else if (visible.every(row=>row.error)) $('queue-count').textContent=t('未能读取队列');
     $('queue-errors').innerHTML = visible.filter(row => row.error).map(row =>
       `<p class="queue-message" role="status"><span data-no-i18n>${esc(row.name)}</span> · <span>${esc(row.error)}</span></p>`).join('');
     const focus = preserveFocus ? document.activeElement.dataset.job : null;
@@ -85,15 +89,37 @@ export function initJobMonitor(currentSession) {
     }
   }
 
+  let timing = null, last = null, next = null, timer;
+  const preferences = monitorPreferences({
+    api,
+    snapshot: () => ({hosts:results, historyView:history, last, next}),
+    onSave(value) { timing=value; schedule(); }
+  });
+  function schedule() {
+    clearTimeout(timer);
+    next = null;
+    const seconds = timing?.queue_seconds;
+    if (!history && visible && !document.hidden && !refreshing && seconds) {
+      next = Date.now()/1000 + seconds;
+      timer = setTimeout(refresh, seconds * 1000);
+    }
+    $('queue-cadence').textContent = history || seconds===0 ? t('手动刷新')
+      : seconds ? t('自动刷新')+' · '+duration(seconds) : '';
+    $('queue-updated').textContent = last ? t('上次刷新')+' '+clockTime(last) : '';
+    preferences.sync();
+  }
   async function refresh() {
     if (refreshing) return;
+    clearTimeout(timer);
+    next = null;
     refreshing = true;
     const generation = ++refreshGeneration;
     const requestedHistory = history;
     $('queue-refresh').disabled = true;
     try {
-      const {hosts} = await api('/api/job-monitor/hosts');
+      const {hosts,timing:config} = await api('/api/job-monitor/hosts');
       if (generation !== refreshGeneration) return;
+      if (config && (!timing || config.revision >= timing.revision)) timing = config;
       const options = '<option value="">全部服务器</option>' + hosts.map(host =>
         `<option data-no-i18n value="${esc(host.id)}">${esc(host.name)}</option>`).join('');
       if (options !== hostSelect.dataset.options) {
@@ -105,7 +131,7 @@ export function initJobMonitor(currentSession) {
       const fetched = await Promise.all(hosts.map(async host => {
         try {
           const data = await api(`/api/job-monitor/${encodeURIComponent(host.id)}/jobs?history=${requestedHistory}`);
-          return {...host, partitions:data.partitions, partition_error:data.partition_error,
+          return {...host, checked:Date.now()/1000, partitions:data.partitions, partition_error:data.partition_error,
             truncated:data.truncated,
             jobs:data.jobs.map(job => ({...job,host:host.id,home:data.home,history:requestedHistory}))};
         } catch(error) { return {...host,error:error.message}; }
@@ -126,7 +152,7 @@ export function initJobMonitor(currentSession) {
         }
       }
       drawQueue();
-      $('queue-updated').textContent = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+      last = results.some(host=>!host.error) ? Date.now()/1000 : null;
     } catch(error) {
       if (generation !== refreshGeneration) return;
       $('queue-count').textContent = history ? '未能读取历史作业' : '未能读取队列';
@@ -135,6 +161,7 @@ export function initJobMonitor(currentSession) {
       if (generation === refreshGeneration) {
         $('queue-refresh').disabled = false;
         refreshing = false;
+        schedule();
       }
     }
   }
@@ -434,17 +461,23 @@ export function initJobMonitor(currentSession) {
     jobList.replaceChildren();
     delete jobList.dataset.markup;
     $('queue-errors').replaceChildren();
+    last = null;
     $('queue-updated').textContent = '';
     $('queue-count').textContent = history ? '正在读取历史作业…' : '正在读取队列…';
     void refresh();
   }
   $('queue-active').onclick = () => switchView(false);
   $('queue-history').onclick = () => switchView(true);
-  setInterval(() => {if (visible && !document.hidden && !history) void refresh();},60000);
+  document.addEventListener('visibilitychange', () => {
+    if (visible && !history && !document.hidden && timing?.queue_seconds) void refresh();
+    else schedule();
+  });
+  window.addEventListener('languagechange', schedule);
   return {
     show(open) {
       visible = open;
       if (open && (!loaded || !history)) void refresh();
+      else schedule();
       viewer.setVisible(open);
     },
   };

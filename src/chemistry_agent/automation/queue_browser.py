@@ -5,6 +5,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Path, Query, Request, Response
 
+from chemistry_agent.automation.monitor_policy import Timing, monitoring, update_timing
 from chemistry_agent.automation.queue_remote import JOB_ID
 from chemistry_agent.environments.registry import Environments
 from chemistry_agent.file_browser import job_file_operation
@@ -19,10 +20,24 @@ async def hosts(request: Request) -> dict:
     enabled = set(jobs.hosts())
     inventory = Environments(jobs.root).inventory(jobs.settings.allowed_ssh_hosts)
     return {
+        "timing": request.app.state.calculation_chat.plans.timing.model_dump(),
         "hosts": [
             {"id": row["id"], "name": row["name"]} for row in inventory if row["id"] in enabled
         ]
     }
+
+
+@router.get("/settings")
+async def monitor_settings(request: Request) -> dict:
+    slurm(request)
+    return await monitoring(request.app.state)
+
+
+@router.put("/settings")
+async def save_monitor_settings(request: Request, change: Timing) -> dict:
+    slurm(request)
+    await update_timing(request.app.state, change)
+    return await monitoring(request.app.state)
 
 
 @router.get("/{host}/jobs")

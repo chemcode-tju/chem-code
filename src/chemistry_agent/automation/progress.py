@@ -24,6 +24,10 @@ class ProgressStore:
                 CREATE INDEX IF NOT EXISTS progress_session ON progress(session_id,seq);
                 CREATE INDEX IF NOT EXISTS progress_node
                     ON progress(session_id,plan_id,node_id,seq);
+                CREATE INDEX IF NOT EXISTS progress_notices ON progress(session_id,kind,status,seq);
+                CREATE TABLE IF NOT EXISTS progress_reads (
+                    seq INTEGER PRIMARY KEY REFERENCES progress(seq) ON DELETE CASCADE,
+                    read_at TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS step_summaries (
                     step_seq INTEGER PRIMARY KEY REFERENCES progress(seq), evidence TEXT,
                     lease_until INTEGER NOT NULL DEFAULT 0);

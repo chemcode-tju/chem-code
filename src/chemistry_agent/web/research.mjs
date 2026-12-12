@@ -5,26 +5,12 @@ import {comparisonRows, recordKey, researchCSV, scientificFacts, stepLabel} from
 
 const byId = id => document.getElementById(id);
 const icon = id => `<svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-${id}"/></svg>`;
-const prompts = {
-  sites: '请根据我提供的表面结构和吸附物设计位点筛选方案。列出对称不等价位点、覆盖度、参考态、约束与收敛检查，先让我确认方案。',
-  path: '请复核 NEB 路径的端点、原子顺序、周期边界与各像能量，逐项检查投影力和验收阈值。区分调度结果与科学收敛，列出缺失的证据。',
-  md: '请检查轨迹格式、时间步长、周期边界和采样区间。先确认平衡段与原子分组，再设计 RDF 和氢键寿命分析，标明单位和统计误差。',
-};
 
 function stamp(value) {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return '—';
   const label = date.toLocaleString(getLanguage(), {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false});
   return `<time datetime="${date.toISOString()}" title="${esc(date.toLocaleString(getLanguage()))}">${esc(label)}</time>`;
-}
-
-export function recentResearch(sessions) {
-  const recent = byId('research-recent');
-  recent.parentElement.hidden = !sessions.length;
-  recent.innerHTML = sessions.slice(0, 3).map(session =>
-    `<button type="button" data-recent="${esc(session.id)}">${icon('chat')}
-      <span data-no-i18n>${esc(session.title)}</span>${stamp(session.updated_at)}${icon('chevron')}</button>`
-  ).join('');
 }
 
 function stepEvidence(item) {
@@ -98,7 +84,7 @@ const placeholders = {
 };
 const emptyLabels = {steps:'暂无计算步骤', files:'暂无成果文件', sessions:'暂无对话'};
 
-export function createResearch({api, open, start, navigate, appendDraft, toast}) {
+export function createResearch({api, open, start, navigate, toast}) {
   const page = byId('research-page');
   const search = byId('research-search');
   const project = byId('research-project');
@@ -306,13 +292,8 @@ export function createResearch({api, open, start, navigate, appendDraft, toast})
     }
   });
 
-  byId('research-shortcut').onclick = byId('research-all').onclick = () => navigate();
+  byId('research-shortcut').onclick = () => navigate();
   byId('research-shortcut').querySelector('kbd').textContent = /Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
-  document.querySelector('.research-start').addEventListener('click', event => {
-    const button = event.target.closest('button');
-    if (button?.dataset.prompt) appendDraft(t(prompts[button.dataset.prompt]));
-    if (button?.dataset.recent) void open({session:button.dataset.recent}).catch(error => toast(error.message));
-  });
   document.addEventListener('keydown', event => {
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k'
         || document.querySelector('dialog[open]') || !byId('login-screen').hidden) return;
@@ -359,7 +340,6 @@ export function createResearch({api, open, start, navigate, appendDraft, toast})
       counts = null;
       draw();
       message();
-      recentResearch([]);
     },
   };
 }

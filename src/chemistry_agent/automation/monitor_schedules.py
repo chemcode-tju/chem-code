@@ -43,6 +43,11 @@ class Schedule(ScheduleFields):
 
 async def initialize(db) -> None:
     await db.executescript("""
+        CREATE TABLE IF NOT EXISTS monitor_timing (
+            id INTEGER PRIMARY KEY CHECK(id=1), queue_seconds INTEGER NOT NULL,
+            job_seconds INTEGER NOT NULL, history_seconds INTEGER NOT NULL,
+            revision INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS monitor_defaults (
             id INTEGER PRIMARY KEY CHECK(id=1), instruction TEXT NOT NULL
         );

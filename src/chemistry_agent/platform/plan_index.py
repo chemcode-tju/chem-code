@@ -93,6 +93,8 @@ def indexed_plan(path: Path, signature: tuple[int, int, int, int]) -> dict:
         runtime[key] = {
             "status": state.get("status"),
             "generic_job_id": state.get("generic_job_id"),
+            "monitor_host": (job.get("monitor") or {}).get("host"),
+            "polled_at": state.get("polled_at"),
             "accepted_jobs": state.get("accepted_jobs") or [],
             "job": {name: job[name] for name in _JOB_FIELDS if name in job},
             "evidence": evidence(job),

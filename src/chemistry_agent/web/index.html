@@ -131,17 +131,6 @@
         </div>
       </form>
       <input type="file" id="file-picker" multiple hidden>
-      <section class="research-start" aria-label="研究起点">
-        <div class="research-prompts">
-          <button type="button" data-prompt="sites"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-structures"/></svg>吸附位点筛选</button>
-          <button type="button" data-prompt="path"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-timeline"/></svg>NEB 路径复核</button>
-          <button type="button" data-prompt="md"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-drift"/></svg>轨迹分析</button>
-        </div>
-        <div class="research-recent" hidden>
-          <header><h2>最近研究</h2><button type="button" id="research-all">研究台账<svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-arrow-right"/></svg></button></header>
-          <div id="research-recent"></div>
-        </div>
-      </section>
     </div>
     </div>
   </main>
@@ -200,8 +189,9 @@
         <div class="queue-modes" role="group" aria-label="作业视图">
           <button type="button" id="queue-active" aria-pressed="true">活跃作业</button>
           <button type="button" id="queue-history" aria-pressed="false">历史作业</button>
+          <button type="button" id="queue-settings" aria-haspopup="dialog" aria-label="监控设置" title="监控设置"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-settings"/></svg><span>监控设置</span></button>
         </div>
-        <div class="queue-summary"><span id="queue-count" role="status">正在读取队列…</span><time id="queue-updated"></time></div>
+        <div class="queue-summary"><span id="queue-count" role="status">正在读取队列…</span><span class="queue-timing"><span id="queue-cadence"></span><time id="queue-updated"></time></span></div>
         <div id="queue-errors"></div>
         <div id="queue-jobs"></div>
       </section>
@@ -548,7 +538,44 @@
     </section>
     </div>
   </aside>
-  <dialog id="notification-panel" data-workspace-dialog><header><h2 id="notification-title">通知</h2><button type="button" id="notification-read-all">全部已读</button><button data-close aria-label="关闭通知"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button></header><p id="monitor-status"></p><div id="notification-list"></div></dialog>
+  <dialog id="monitor-preferences" aria-labelledby="timing-title">
+    <form id="timing-form">
+      <header><h2 id="timing-title">监控设置</h2><button type="button" class="icon-button" id="timing-close" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button></header>
+      <p id="timing-status" role="status" hidden></p>
+      <div class="timing-body" hidden>
+        <section>
+          <label><span>活跃队列</span><select id="timing-queue" aria-label="活跃队列刷新间隔"></select></label>
+          <p>页面可见时读取已启用服务器的队列。历史作业按需读取。</p>
+          <div class="timing-detail" id="timing-live" data-no-i18n></div>
+        </section>
+        <section>
+          <label><span>已登记作业</span><select id="timing-job" aria-label="已登记作业检查间隔"></select></label>
+          <p>平台在后台检查运行中的方案作业，关闭页面后继续。间隔越长，结果取回和后续步骤可能越晚。</p>
+          <div class="timing-detail" id="timing-platform" data-no-i18n></div>
+          <details><summary>检查机制</summary><p id="timing-mechanism" data-no-i18n></p></details>
+        </section>
+        <section>
+          <label><span>看板历史采集</span><select id="timing-history" aria-label="历史采集间隔"></select></label>
+          <div class="timing-detail" id="timing-history-state" data-no-i18n></div>
+          <details><summary>采集范围</summary><p>平台仅采集已配置主机的 Slurm 记账数据，用于作业看板。</p><code>CHEMISTRY_SLURM_HISTORY_HOSTS</code></details>
+        </section>
+        <section>
+          <div class="timing-wakes"><strong>Agent 唤醒</strong><button type="button" id="timing-tasks">监控任务<svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron"/></svg></button></div>
+          <div class="timing-detail" id="timing-wake-state" data-no-i18n></div>
+          <details><summary>Slurm 默认唤醒指令</summary><p data-no-i18n id="timing-instruction"></p></details>
+        </section>
+      </div>
+      <footer><button type="button" id="timing-defaults">恢复默认间隔</button><button class="primary" id="timing-save" type="submit">保存设置</button></footer>
+    </form>
+  </dialog>
+  <dialog id="notification-panel" aria-labelledby="notification-title" data-workspace-dialog><header><h2 id="notification-title">通知</h2><button type="button" id="notification-read-all">全部已读</button><button data-close aria-label="关闭通知"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button></header>
+    <div class="notification-tools" role="group" aria-label="筛选通知">
+      <button type="button" data-notice-filter="all" aria-pressed="true">全部</button>
+      <button type="button" data-notice-filter="unread" aria-pressed="false">未读</button>
+      <button type="button" id="notification-refresh" class="icon-button" aria-label="刷新通知" title="刷新通知"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-refresh"/></svg></button>
+    </div>
+    <p id="monitor-status" role="status" hidden></p><div id="notification-list"></div>
+  </dialog>
   <dialog id="folder-dialog" class="folder-dialog" aria-labelledby="folder-title">
     <div class="folder-dialog-layout">
       <header class="folder-dialog-heading">

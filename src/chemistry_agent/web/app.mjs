@@ -1,6 +1,6 @@
 import {createAttention, createDelivery, createSideChat, createTargetMenu, guidanceRows} from "./chat-workspace.mjs";
 import { externalContextView } from "./external-context.mjs";
-import {createResearch, recentResearch} from './research.mjs';
+import {createResearch} from './research.mjs';
 import {createWorkspaceFiles} from "./workspace-files.mjs";
 import {createFileBrowser} from "./file-browser.mjs";
 import {userQuestions} from './user-questions.mjs';
@@ -69,7 +69,17 @@ let contextSignature = "";
 let contextRequest = null;
 const nativeContextSynced = new Set();
 let contextPolling = false;
-const notifications = createNotifications({api, selectSession:openWorkspaceSession});
+const notifications = createNotifications({api, navigationLocked, toast, async open(item) {
+  await openWorkspaceSession(item.session_id, item.plan_id);
+  if (state.sessionId !== item.session_id || activeWorkspace !== 'chat') return;
+  if (!item.plan_id) return;
+  selectInspectorTab('calculation');
+  if (item.node_id) {
+    await calculations.openStep({
+      session:item.session_id, plan:item.plan_id, node:item.node_id, job_id:item.job_id,
+    }, {fromNotice:true});
+  } else await calculations.refresh({selectPlan:item.plan_id});
+}});
 const memoryWorkspace = createMemoryWorkspace({api, markdown, updateLocation:rememberMemoryLocation, openSession:openWorkspaceSession});
 const inspectorTabs = initInspectorTabs(open => {
   if (open) setSidebarDrawer(false);
@@ -95,7 +105,7 @@ function appendDraft(text) {
 }
 const fileBrowser = createFileBrowser({api, session:()=>state.sessionId, viewer:structureDocuments, appendDraft});
 const research = createResearch({
-  api, toast, appendDraft,
+  api, toast,
   navigate: () => setWorkspace('research', {navigate:true}),
   start() {
     if (state.busy || state.loading || chatModels.saving) return;
@@ -578,7 +588,6 @@ async function refreshSessions(append = false) {
   research.projects(projects);
   state.sessions = append ? [...state.sessions, ...sessions] : sessions;
   state.hasMore = sessions.length === 50;
-  recentResearch(state.sessions);
   void attention.refresh();
   renderSessions();
 }
@@ -1155,7 +1164,6 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-window.addEventListener("languagechange", () => recentResearch(state.sessions));
 
 function showLogin(message = "") {
   sideChat.reset(); attention.reset(); targetMenu.clear(); research.reset(); state.receipts=[];

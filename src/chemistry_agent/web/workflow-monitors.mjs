@@ -1,4 +1,6 @@
 import {escapeHtml as esc} from './core.mjs';
+import {clockTime,duration} from './monitor-preferences.mjs';
+import {t} from './i18n.mjs';
 
 const states = {
   draft:'草稿',running:'运行中',completed:'已完成',failed:'失败',pending:'待执行',
@@ -8,6 +10,8 @@ const states = {
 };
 const label = value => esc(states[value] || value);
 const chevron = '<svg class="icon disclosure" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron"/></svg>';
+
+const hasFile = condition => condition.op === 'file' || condition.conditions?.some(hasFile);
 
 function conditionText(condition) {
   if (condition.op === 'file') return `${condition.node} · ${condition.pattern}`;
@@ -19,9 +23,14 @@ function conditionText(condition) {
 export function drawWorkflows(container, {plans, unreadable}) {
   const html = plans.map(plan => {
     const rows = plan.nodes.map(node => `<li><span data-no-i18n>${esc(node.title)}</span>
-      <span>${label(node.status)}</span>${node.scheduler_job_id ? `<small data-no-i18n>Slurm #${esc(node.scheduler_job_id)} ${esc(node.scheduler_state || '')}</small>` : ''}</li>`).join('');
+      <span>${label(node.status)}</span>${node.scheduler_job_id ? `<small>
+        <span data-no-i18n>${esc(node.host || 'Slurm')} · #${esc(node.scheduler_job_id)} ${esc(node.scheduler_state || '')}</span>
+        ${node.monitor_host ? ` · ${t('监控位置')} <span data-no-i18n>${esc(node.monitor_host)}</span>` : ''}
+        ${node.checked_at ? ` · ${t('上次检查')} ${clockTime(node.checked_at,true)}` : ''}
+      </small>` : ''}</li>`).join('');
     const waits = plan.waits.map(wait => `<li><div><strong data-no-i18n>${esc(wait.key)}</strong>
-      <code>${esc(conditionText(wait.condition))}</code><span data-no-i18n>${esc(wait.instruction)}</span></div>
+      <code>${esc(conditionText(wait.condition))}</code><span data-no-i18n>${esc(wait.instruction)}</span>
+      ${hasFile(wait.condition) ? `<small>${t('文件检查间隔')} ${duration(wait.poll_seconds)}${wait.checked_at ? ' · '+t('上次检查')+' '+clockTime(wait.checked_at,true) : ''}${wait.check_failed?' · '+t('读取失败'):''}</small>` : ''}</div>
       <span>${label(wait.status)}</span>${wait.delivery ? `<small><span>唤醒投递</span> · <span>${label(wait.delivery)}</span></small>` : ''}</li>`).join('');
     const receipts = Object.entries(plan.deliveries).map(([state,count]) =>
       `<li><span>${label(state)}</span><span>${esc(count)}</span></li>`).join('');

@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import RedirectResponse
 
+from chemistry_agent.automation import notifications as notices
 from chemistry_agent.automation.configuration import (
     CalculationConfiguration,
 )
@@ -41,30 +42,47 @@ async def automation_page() -> RedirectResponse:
 
 
 @router.get("/api/automation/notifications")
-async def notifications(request: Request, limit: int = Query(40, ge=1, le=10000)) -> dict:
+async def notifications(
+    request: Request,
+    limit: int = Query(40, ge=1, le=10000),
+    unread_only: bool = False,
+    summary: bool = False,
+) -> dict:
     local_service(request)
-    monitor = getattr(request.app.state, "task_monitor", None)
-    return (
-        monitor.events.notification_inbox(limit)
-        if monitor
-        else {"events": [], "unread": 0, "monitor": {}}
-    )
+    state = request.app.state
+    if monitor := getattr(state, "task_monitor", None):
+        return monitor.events.notification_inbox(limit)
+    return await notices.progress_query(state, notices.inbox, limit, unread_only, summary)
 
 
 @router.post("/api/automation/notifications/read-all")
-async def read_all_notifications(request: Request) -> dict:
+async def read_all_notifications(
+    request: Request, through: int | None = Query(None, ge=0, le=2**63 - 1)
+) -> dict:
     local_service(request)
-    if monitor := getattr(request.app.state, "task_monitor", None):
+    state = request.app.state
+    if monitor := getattr(state, "task_monitor", None):
         monitor.events.mark_read()
+    else:
+        await notices.progress_query(state, notices.mark_read, None, through)
     return {"read": True}
 
 
 @router.post("/api/automation/notifications/{event_id}/read")
-async def read_notification(event_id: UUID, request: Request) -> dict:
+async def read_notification(event_id: str, request: Request) -> dict:
     local_service(request)
-    monitor = getattr(request.app.state, "task_monitor", None)
-    if monitor:
-        monitor.events.mark_read(str(event_id))
+    state = request.app.state
+    if monitor := getattr(state, "task_monitor", None):
+        try:
+            monitor.events.mark_read(str(UUID(event_id)))
+        except ValueError as exc:
+            raise AgentError("notice_invalid", "通知编号无效。", 422) from exc
+    else:
+        prefix, _, number = event_id.partition("-")
+        if prefix != "progress" or len(number) > 18 or not number.isdecimal():
+            raise AgentError("notice_invalid", "通知编号无效。", 422)
+        if not await notices.progress_query(state, notices.mark_read, int(number), None):
+            raise AgentError("notice_missing", "该通知已不存在。", 404)
     return {"read": True}
 
 
