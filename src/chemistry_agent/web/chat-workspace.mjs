@@ -415,9 +415,8 @@ export function createTargetMenu({ api, state, openFolder, toast }) {
   return { render, clear };
 }
 
-export function createAttention({ api, state, open, openStep, toast, renderBadges }) {
+export function createAttention({ api, state, open, openStep, toast }) {
   let items = [],
-    statuses = {},
     generation = 0,
     signature = '';
   const area = $('attention-list');
@@ -449,9 +448,7 @@ export function createAttention({ api, state, open, openStep, toast, renderBadge
       if (next === signature) return;
       signature = next;
       items = data.items;
-      statuses = data.statuses || {};
       draw();
-      renderBadges();
     } catch (error) {
       if (area.open && token === generation) toast(error.message);
     }
@@ -492,14 +489,9 @@ export function createAttention({ api, state, open, openStep, toast, renderBadge
   setInterval(refresh, 20000);
   return {
     refresh,
-    badge(id) {
-      const item = items.find((row) => row.session === id);
-      return item ? t(kinds[item.kind]) : statuses[id] === 'completed' ? t('本轮完成') : '';
-    },
     reset() {
       generation++;
       items = [];
-      statuses = {};
       signature = '';
       draw();
     },

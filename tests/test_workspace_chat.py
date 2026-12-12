@@ -47,6 +47,8 @@ async def test_late_guidance_and_side_question_have_independent_history(settings
         await asyncio.wait_for(started.wait(), 3)
         path = f"/sessions/{session}/chat-requests"
         run = (await client.get(path)).json()["active_run_id"]
+        activity = (await client.get("/api/chat/activity")).json()
+        assert activity["running"] == [session]
         base = f"{path}/{target}/guidance"
         note, extra = f"{base}/{uuid4()}", f"{base}/{uuid4()}"
 
@@ -79,6 +81,8 @@ async def test_late_guidance_and_side_question_have_independent_history(settings
         assert (await client.get(f"/sessions/{elsewhere}/side-chat")).json()["items"] == []
         await put(f"{base}/{uuid4()}", "太迟", 409)
         assert (await client.get("/api/chat/attention")).json()["statuses"][session] == "completed"
+        done = (await client.get("/api/chat/activity")).json()
+        assert not done["running"] and done["version"] != activity["version"]
 
 
 def test_builtin_side_model_does_not_change_main_selection(settings_factory):

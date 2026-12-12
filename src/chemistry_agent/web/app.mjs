@@ -146,7 +146,7 @@ const attention = createAttention({api,state,toast,open:async id=>{
   if(state.sessionId!==item.session)return;
   selectInspectorTab('calculation');
   await calculations.openAttention(item);
-},renderBadges:()=>{if(!state.loading)renderSessions();}});
+}});
 document.addEventListener('click',async event=>{
   const source=event.target.closest('[data-origin-run]');
   if(!source)return;
@@ -560,8 +560,28 @@ async function updateSessionTitle(id, session, turns) {
   } catch { titledSessions.delete(id); }
 }
 
+let runningSessions = new Set();
+let sidebarVersion = null, activityRequest = 0, sessionRequest = 0;
+async function syncSidebar() {
+  if (document.hidden || (state.auth.enabled && !state.auth.user) || state.loading) return;
+  const account = state.accountVersion, request = ++activityRequest;
+  try {
+    const data = await api("/api/chat/activity");
+    if (request !== activityRequest || account !== state.accountVersion || state.loading) return;
+    if (sidebarVersion === data.version) return;
+    runningSessions = new Set(data.running);
+    if (sidebarVersion === null) {
+      renderSessions();
+    } else if (!await refreshSessions(false, true)) return;
+    sidebarVersion = data.version;
+  } catch { /* Preserve the last known list while the local service is restarting. */ }
+}
+setInterval(syncSidebar, 3000);
+window.addEventListener("focus", syncSidebar);
+document.addEventListener("visibilitychange", syncSidebar);
+
 function sessionButton(session) {
-  return `<button class="session-button${session.id === state.sessionId ? " active" : ""}" data-session="${escapeHtml(session.id)}" aria-current="${session.id === state.sessionId ? "page" : "false"}" title="${escapeHtml(session.title)}"><span data-no-i18n>${escapeHtml(session.title)}</span>${attention.badge(session.id)?`<small>${escapeHtml(attention.badge(session.id))}</small>`:""}</button>`;
+  return `<button class="session-button${session.id === state.sessionId ? " active" : ""}" data-session="${escapeHtml(session.id)}" aria-current="${session.id === state.sessionId ? "page" : "false"}" title="${escapeHtml(session.title)}"><span data-no-i18n>${escapeHtml(session.title)}</span>${runningSessions.has(session.id)?`<i class="session-activity" role="img" aria-label="${escapeHtml(t("运行中"))}"></i>`:""}</button>`;
 }
 
 const projectNavigation = createProjectNavigation({ api, state, selectSession, newConversation, refreshSessions, toast, sessionButton });
@@ -580,17 +600,24 @@ function renderSessions() {
   updateControls();
 }
 
-async function refreshSessions(append = false) {
-  const accountVersion = state.accountVersion;
+async function refreshSessions(append = false, background = false) {
+  const accountVersion = state.accountVersion, request = ++sessionRequest;
   const offset = append ? state.sessions.length : 0;
-  const [sessions, projects] = await Promise.all([api(`/sessions?limit=50&offset=${offset}`), api("/api/projects")]);
-  if (accountVersion !== state.accountVersion) return;
+  const pages = background ? Math.max(1, Math.ceil(state.sessions.length / 50)) : 1;
+  const [parts, projects] = await Promise.all([
+    Promise.all(Array.from({length:pages}, (_, i) => api(`/sessions?limit=50&offset=${offset+i*50}`))),
+    api("/api/projects"),
+  ]);
+  if (accountVersion !== state.accountVersion || request !== sessionRequest) return false;
+  const sessions = parts.flat();
   projectNavigation.accept(projects);
   research.projects(projects);
   state.sessions = append ? [...state.sessions, ...sessions] : sessions;
-  state.hasMore = sessions.length === 50;
+  state.hasMore = parts.at(-1).length === 50;
   void attention.refresh();
   renderSessions();
+  if (!background) void syncSidebar();
+  return true;
 }
 
 const workspaceFiles=createWorkspaceFiles({api, turns:()=>state.turns,session:()=>state.sessionId,
@@ -921,6 +948,7 @@ async function syncChat() {
     }
     state.receipts=receipt.requests;
     if (signature === state.chatSignature) return;
+    if (runningSessions.has(id) !== Boolean(receipt.active_run_id)) void syncSidebar();
     let runs = state.runs;
 
     if (receipt.updated_at !== state.loadedAt ||
@@ -1167,6 +1195,7 @@ document.addEventListener("keydown", (event) => {
 
 
 function showLogin(message = "") {
+  runningSessions.clear(); sidebarVersion = null; activityRequest++; sessionRequest++;
   sideChat.reset(); attention.reset(); targetMenu.clear(); research.reset(); state.receipts=[];
   $("workspace-settings").close();
   memoryWorkspace.reset();

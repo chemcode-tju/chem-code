@@ -70,8 +70,7 @@
   overflow-wrap: anywhere;
 }
 .guidance-row small,
-#attention-list small,
-.session-button small {
+#attention-list small {
   color: var(--muted);
   font-size: var(--font-size-secondary);
   flex: none;
@@ -169,8 +168,24 @@
   overflow: hidden;
   white-space: nowrap;
 }
-.session-button small {
+.session-button > span { min-width: 0; }
+.session-activity {
+  flex: none;
+  width: 14px;
+  height: 14px;
   margin-inline-start: auto;
+  border: 2px solid var(--strong-border);
+  border-top-color: var(--text);
+  border-right-color: var(--text);
+  border-radius: 50%;
+  animation: session-turn 850ms linear infinite;
+}
+@keyframes session-turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .session-activity { animation: none; border-bottom-color: transparent; }
+}
+@media (forced-colors: active) {
+  .session-activity { border-color: ButtonText; border-bottom-color: transparent; }
 }
 .terminal-window {
   margin: 0;

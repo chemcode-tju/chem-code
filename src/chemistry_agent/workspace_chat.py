@@ -1,6 +1,7 @@
 """Session-bound side discussions and cross-session items needing user attention."""
 
 import asyncio
+import hashlib
 import json
 from pathlib import Path
 from typing import Literal
@@ -223,6 +224,27 @@ def session_plans(root: Path, sessions: dict[str, str]) -> list[tuple[str, dict]
         for plan in plans
         if plan["status"] not in {"draft", "stopping", "stopped", "completed"}
     ]
+
+
+@router.get("/api/chat/activity")
+async def sidebar_activity(request: Request) -> dict:
+    """Cheap cross-window signal. Only a live run can animate a conversation."""
+    store, owner = request.app.state.store, request.state.user_id
+    async with store.lock:
+        async with store.db.execute(
+            "SELECT s.id,COALESCE(s.summary_title,s.title),s.updated_at,m.project_id,"
+            "s.active_run_id IS NOT NULL FROM sessions s "
+            "LEFT JOIN project_sessions m ON m.session_id=s.id "
+            "WHERE s.owner_id IS ? AND NOT EXISTS (SELECT 1 FROM task_agent_sessions t "
+            "WHERE t.session_id=s.id) ORDER BY s.id", (owner,),
+        ) as cursor:
+            sessions = [tuple(row) for row in await cursor.fetchall()]
+        async with store.db.execute(
+            "SELECT id,name FROM projects WHERE owner_id IS ? ORDER BY id", (owner,)
+        ) as cursor:
+            projects = [tuple(row) for row in await cursor.fetchall()]
+    version = hashlib.sha256(json.dumps([sessions, projects]).encode()).hexdigest()
+    return {"version": version, "running": [row[0] for row in sessions if row[-1]]}
 
 
 @router.get("/api/chat/attention")

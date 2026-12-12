@@ -120,6 +120,7 @@ static NSColor *ChemShellBackgroundColor(void) {
 @property (nonatomic, strong) NSURL *origin;
 @property (nonatomic, strong) NSURL *dataDirectory;
 @property (nonatomic, strong) NSURL *handshakeDirectory;
+@property (nonatomic, strong) NSURL *sharedDirectory;
 @property (nonatomic, copy) NSString *token;
 @property (nonatomic, strong) NSTask *worker;
 @property (nonatomic, strong) NSFileHandle *workerInput;
@@ -136,7 +137,6 @@ static NSColor *ChemShellBackgroundColor(void) {
 @implementation ChemCode
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
-    [self installMenus];
     self.popups = [NSMutableArray array];
     self.downloads = [NSMapTable strongToStrongObjectsMapTable];
     self.readiness = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration];
@@ -156,12 +156,31 @@ static NSColor *ChemShellBackgroundColor(void) {
         : [[files URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject
             URLByAppendingPathComponent:@"Chem Code" isDirectory:YES];
 
+    // A managed local web installation owns both listeners. Never start a second writer.
+    NSString *agent = [NSHomeDirectory() stringByAppendingPathComponent:
+        @"Library/LaunchAgents/com.chem-code.local-web.plist"];
+    NSDictionary *job = [NSDictionary dictionaryWithContentsOfFile:agent];
+    if (!environment[@"CHEM_CODE_DESKTOP_DATA"] && !environment[@"CHEM_CODE_DESKTOP_PORT"]
+        && [job[@"ProgramArguments"] containsObject:@"chemistry_agent.shared_desktop"]) {
+        NSString *configured = job[@"EnvironmentVariables"][@"CHEM_CODE_DESKTOP_DATA"];
+        if (![configured isEqualToString:self.dataDirectory.path]) {
+            [self startupError:@"本机网页版与 Mac 工作区位置不一致，请先核对本机服务配置。"];
+            return;
+        }
+        self.sharedDirectory = [[self.dataDirectory URLByDeletingLastPathComponent]
+            URLByAppendingPathComponent:@"Chem Code Shared" isDirectory:YES];
+    }
+    [self installMenus];
     self.window = [self makeWindowWithSize:NSMakeSize(1280, 820) autosave:MainWindowAutosaveName];
     self.splashView = [[ChemSplashView alloc] initWithFrame:self.window.contentView.bounds];
     [self.window.contentView addSubview:self.splashView];
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
 
+    if (self.sharedDirectory) {
+        [self connectSharedUntil:[NSDate dateWithTimeIntervalSinceNow:30]];
+        return;
+    }
     NSError *error = nil;
     if (![self startWorker:environment error:&error]) {
         [self startupError:error.localizedDescription];
@@ -302,6 +321,72 @@ static NSColor *ChemShellBackgroundColor(void) {
     return started;
 }
 
+- (void)connectSharedUntil:(NSDate *)deadline {
+    if (self.stopping || self.reportedError) return;
+    if (deadline.timeIntervalSinceNow <= 0) {
+        [self startupError:@"本机共享服务未就绪。请检查登录项中的 Chem Code 本地服务。"];
+        return;
+    }
+    void (^retry)(void) = ^{
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC),
+            dispatch_get_main_queue(), ^{ [self connectSharedUntil:deadline]; });
+    };
+    NSData *manifest = [NSData dataWithContentsOfURL:
+        [self.sharedDirectory URLByAppendingPathComponent:@"ready.json"]];
+    NSDictionary *info = manifest ? [NSJSONSerialization JSONObjectWithData:manifest
+        options:0 error:NULL] : nil;
+    if (![info isKindOfClass:NSDictionary.class]
+        || ![info[@"root"] isEqual:self.dataDirectory.path]
+        || ![info[@"identity"] isKindOfClass:NSString.class]
+        || [info[@"identity"] length] < 24) {
+        retry();
+        return;
+    }
+    // Verify the listening instance before sending the private launch header.
+    NSURLRequest *request = [NSURLRequest requestWithURL:
+        [self.origin URLByAppendingPathComponent:@"__desktop/identity"]
+        cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:2];
+    [[self.readiness dataTaskWithRequest:request completionHandler:
+        ^(NSData *body, NSURLResponse *response, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (error || ![body isEqualToData:[info[@"identity"] dataUsingEncoding:NSUTF8StringEncoding]]) {
+                retry();
+                return;
+            }
+            NSString *key = [NSString stringWithContentsOfURL:
+                [self.sharedDirectory URLByAppendingPathComponent:@"native.key"]
+                encoding:NSUTF8StringEncoding error:NULL];
+            self.token = [key stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (self.token.length < 32) {
+                [self startupError:@"无法读取本机共享服务的连接凭据。"];
+                return;
+            }
+            [self checkWorkspaceUntil:deadline];
+        });
+    }] resume];
+}
+
+- (void)openLocalBrowser:(id)sender {
+    if (!self.sharedDirectory || !self.webView) return;
+    NSMutableURLRequest *request = [[self launchRequest:@"__desktop/ticket"] mutableCopy];
+    request.HTTPMethod = @"POST";
+    [[self.readiness dataTaskWithRequest:request completionHandler:
+        ^(NSData *body, NSURLResponse *response, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSString *ticket = body ? [[NSString alloc] initWithData:body encoding:NSASCIIStringEncoding] : nil;
+            NSCharacterSet *valid = [NSCharacterSet characterSetWithCharactersInString:
+                @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"];
+            if (error || [(NSHTTPURLResponse *)response statusCode] != 200 || ticket.length != 43
+                || [ticket rangeOfCharacterFromSet:valid.invertedSet].location != NSNotFound) {
+                [self showLocationMessage:@"无法连接本机网页版，请稍后重试。"];
+                return;
+            }
+            NSString *url = [@"http://127.0.0.1:8768/__pair#" stringByAppendingString:ticket];
+            [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:url]];
+        });
+    }] resume];
+}
+
 - (NSURLRequest *)launchRequest:(NSString *)endpoint {
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:
         [self.origin URLByAppendingPathComponent:endpoint]
@@ -311,12 +396,12 @@ static NSColor *ChemShellBackgroundColor(void) {
 }
 
 - (void)checkWorkspaceUntil:(NSDate *)deadline {
-    if (self.stopping || !self.worker.running) return;
+    if (self.stopping || (!self.sharedDirectory && !self.worker.running)) return;
     if (deadline.timeIntervalSinceNow <= 0) {
         [self startupError:@"本地服务启动超时。"];
         return;
     }
-    if (![NSFileManager.defaultManager fileExistsAtPath:
+    if (!self.sharedDirectory && ![NSFileManager.defaultManager fileExistsAtPath:
             [self.handshakeDirectory URLByAppendingPathComponent:@"bound"].path]) {
         [self retryWorkspaceUntil:deadline];
         return;
@@ -324,7 +409,7 @@ static NSColor *ChemShellBackgroundColor(void) {
     [[self.readiness dataTaskWithRequest:[self launchRequest:@"__desktop/ready"]
         completionHandler:^(NSData *body, NSURLResponse *response, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (self.stopping || !self.worker.running) return;
+            if (self.stopping || (!self.sharedDirectory && !self.worker.running)) return;
             NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
             if (!error && http.statusCode == 200 && [body isEqualToData:[@"ready" dataUsingEncoding:NSUTF8StringEncoding]]) {
                 [self removeHandshake];
@@ -637,7 +722,7 @@ static NSColor *ChemShellBackgroundColor(void) {
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)view {
     // The worker keeps the workspace alive if macOS reclaims WebKit. Recover
     // the view only, never repeat a chat request or restart the scheduler.
-    if (self.stopping || !self.worker.running || ![view isKindOfClass:ChemWebView.class]) return;
+    if (self.stopping || (!self.sharedDirectory && !self.worker.running) || ![view isKindOfClass:ChemWebView.class]) return;
     ChemWebView *webView = (ChemWebView *)view;
     NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
     if (webView.lastWebRecovery && now - webView.lastWebRecovery < 20) {
@@ -1026,8 +1111,10 @@ static NSColor *ChemShellBackgroundColor(void) {
     [app addItem:NSMenuItem.separatorItem];
     [app addItemWithTitle:@"设置…" action:@selector(showSettings:) keyEquivalent:@","].target = self;
     [app addItemWithTitle:@"打开数据目录" action:@selector(showData:) keyEquivalent:@""].target = self;
-    [app addItemWithTitle:@"更改工作区位置…" action:@selector(chooseDataLocation:) keyEquivalent:@""].target = self;
-    [app addItemWithTitle:@"恢复默认工作区位置" action:@selector(restoreDataLocation:) keyEquivalent:@""].target = self;
+    if (!self.sharedDirectory) {
+        [app addItemWithTitle:@"更改工作区位置…" action:@selector(chooseDataLocation:) keyEquivalent:@""].target = self;
+        [app addItemWithTitle:@"恢复默认工作区位置" action:@selector(restoreDataLocation:) keyEquivalent:@""].target = self;
+    }
     [app addItem:NSMenuItem.separatorItem];
     [app addItemWithTitle:@"隐藏 Chem Code" action:@selector(hide:) keyEquivalent:@"h"].target = NSApp;
     NSMenuItem *hideOthers = [app addItemWithTitle:@"隐藏其他" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
@@ -1039,6 +1126,9 @@ static NSColor *ChemShellBackgroundColor(void) {
 
     NSMenu *file = [self addMenu:@"文件" to:bar];
     [file addItemWithTitle:@"新建对话" action:@selector(newConversation:) keyEquivalent:@"n"].target = self;
+    if (self.sharedDirectory) {
+        [file addItemWithTitle:@"在浏览器中打开" action:@selector(openLocalBrowser:) keyEquivalent:@""].target = self;
+    }
     [file addItem:NSMenuItem.separatorItem];
     [file addItemWithTitle:@"关闭窗口" action:@selector(performClose:) keyEquivalent:@"w"];
 
