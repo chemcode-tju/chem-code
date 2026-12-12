@@ -81,6 +81,36 @@ async def test_late_guidance_and_side_question_have_independent_history(settings
         assert (await client.get("/api/chat/attention")).json()["statuses"][session] == "completed"
 
 
+def test_builtin_side_model_does_not_change_main_selection(settings_factory):
+    sent = []
+
+    async def provider(request):
+        sent.append(json.loads(request.content)["model"])
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}
+                ]
+            },
+        )
+
+    app = create_app(settings_factory(), transport=httpx.MockTransport(provider))
+    with TestClient(app, base_url="http://localhost", client=("127.0.0.1", 12345)) as client:
+        session = client.post("/sessions", json={}).json()["id"]
+        path = f"/sessions/{session}/side-chat"
+        choice = {"backend": "builtin", "instance_id": "local-builtin", "model": "other-model"}
+        default = {"id": str(uuid4()), "question": "before"}
+        question = {"id": str(uuid4()), "question": "override", "choice": choice}
+        client.post(path, json=default).raise_for_status()
+        client.post(path, json=question).raise_for_status()
+        client.post(path, json=question).raise_for_status()
+        client.post(path, json=default | {"id": str(uuid4())}).raise_for_status()
+        assert len(sent) == 3 and sent[0] == sent[2] != sent[1] == "other-model"
+        assert client.get(path).json()["items"][1]["choice"] == choice
+        assert client.get(f"/sessions/{session}").json()["messages"] == []
+
+
 def test_web_terminal_uses_bound_job_directory_and_checks_browser_origin(
     settings_factory, monkeypatch
 ):

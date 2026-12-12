@@ -82,15 +82,7 @@
     <header class="topbar">
       <div class="breadcrumb"><button class="icon-button sidebar-expand" id="sidebar-expand" type="button" title="展开侧栏" aria-label="展开侧栏" aria-controls="sidebar-content" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-left-panel"/></svg></button><h1 id="conversation-title" tabindex="-1">新对话</h1></div>
       <div class="topbar-actions">
-        <details class="workspace-target" id="workspace-target" hidden>
-          <summary><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-servers"/></svg><span id="target-host" data-no-i18n></span><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-down"/></svg></summary>
-          <div class="target-menu"><code id="target-path" data-no-i18n></code>
-            <button id="target-copy" disabled type="button">复制路径</button><button id="target-folder" disabled type="button">打开目录</button>
-            <select id="terminal-target" aria-label="终端位置" hidden></select>
-            <a id="target-terminal" target="_blank" rel="noopener" hidden>打开终端</a>
-            <button type="button" data-open-inspector="results">对话成果</button>
-          </div>
-        </details><button class="icon-button" data-open-inspector="side" aria-label="侧边对话" title="侧边对话"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chat"/></svg></button><button class="icon-button tools-toggle" id="tools-toggle" aria-controls="inspector" title="展开研究面板" aria-label="展开研究面板" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-left-panel"/></svg><span id="dock-count" class="sr-only" aria-hidden="true">0</span></button></div>
+        <button class="icon-button tools-toggle" id="tools-toggle" aria-controls="inspector" title="展开研究面板" aria-label="展开研究面板" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-left-panel"/></svg><span id="dock-count" class="sr-only" aria-hidden="true">0</span></button></div>
     </header>
 
     <div class="chat-workspace">
@@ -447,39 +439,52 @@
         <nav class="step-tools" aria-label="步骤导航">
           <button type="button" id="step-back"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron"/></svg>返回方案</button>
           <span id="step-plan-name"></span>
+          <button type="button" id="step-refresh" title="刷新" aria-label="刷新"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-refresh"/></svg></button>
           <button type="button" id="step-full" title="全屏详情" aria-label="全屏详情"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-expand"/></svg></button>
         </nav>
         <header class="step-heading">
-          <div class="step-kicker"><span id="step-kind"></span><span id="step-index"></span></div>
+          <div class="step-kicker"><span id="step-kind"></span><span id="step-index"></span><span id="step-progress" role="status"></span><span class="step-status" id="step-status"></span></div>
           <div id="step-group-path" class="step-group-path" aria-label="所属分支" hidden></div>
           <h2 id="step-title"></h2>
-          <div id="step-purpose"></div><details class="step-description"><summary>技术信息</summary><span>步骤 ID</span> <code id="step-key"></code></details>
-          <div class="step-meta"><span class="step-status" id="step-status"></span><span id="step-progress" role="status"></span>
-            <button type="button" id="step-refresh">刷新</button></div>
+          <div id="step-purpose"></div>
         </header>
         <p id="step-error" role="status"></p>
         <section id="step-attention" aria-label="当前步骤待处理" hidden></section>
         <p id="step-attention-feedback" role="status" hidden></p>
         <button type="button" id="step-parent" hidden></button>
         <label id="step-job-choice" hidden>执行记录 <select id="step-job-select"></select></label>
-        <details id="step-dependencies" class="step-relations-fold" hidden><summary>依赖关系</summary><section id="step-relations" aria-label="依赖关系"></section></details>
-        <div class="step-sections">
-          <details id="step-task-thread" hidden><summary><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chat"/></svg>任务线程 <span data-task-thread-state></span></summary><p class="task-thread-id" data-task-thread-config data-no-i18n></p><div data-task-thread-body></div></details>
+        <div class="step-tabs" role="tablist" aria-label="步骤详情">
+          <button id="step-tab-overview" role="tab" type="button" aria-controls="step-pane-overview" aria-selected="true" tabindex="0">概览</button>
+          <button id="step-tab-execution" role="tab" type="button" aria-controls="step-pane-execution" aria-selected="false" tabindex="-1">执行细节</button>
+          <button id="step-tab-records" role="tab" type="button" aria-controls="step-pane-records" aria-selected="false" tabindex="-1">记录</button>
+        </div>
+        <section class="step-sections" role="tabpanel" id="step-pane-overview" aria-labelledby="step-tab-overview">
+          <div id="step-overview" data-no-i18n></div>
+          <p class="step-no-results">暂无可展示的结果</p>
           <details id="step-registered-results" hidden open></details>
-          <details id="step-config"><summary><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-document"/></svg>参数文件</summary>
-            <div id="step-actual-parameters"></div>
-          </details>
+          <details id="step-energies"><summary><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-compare"/></svg><span id="step-monitor-label">计算监控</span></summary><div id="step-chart"></div></details>
+          <div id="step-figures"></div>
           <details id="step-structures"><summary><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-structures"/></svg>结构文件</summary>
             <div class="step-file-options" id="step-files"></div><p id="step-file-source"></p>
             <div class="structure-viewer-shell" id="step-viewer-shell" hidden><iframe id="step-viewer-frame" title="步骤结构查看器"></iframe></div>
           </details>
-          <details id="step-energies"><summary><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-compare"/></svg><span id="step-monitor-label">计算监控</span></summary><div id="step-chart"></div></details>
-          <div id="step-figures"></div>
+          <section id="step-dependencies" hidden><h3>依赖关系</h3><div id="step-relations"></div></section>
+        </section>
+        <section class="step-sections" role="tabpanel" id="step-pane-execution" aria-labelledby="step-tab-execution" hidden>
+          <p class="step-identifier"><span>步骤 ID</span> <code id="step-key"></code></p>
+          <details id="step-config"><summary><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-document"/></svg>参数文件</summary>
+            <div id="step-actual-parameters"></div>
+          </details>
+          <section id="step-code-section" hidden><h3 id="step-code-title">提交脚本</h3><div id="step-code"></div></section>
           <details id="step-output-section" hidden><summary><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-document"/></svg>结果与下载</summary><div id="step-downloads"></div><pre id="step-output"></pre></details>
-          <details id="step-code-section" hidden><summary><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-document"/></svg><span id="step-code-title">提交脚本</span></summary><div id="step-code"></div></details>
+        </section>
+        <section class="step-sections" role="tabpanel" id="step-pane-records" aria-labelledby="step-tab-records" hidden>
+          <section id="step-report" hidden><h3>最近一次任务报告</h3><p id="step-report-body" data-no-i18n></p><code id="step-report-run" data-no-i18n></code></section>
+          <details id="step-task-thread" hidden><summary><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chat"/></svg>任务线程 <span data-task-thread-state></span></summary><p class="task-thread-id" data-task-thread-config data-no-i18n></p><div data-task-thread-body></div></details>
           <details id="step-investigation" hidden open><summary><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-flask"/></svg>排查记录</summary><ol id="step-investigation-log"></ol></details>
-          <details id="step-replies" hidden><summary><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chat"/></svg>步骤进度与解读</summary><div id="step-reply-list"></div></details>
-        </div><p id="step-note" role="status"></p>
+          <section id="step-replies" aria-label="步骤进度与解读" hidden><div id="step-reply-list"></div></section>
+        </section>
+        <p id="step-note" role="status"></p>
       </section>
       <dialog id="step-dialog" aria-labelledby="step-title"></dialog>
     </section>
@@ -492,7 +497,12 @@
     <section class="side-chat" id="inspector-panel-side" role="tabpanel" aria-labelledby="inspector-tab-side" hidden>
       <div id="side-history" aria-live="polite"></div>
       <form id="side-form"><textarea id="side-input" aria-label="旁问" placeholder="就当前对话追问…" rows="2" maxlength="4000" required></textarea>
-        <button type="submit" class="secondary" id="side-submit">发送旁问</button></form>
+        <div class="side-actions">
+          <button type="button" id="side-model" aria-haspopup="menu" aria-expanded="false" aria-label="侧聊模型"><span>跟随主对话</span><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-down"/></svg></button>
+          <button type="submit" class="icon-button" id="side-submit" title="发送旁问" aria-label="发送旁问"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-arrow-right"/></svg></button>
+        </div>
+        <small id="side-context" hidden>发送时会附带近期主对话和侧聊摘录。</small>
+      </form>
     </section>
     <section class="file-browser" id="inspector-panel-file" role="tabpanel" aria-labelledby="inspector-tab-file" hidden>
       <div class="file-browser-toolbar">
@@ -501,6 +511,13 @@
           <input id="file-browser-path" type="text" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="目录路径" aria-label="目录路径">
           <button class="icon-button" type="submit" title="转到目录" aria-label="转到目录"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-arrow-right"/></svg></button>
         </form>
+        <button class="icon-button" type="button" id="workspace-target" aria-expanded="false" aria-controls="target-menu" title="工作目录" aria-label="工作目录" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-folder-open"/></svg></button>
+        <div class="target-menu" id="target-menu" hidden><code id="target-path" data-no-i18n></code>
+            <button id="target-copy" disabled type="button">复制路径</button><button id="target-folder" disabled type="button">打开目录</button>
+            <select id="terminal-target" aria-label="终端位置" hidden></select>
+            <a id="target-terminal" target="_blank" rel="noopener" hidden>打开终端</a>
+            <button type="button" data-open-inspector="results">对话成果</button>
+        </div>
         <button class="icon-button" id="file-browser-refresh" type="button" title="刷新" aria-label="刷新"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-refresh"/></svg></button>
       </div>
       <div class="file-browser-layout" data-view="tree">

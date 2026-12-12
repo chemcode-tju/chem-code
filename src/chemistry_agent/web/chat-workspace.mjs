@@ -1,5 +1,7 @@
 import { escapeHtml as esc } from './core.mjs';
 import { t } from './i18n.mjs';
+import { createAnchoredPanel } from './agent-menu.mjs';
+import { createSidePicker } from './side-model.mjs';
 
 const $ = (id) => document.getElementById(id);
 const labels = {
@@ -218,10 +220,11 @@ export function createDelivery({ state, api, toast, sync, save }) {
   };
 }
 
-export function createSideChat({ api, state, markdown, toast }) {
+export function createSideChat({ api, state, markdown, toast, catalog }) {
   const field = $('side-input'),
     form = $('side-form'),
     history = $('side-history');
+  const picker = createSidePicker($('side-model'), { api, catalog, state });
   let owner = null,
     generation = 0,
     items = [],
@@ -230,11 +233,12 @@ export function createSideChat({ api, state, markdown, toast }) {
   function draw() {
     const busy = pending.has(owner) || items.some((item) => !item.answer && !item.error);
     field.disabled = !owner;
+    $('side-model').disabled = !owner;
     $('side-submit').disabled = !owner || busy;
     history.innerHTML =
       items
         .map(
-          (item) => `<article><p class="side-question" data-no-i18n>${esc(item.question)}</p>
+          (item) => `<article><p class="side-question" data-no-i18n>${esc(item.question)}</p>${item.choice ? `<small class="side-byline" data-no-i18n>${esc(item.choice.model)}</small>` : ''}
       ${
         item.answer
           ? `<div class="markdown" data-no-i18n>${markdown.render(item.answer)}</div>`
@@ -264,6 +268,7 @@ export function createSideChat({ api, state, markdown, toast }) {
     generation++;
     owner = id;
     items = [];
+    picker.select(id);
     field.value = drafts.get(id) || '';
     draw();
     void refresh();
@@ -280,7 +285,7 @@ export function createSideChat({ api, state, markdown, toast }) {
     const id = owner,
       question = field.value.trim();
     if (!id || !question || $('side-submit').disabled) return;
-    const item = { id: crypto.randomUUID(), question };
+    const item = { id: crypto.randomUUID(), question, choice: picker.value };
     pending.set(id, item);
     items.push(item);
     draw();
@@ -305,6 +310,7 @@ export function createSideChat({ api, state, markdown, toast }) {
   };
   new MutationObserver(() => {
     if (!$('inspector-panel-side').hidden) void refresh();
+    else picker.close();
   }).observe($('inspector-panel-side'), { attributes: true, attributeFilter: ['hidden'] });
   setInterval(() => {
     if (!document.hidden && items.some((item) => !item.answer && !item.error) && !pending.has(owner))
@@ -313,6 +319,7 @@ export function createSideChat({ api, state, markdown, toast }) {
   return {
     select,
     reset() {
+      picker.reset();
       drafts.clear();
       pending.clear();
       select(null);
@@ -321,7 +328,9 @@ export function createSideChat({ api, state, markdown, toast }) {
 }
 
 export function createTargetMenu({ api, state, openFolder, toast }) {
-  const menu = $('workspace-target'),
+  const anchor = $('workspace-target'),
+    menu = $('target-menu'),
+    popup = createAnchoredPanel(anchor, menu),
     link = $('target-terminal');
   let selection = null,
     resolved = null,
@@ -344,7 +353,7 @@ export function createTargetMenu({ api, state, openFolder, toast }) {
   picker.onchange = terminalTarget;
   function clear() {
     version++;
-    menu.open = false;
+    popup.close();
     resolved = null;
     picker.hidden = true;
     link.hidden = true;
@@ -359,20 +368,21 @@ export function createTargetMenu({ api, state, openFolder, toast }) {
       clear();
     session = state.sessionId;
     selection = value;
-    menu.hidden = !value || !session || Boolean(state.auth.enabled);
-    $('target-host').textContent = value?.host_id === 'local' ? t('本机') : value?.host_id || '';
+    anchor.hidden = !value || !session || Boolean(state.auth.enabled);
+    if (anchor.hidden) popup.close();
   }
-  menu.ontoggle = async () => {
-    if (!menu.open) return;
+  anchor.onclick = async () => {
+    if (popup.visible) return popup.close();
     const id = session,
       generation = ++version;
     $('target-path').textContent = t('正在读取…');
     link.hidden = true;
     picker.hidden = true;
     $('target-folder').disabled = $('target-copy').disabled = true;
+    popup.open();
     try {
       const data = await api(`/api/hosting/sessions/${id}/location`);
-      if (version !== generation || id !== state.sessionId || !menu.open) return;
+      if (version !== generation || id !== state.sessionId || !popup.visible) return;
       resolved = data;
       $('target-path').textContent = data.directory;
       $('target-folder').disabled = $('target-copy').disabled = false;
@@ -386,28 +396,22 @@ export function createTargetMenu({ api, state, openFolder, toast }) {
   $('target-copy').onclick = () =>
     navigator.clipboard
       .writeText(resolved.directory)
-      .then(() => (menu.open = false))
+      .then(() => popup.close())
       .catch((error) => toast(error.message));
   $('target-folder').onclick = async () => {
-    menu.open = false;
+    popup.close();
     try {
       if (resolved) await openFolder(resolved);
     } catch (error) {
       toast(error.message);
     }
   };
-  menu.addEventListener('click', (e) => {
-    if (e.target.closest('[data-open-inspector],a')) menu.open = false;
+  menu.addEventListener('click', (event) => {
+    if (event.target.closest('[data-open-inspector],a')) popup.close();
   });
-  document.addEventListener('click', (e) => {
-    if (menu.open && !menu.contains(e.target)) menu.open = false;
-  });
-  menu.onkeydown = (e) => {
-    if (e.key === 'Escape') {
-      menu.open = false;
-      menu.querySelector('summary').focus();
-    }
-  };
+  new MutationObserver(() => {
+    if ($('inspector-panel-file').hidden) popup.close();
+  }).observe($('inspector-panel-file'), { attributes: true, attributeFilter: ['hidden'] });
   return { render, clear };
 }
 

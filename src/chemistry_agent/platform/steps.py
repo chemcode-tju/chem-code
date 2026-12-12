@@ -18,7 +18,15 @@ class StepReport(StrictModel):
     expected_revision: int = Field(ge=1)
     status: Literal["running", "completed", "failed"]
     reason: str = Field(min_length=1, max_length=12000)
-    result: dict = Field(default_factory=dict)
+    result: dict = Field(
+        default_factory=dict,
+        description=(
+            "Keep raw scalar measurements. Optional presentation for the step panel, e.g. "
+            '{"barrier":0.4,"presentation":{"version":1,"summary":"Short interpretation",'
+            '"metrics":[{"label":"Barrier","path":["barrier"],"unit":"eV"}]}}. '
+            "Use at most six references to measured values in the result. Name accepted jobs."
+        ),
+    )
     accepted_jobs: list[UUID] = Field(default_factory=list)
     artifact_ids: list[UUID] = Field(default_factory=list)
 

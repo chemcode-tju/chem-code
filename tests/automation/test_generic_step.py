@@ -38,6 +38,8 @@ async def test_task_job_selection_and_retrieved_vs_live(tmp_path):
             "terminal": True,
             "retrieved_directory": str(stored),
             "scheduler_job_id": "100",
+            "scheduler_state": "completed",
+            "science": {"kind": "neb", "force": 0.062, "target": 0.03, "status": "unconverged"},
         },
         "new": {"id": "new", "terminal": False, "scheduler_job_id": "101"},
     }
@@ -61,9 +63,17 @@ async def test_task_job_selection_and_retrieved_vs_live(tmp_path):
     }
     info = await inspect_generic_step(chat, "session", plan, node, "info", None)
     assert info["selected_job_id"] == "old" and info["points"] == [[1, -2.0]]
+    assert info["observation"]["scheduler"] == "completed"
+    assert info["observation"]["evidence"] == {
+        "neb_force": 0.062,
+        "neb_target": 0.03,
+        "neb_status": "unconverged",
+    }
     assert info["files"]["POSCAR"] == "已取回" and not calls
     assert "520" in info["parameters"]["INCAR"] and info["script"].startswith("#!")
     live_info = await inspect_generic_step(chat, "session", plan, node, "info", "new")
+    assert live_info["observation"]["job_id"] == "new"
+    assert live_info["observation"]["evidence"] == {}
     assert live_info["points"] == [[1, -3.0]] and calls == ["new"]
     assert info["monitor"]["force_points"] == [[1, 2.0]]
     assert live_info["monitor"]["force_points"] == [[1, 3.0]]

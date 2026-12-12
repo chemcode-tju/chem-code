@@ -67,7 +67,17 @@ class PlanNode(StrictModel):
     )
     depends_on: list[str] = Field(default_factory=list)
     inputs: dict[str, InputReference] = Field(default_factory=dict)
-    code: str = Field(default="", max_length=50000)
+    code: str = Field(
+        default="",
+        max_length=50000,
+        description=(
+            "Analysis writes result.json. Optionally include presentation with version 1, "
+            "a short plain-text summary and up to six metrics, e.g. "
+            '{"barrier":0.4,"presentation":{"version":1,"metrics":'
+            '[{"label":"Barrier","path":["barrier"],"unit":"eV"}]}}. '
+            "Reference measured scalars in this result. Never infer convergence from job exit."
+        ),
+    )
     calculation: VaspSettings | None = None
     job: JobSettings | None = None
     files: list[FileReference] = Field(default_factory=list)

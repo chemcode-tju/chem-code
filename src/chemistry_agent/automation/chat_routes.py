@@ -496,6 +496,7 @@ async def workflow_step(
     from ase.io import read
 
     from chemistry_agent.automation.constraints import poscar_text, restore_constraints
+    from chemistry_agent.platform.plan_index import step_observation
 
     chat = await session_chat(request, session_id)
     plan = chat.load(str(session_id), "plans", str(plan_id))
@@ -525,6 +526,7 @@ async def workflow_step(
         )
         if file == "info":
             response["editing"] = edit_policy(plan, node)
+            response["observation"] = step_observation(state.get("job"))
             response["note"] = (
                 state.get("error") or state.get("sync_error") or response.get("note", "")
             )
@@ -550,7 +552,15 @@ async def workflow_step(
             "ionic_step": None,
             "terminal": state["status"] in {"completed", "failed", "blocked"},
             "note": state.get("error")
-            or ("等待上游完成后生成实际输入结构。" if not available else ""),
+            or (
+                "等待上游完成后生成实际输入结构。"
+                if node["kind"] == "model"
+                and state["status"] in {"pending", "waiting"}
+                and node.get("depends_on")
+                and not available
+                else ""
+            ),
+            "observation": step_observation(state.get("job")),
             "outputs": state.get("outputs", {}),
             "editing": edit_policy(plan, node),
         }

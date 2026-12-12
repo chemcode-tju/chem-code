@@ -1,7 +1,7 @@
 export const effortLabel = value => ({'':'默认', none:'无', minimal:'极低', low:'低', medium:'中', high:'高', xhigh:'极高', extra:'极高', max:'最高', ultra:'Ultra', enabled:'思考', disabled:'关闭思考'}[value] || value);
 export const permissionLabel = value => ({user:'请求批准', auto_review:'帮我批准', full:'完全访问权限'}[value] || value);
 
-export function createAnchoredPanel(anchor, menu) {
+export function createAnchoredPanel(anchor, menu, align = 'end') {
   menu.hidden = true;
   if (menu.showPopover) menu.setAttribute('popover', 'manual');
   document.body.append(menu);
@@ -11,7 +11,8 @@ export function createAnchoredPanel(anchor, menu) {
     if (!anchor.isConnected || !anchor.getClientRects().length || rect.bottom < 0 || rect.top > innerHeight) { close(); return; }
     const above = rect.top - 16, below = innerHeight - rect.bottom - 16;
     menu.style.maxHeight = `${Math.max(44, Math.min(420, Math.max(above, below)))}px`;
-    menu.style.left = `${Math.max(8, Math.min(rect.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 8))}px`;
+    const left = align === 'start' ? rect.left : rect.right - menu.offsetWidth;
+    menu.style.left = `${Math.max(8, Math.min(left, innerWidth - menu.offsetWidth - 8))}px`;
     const up = above >= menu.offsetHeight || above > below;
     menu.style.top = `${Math.max(8, up ? rect.top - menu.offsetHeight - 8 : rect.bottom + 8)}px`;
   }
@@ -41,10 +42,10 @@ export function createAnchoredPanel(anchor, menu) {
   return {open, close, reposition:place, get visible() { return !menu.hidden; }};
 }
 
-export function createCascadeMenu(anchor, className = '') {
+export function createCascadeMenu(anchor, className = '', align = 'end') {
   const menu = document.createElement('div');
   menu.className = ['agent-menu', className].filter(Boolean).join(' ');
-  const popup = createAnchoredPanel(anchor, menu);
+  const popup = createAnchoredPanel(anchor, menu, align);
   let columns = [], compact = false;
   const compactLayout = () => innerWidth <= 640 || innerWidth < columns.length * 210 + 24;
   function draw(focus = false, restoreRow = null) {

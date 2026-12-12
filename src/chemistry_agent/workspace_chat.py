@@ -3,13 +3,14 @@
 import asyncio
 import json
 from pathlib import Path
+from typing import Literal
 from uuid import UUID, uuid5
 
 from fastapi import APIRouter, Request
 from pydantic import Field
 
 from chemistry_agent.automation.routes import local_service
-from chemistry_agent.backends.service import BackendSettings
+from chemistry_agent.backends.service import BackendSettings, SessionSelection
 from chemistry_agent.backends.side_chat import SIDE_PROMPT, native_side_answer
 from chemistry_agent.errors import AgentError
 from chemistry_agent.platform.attention import pending_actions
@@ -19,7 +20,14 @@ from chemistry_agent.schemas import StrictModel
 router = APIRouter()
 
 
+class SideModel(StrictModel):
+    backend: Literal["builtin", "codex", "antigravity"]
+    instance_id: str = Field(min_length=1, max_length=160)
+    model: str = Field(min_length=1, max_length=160, pattern=r"^[^\x00-\x20\x7f]+$")
+
+
 class SideQuestion(StrictModel):
+    choice: SideModel | None = None
     id: UUID
     question: str = Field(min_length=1, max_length=4000)
 
@@ -31,11 +39,55 @@ async def side_history(session_id: UUID, request: Request) -> dict:
     async with (
         store.lock,
         store.db.execute(
-            "SELECT id,question,answer,error FROM side_answers WHERE session_id=? ORDER BY rowid",
+            "SELECT id,question,answer,error,choice FROM side_answers "
+            "WHERE session_id=? ORDER BY rowid",
             (str(session_id),),
         ) as cursor,
     ):
-        return {"items": [dict(row) for row in await cursor.fetchall()]}
+        items = [dict(row) for row in await cursor.fetchall()]
+        for item in items:
+            raw = item.pop("choice")
+            if raw:
+                item["choice"] = json.loads(raw)
+        return {"items": items}
+
+
+async def side_config(
+    request: Request, session: str, choice: SideModel | None
+) -> tuple[str, BackendSettings | None]:
+    """Resolve a request-scoped override without rebinding the main session."""
+    backends = request.app.state.agent_backends
+    if not choice:
+        binding = await backends.binding(session)
+        if binding["backend"] == "builtin":
+            return "builtin", None
+        local_service(request)
+        return binding["backend"], BackendSettings.model_validate_json(binding["config"])
+    if (
+        request.app.state.settings.auth_enabled
+        and choice.backend == "builtin"
+        and choice.instance_id == "local-builtin"
+    ):
+        return "builtin", None
+    local_service(request)
+    base = await backends.settings()
+    selected = SessionSelection(**choice.model_dump(), permission="user")
+    resolved = backends.hosting.resolve(selected, base)
+    if resolved["host_id"] != "local":
+        raise AgentError("side_local_only", "侧聊仅支持切换到本机的模型。", 422)
+    if choice.backend == "builtin":
+        return "builtin", None
+    config = base.model_copy(
+        update={
+            **resolved,
+            f"{choice.backend}_model": choice.model,
+            f"{choice.backend}_effort": "",
+            "permission_mode": "user",
+            "codex_sandbox": "workspace-write",
+            "workspace_id": "",
+        }
+    )
+    return choice.backend, config
 
 
 @router.post("/sessions/{session_id}/side-chat")
@@ -44,15 +96,18 @@ async def ask_side(session_id: UUID, body: SideQuestion, request: Request) -> di
     await request.app.state.store.require_session(session, request.state.user_id)
     state = request.app.state
     store = state.store
-    binding = await state.agent_backends.binding(session)
-    if binding["backend"] != "builtin":
-        local_service(request)
-    elif not await state.provider.ready():
+    backend, native_config = await side_config(request, session, body.choice)
+    choice = body.choice.model_dump_json() if body.choice else None
+    if backend == "builtin" and not await state.provider.ready():
         raise AgentError("side_model_required", "请先在设置中连接模型。", 409)
     async with store.transaction():
         existing = await store._one("SELECT * FROM side_answers WHERE id=?", (key,))
         if existing:
-            if existing["session_id"] != session or existing["question"] != body.question:
+            if (
+                existing["session_id"] != session
+                or existing["question"] != body.question
+                or existing["choice"] != choice
+            ):
                 raise AgentError("request_id_conflict", "消息编号已被使用。", 409)
             return {"id": key, "answer": existing["answer"], "error": existing["error"]}
         if await store._one(
@@ -96,8 +151,8 @@ async def ask_side(session_id: UUID, body: SideQuestion, request: Request) -> di
         ) as cursor:
             history = list(reversed(await cursor.fetchall()))
         await store.db.execute(
-            "INSERT INTO side_answers(id,session_id,question) VALUES(?,?,?)",
-            (key, session, body.question),
+            "INSERT INTO side_answers(id,session_id,question,choice) VALUES(?,?,?,?)",
+            (key, session, body.question, choice),
         )
     try:
         counter = state.context_manager.counter
@@ -125,20 +180,23 @@ async def ask_side(session_id: UUID, body: SideQuestion, request: Request) -> di
         if counter.request_tokens(messages, []) > budget:
             raise AgentError("side_context_limit", "旁问超过模型输入长度，请缩短问题。", 422)
         async with asyncio.timeout(state.settings.run_timeout_seconds):
-            if binding["backend"] != "builtin":
-                config = BackendSettings.model_validate_json(binding["config"])
+            if native_config is not None:
                 answer = await native_side_answer(
                     state.agent_backends,
-                    binding["backend"],
-                    config,
-                    str(uuid5(session_id, "side")),
+                    backend,
+                    native_config,
+                    str(
+                        uuid5(session_id, f"side:{native_config.instance_id}" if choice else "side")
+                    ),
                     json.dumps(messages[1:], ensure_ascii=False),
                 )
             else:
                 provider = state.provider
                 _, config = provider.configuration()
                 provider.select_model(
-                    await store.get_session_model(
+                    body.choice.model
+                    if body.choice
+                    else await store.get_session_model(
                         session, request.state.user_id, config.provider, config.base_url
                     )
                 )

@@ -122,7 +122,7 @@ const research = createResearch({
   },
 });
 $("compare-session").onclick = () => research.filterSession(state.sessionId);
-const sideChat = createSideChat({api,state,markdown,toast});
+const sideChat = createSideChat({api,state,markdown,toast,catalog:(...args)=>chatModels.catalog(...args)});
 const delivery = createDelivery({api,state,toast,sync:syncChat,save:saveDraft});
 const targetMenu = createTargetMenu({api,state,toast,openFolder(data){
   selectInspectorTab('file');

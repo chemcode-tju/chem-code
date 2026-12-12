@@ -144,14 +144,19 @@ dialog.map-dialog {background:var(--surface);}
 .choice-menu [role=option]:is(:hover,[data-active],[aria-selected=true]),
 .upload-menu button:hover,
 .map-board .plan-view-switch button:is(:hover,[aria-pressed=true]),
-.dock-tab:has([role=tab][aria-selected=true]),.dock-tab:hover,
 .header-menu:is([open],:hover)>summary,.bottom-menu:is([open],:hover)>summary {
   background:var(--sg-glass-state);box-shadow:var(--state-shadow);color:var(--text);border-radius:var(--radius-control);
 }
 .plan-view-switch {background:var(--subtle);border-radius:var(--radius-control);box-shadow:inset 0 1px 2px var(--sg-well-shade),inset 0 -1px 0 var(--sg-well-rim);}
 .map-board .plan-view-switch button {border-radius:calc(var(--radius-control) - 2px);}
 .session-button {border-radius:var(--radius-control);}
-.dock-tab {border-radius:var(--radius-control);}
+.inspector-strip .inspector-tabs:not([data-documents]) .dock-tab {max-width:148px;border-radius:var(--radius-control);}
+.inspector-strip .dock-tab:has([aria-selected=true]) {background:var(--surface);box-shadow:inset 0 0 0 1px var(--border);}
+@media (max-width:687px) {
+  body.inspector-open:not(.dock-max):has(#inspector-panel-calculation:not([hidden]) #step-screen:not([hidden]),#inspector-panel-side:not([hidden])) {
+    grid-template-rows:minmax(0,1fr) min(61dvh,600px);
+  }
+}
 
 /* Fields and disclosure bars use the same quiet edge; a pressed button loses
    its lift instead of changing hue or shifting its label. */
@@ -162,10 +167,12 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
 }
 .composer-content>textarea,.search-field input,.map-subtools select {background:transparent;border:0;box-shadow:none;}
 .map-subtools select {border-radius:var(--radius-control);}
-.step-sections>details>summary,#step-dependencies>summary,.config-editor>summary,.compatibility>summary {
+.config-editor>summary,.compatibility>summary {
   background:var(--panel);border:0;border-radius:var(--radius-control);box-shadow:var(--control-shadow);
 }
-.step-sections>details[open]>summary,#step-dependencies[open]>summary {background:var(--sg-glass-state);box-shadow:var(--state-shadow);}
+/* Keep the resize target wide without painting a second rail beside the inspector. */
+.inspector-body :is(.inspector-scroll,#side-history),#step-screen {scrollbar-width:thin;scrollbar-color:var(--strong-border) transparent;}
+#dock-grip:is(:hover,:focus-visible)::after,.dock-drag #dock-grip::after {inset-block:calc(50% - 24px);border-radius:3px;width:3px;}
 .agent-fields,.builtin-actions {background:transparent;}
 .agent-row[open]>summary {background:var(--sg-glass-state);}
 .theme-options button[aria-pressed=true] {border-color:transparent;box-shadow:var(--state-shadow),0 0 0 1px var(--accent);}

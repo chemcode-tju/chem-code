@@ -39,6 +39,23 @@ def evidence(job: dict) -> dict:
     return {key: value for key, value in values.items() if value is not None}
 
 
+def step_observation(job: dict | None) -> dict:
+    """Expose only the selected execution's provenance and measured values."""
+    if not isinstance(job, dict):
+        return {}
+    values = evidence(job)
+    science = job.get("science") or {}
+    if science.get("kind") == "neb" and finite(science.get("step")) is not None:
+        values["neb_step"] = science["step"]
+    return {
+        "job_id": job.get("id"),
+        "host": job.get("host"),
+        "scheduler_id": job.get("scheduler_job_id"),
+        "scheduler": job.get("scheduler_state"),
+        "evidence": values,
+    }
+
+
 _JOB_FIELDS = (
     "id",
     "host",

@@ -5,6 +5,7 @@ import {createStructureBridge} from './structure-links.mjs';
 import {describeStep, planSteps, workflowGroups} from './workflow-plan.mjs';
 import {nodeStatus,graphLayers} from './general-plan.mjs';
 import {workflowView} from './plan-presentation.mjs';
+import {overviewContent, setupStepTabs, stepOverview} from './step-overview.mjs';
 import {executionOptions} from './step-executions.mjs';
 import {createTextEditor} from './step-editor.mjs';
 import {kindName, taskLabel} from './plan-layout.mjs';
@@ -20,6 +21,7 @@ const availableFiles=info=>[...new Set([...fileNames,...Object.keys(info?.files 
 export function createStepDetail({api,rememberCount,onAttentionChange}) {
   const $ = id => document.getElementById(id);
   const screen = $('step-screen'), frame = $('step-viewer-frame');
+  const selectPane = setupStepTabs(screen);
   const taskThread = createTaskThread($('step-task-thread'), api, onAttentionChange);
   const pendingStep = $('step-attention'), feedback = $('step-attention-feedback');
   let current = null, activeFile = '', info = null, activeSnapshot = null, focusStep = null;
@@ -179,15 +181,16 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
     convergence.reset();
     editors.clear();selectedParameter='';$('step-purpose').replaceChildren();
     $('step-job-choice').hidden=true;$('step-job-select').replaceChildren();
-    $('step-parent').hidden=true;$('step-dependencies').hidden=true;$('step-dependencies').open=false;
-    screen.querySelector('.step-description').open=false;
+    $('step-parent').hidden=true;$('step-dependencies').hidden=true;$('step-overview').replaceChildren();
+    $('step-report').hidden=true;$('step-report-body').replaceChildren();$('step-report-run').replaceChildren();
+    selectPane('overview');
     $('step-actual-parameters').replaceChildren();
     $('step-group-path').hidden=true;
     activeFile=''; activeSnapshot=null; focusStep=null; info=null;viewerPosition=null; bridge.reset(); $('step-viewer-shell').hidden=true;
     for (const id of ['step-note','step-error','step-progress','step-file-source','step-downloads','step-output','step-code','step-chart','step-figures','step-investigation-log']) $(id).replaceChildren();
     for (const id of ['step-investigation','step-output-section','step-code-section']) $(id).hidden=true;
     for (const section of screen.querySelectorAll('.step-sections > details')) section.open=false;
-    $('step-registered-results').open=true;
+    for (const id of ['step-registered-results','step-investigation']) $(id).open=true;
   }
   function enter() {
     if(screen.hidden) {
@@ -212,7 +215,7 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
     for (const id of ['step-plan-name','step-title','step-purpose','step-key']) $(id).dataset.noI18n = '';
     $('step-plan-name').textContent=planName || ''; $('step-plan-name').title=planName || '';
     $('step-title').textContent=title;$('step-kind').textContent=t(kind);
-    $('step-index').textContent=String(index+1).padStart(2,'0')+' / '+total;
+    $('step-index').textContent=String(index+1).padStart(2,'0')+' / '+String(total).padStart(2,'0');
     $('step-key').textContent=id;
     editor('purpose',$('step-purpose'),{prose:true}).update({text:purpose,editable:false,revision:current?.revision});
   }
@@ -221,10 +224,9 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
   }
   function relations(before,after) {
     const chip=n=>`<button type="button" data-no-i18n data-related="${esc(n.id)}" title="${esc(n.id)}">${esc(taskLabel(n))}</button>`;
-    const line=(label,nodes)=>`<div><h3>${t(label)} <small>${nodes.length}</small></h3><div class="relation-chips">${nodes.slice(0,3).map(chip).join('')}${nodes.length>3?`<details><summary>+ ${nodes.length-3}</summary><div class="relation-chips">${nodes.slice(3).map(chip).join('')}</div></details>`:''}</div></div>`;
+    const line=(label,nodes)=>`<div><h3>${t(label)}</h3><div class="relation-chips">${nodes.slice(0,3).map(chip).join('')}${nodes.length>3?`<details><summary>+ ${nodes.length-3}</summary><div class="relation-chips">${nodes.slice(3).map(chip).join('')}</div></details>`:''}</div></div>`;
     $('step-relations').innerHTML=(before.length?line('直接上游',before):'')+(after.length?line('直接下游',after):'');
     $('step-dependencies').hidden=!before.length && !after.length;
-    $('step-dependencies').querySelector('summary').textContent=`依赖关系 · 上游 ${before.length} / 下游 ${after.length}`;
   }
   $('step-relations').onclick=event=>{
     const id=event.target.closest('[data-related]')?.dataset.related;
@@ -306,13 +308,16 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
         return `<li><strong>${title}${row.pk?' #'+esc(String(row.pk)):''}</strong><p>${esc(row.purpose)}</p><small>${esc([row.status,scf,energy].filter(Boolean).join(' · '))}</small></li>`;
       }).join('');
       drawFiles();
-      $('step-note').textContent=next.note || '';
+      $('step-note').textContent=next.note === $('step-error').textContent ? '' : next.note || '';
       $('step-monitor-label').textContent=t(next.monitor?.kind==='md'?'分子动力学':'离子步收敛');
       $('step-progress').textContent=next.ionic_step!=null
         ? next.monitor?.kind==='md'?`${next.ionic_step} MD 步`:`${next.ionic_step}${view.nsw>0?' / '+view.nsw:''} 步` : '';
       convergence.update({...next,nsw:view.nsw},view.id+':'+view.key+':'+(next.selected_job_id || next.pk || ''));
-      if(view.genericJob) $('step-energies').hidden=!!registered;
-      $('step-structures').hidden=registered?.kind==='neb' || view.plan?.nodes.find(item=>item.id===view.key)?.kind==='analysis';
+      if(view.genericJob) {
+        const monitored=next.points?.length || next.monitor?.md_points?.length || next.monitor?.force_points?.length || next.monitor?.outcar_available;
+        $('step-energies').hidden=!!registered || !monitored;
+      }
+      $('step-structures').hidden=registered?.kind==='neb' || !availableFiles(next).length;
       if(registered?.kind==='neb') {
         const latest=registered.snapshots?.at(-1);
         $('step-progress').textContent=latest?`优化步 ${latest.step}`:'';
@@ -337,6 +342,8 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
   $('step-job-select').onchange=()=>{
     if(!current) return;
     current={...current,selectedJob:$('step-job-select').value,loading:false};
+    $('step-overview').replaceChildren();
+    $('step-energies').hidden=$('step-structures').hidden=true;
     results.reset();registeredSelection=null;activeFile='';info=null;bridge.reset();$('step-viewer-shell').hidden=true;
     $('step-progress').textContent='';$('step-note').textContent='';
     convergence.reset();selectedParameter='';$('step-actual-parameters').replaceChildren();$('step-code').replaceChildren();
@@ -364,7 +371,7 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
     textDetails({parameters:Object.fromEntries(['INCAR','KPOINTS'].filter(name=>item.files?.[prefix+name]).map(name=>[name,item.files[prefix+name]])),script:item.files?.[prefix+'_aiidasubmit.sh'] || ''});
     const aggregate=key==='energies';
     for (const id of ['step-structures','step-energies','step-refresh','step-progress']) $(id).hidden=aggregate;
-    $('step-config').open=false;
+    $('step-config').open=true;
     $('step-structures').open=!job; $('step-energies').open=!aggregate && !!job;
     $('step-investigation').hidden=true; $('step-investigation-log').replaceChildren();
     $('step-progress').textContent=''; $('step-note').textContent='';
@@ -413,7 +420,24 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
       status(t('等待上游 NEB 验收'),state);
     } else status(nodeStatus(plan,node),state);
   }
+  function drawOverview() {
+    if (!current?.general) return;
+    const runtime=current.plan.runtime[current.key];
+    const observation=info?.observation;
+    const selected=current.selectedJob;
+    if (selected && observation?.job_id!==selected) {
+      $('step-overview').replaceChildren();
+      return;
+    }
+    // Node outputs describe the step as a whole. Never attribute them to an older retry.
+    const {result,report}=overviewContent(runtime,selected);
+    const markup=stepOverview(observation,result,$('step-job-choice').hidden,report);
+    const overview=$('step-overview');
+    if (overview.innerHTML!==markup) overview.innerHTML=markup;
+  }
+  window.addEventListener('languagechange',drawOverview);
   function drawGeneral(plan,node) {
+    current.plan=plan;
     const state=plan.runtime[node.id];
     taskThread.update(current.base, plan.task_agents?.[node.id]);
     $('step-parent').hidden=true;
@@ -426,7 +450,12 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
     textDetails({purpose:node.purpose,parameters:Object.fromEntries(Object.entries(parameters).filter(([name])=>['INCAR','KPOINTS'].includes(name))),
       script:info?.script ?? (node.code || node.job?.script || node.submission_script || ''),editing,
       codeTitle:['model','analysis'].includes(node.kind)?'Python 代码':'提交脚本'});
-    const files=state.outputs?.files || [], result=['analysis','job','task'].includes(node.kind) && state.outputs?.result;
+    const files=state.outputs?.files || [], result=state.outputs?.result;
+    const report=state.reports?.at(-1);
+    $('step-report').hidden=!report?.reason;
+    $('step-report-body').textContent=report?.reason || '';
+    $('step-report-run').textContent=report?.run_id || '';
+    drawOverview();
     $('step-output-section').hidden=!result && !files.length;
     $('step-output').textContent=result?JSON.stringify(result,null,2):'';
     const base = current.sessionPath + '/workflows/' + encodeURIComponent(plan.id) + '/artifacts/' + encodeURIComponent(node.id);
@@ -434,7 +463,6 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
     if($('step-figures').innerHTML!==figures) $('step-figures').innerHTML=figures;
     $('step-downloads').innerHTML=files.map(name=>`<a download href="${esc(base+'/'+name.split('/').map(encodeURIComponent).join('/'))}">${esc(name)} <span aria-hidden="true">↓</span></a>`).join('');
     $('step-error').textContent=state.error || state.sync_error || '';
-    current.plan=plan;
   }
   function updateAttention(planId, items) {
     if (!current?.general || current.id !== planId) return;
@@ -465,15 +493,20 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
     drawGeneral(plan,node);
     $('step-back').focus({preventScroll:true});
     updateAttention(plan.id, items);
-    if (focusItem?.kind === 'approval') taskThread.reveal(focusItem.approval_id);
+    if (focusItem?.kind === 'approval') {
+      selectPane('records');
+      taskThread.reveal(focusItem.approval_id);
+    }
     else if (focusItem) {
       const issue = pendingStep.querySelector(`[data-step-attention-id="${CSS.escape(focusItem.job_id)}"]`);
       issue?.scrollIntoView({block:'nearest'});
       issue?.querySelector('button,summary')?.focus({preventScroll:true});
     }
-    $('step-energies').hidden=!['vasp','job','task'].includes(node.kind); $('step-progress').hidden=$('step-energies').hidden;$('step-refresh').hidden=false;
-    $('step-structures').hidden=node.kind==='analysis';
-    $('step-config').open=false; $('step-structures').open=node.kind==='model';
+    $('step-energies').hidden=node.kind!=='vasp';
+    $('step-progress').hidden=!['vasp','job','task'].includes(node.kind);
+    $('step-refresh').hidden=false;
+    $('step-structures').hidden=true;
+    $('step-config').open=true; $('step-structures').open=node.kind==='model';
     const runtime=plan.runtime[node.id];
     $('step-energies').open=node.kind==='vasp' || !!(runtime.generic_job_id || runtime.jobs?.length);
     info={files:{},points:[]}; drawFiles(); refresh();

@@ -7,6 +7,7 @@ from pathlib import Path
 from chemistry_agent.automation.slurm_remote import ionic_energy_points, scientific_snapshot
 from chemistry_agent.automation.step_edit import edit_policy, planned_text
 from chemistry_agent.errors import AgentError
+from chemistry_agent.platform.plan_index import step_observation
 
 
 def ionic_points(text: str) -> list[list]:
@@ -86,6 +87,7 @@ async def inspect_generic_step(
             for item in records
         ],
         "selected_job_id": identifier,
+        "observation": step_observation(record),
         "note": "",
         "parameters": {},
         "editing": edit_policy(plan, node),

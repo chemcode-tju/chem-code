@@ -292,7 +292,10 @@ async def test_native_permission_is_answered_once(approved, expected):
     assert requests[0][:2] == ("host-session", "run")
 
 
-def test_side_question_uses_separate_acp_session(settings_factory, fake_acp, monkeypatch):
+@pytest.mark.parametrize("override", [False, True])
+def test_side_question_uses_separate_acp_session(
+    settings_factory, fake_acp, monkeypatch, override
+):
     from uuid import uuid4
 
     original = fake_acp.request
@@ -317,18 +320,41 @@ def test_side_question_uses_separate_acp_session(settings_factory, fake_acp, mon
         client=("127.0.0.1", 5000),
     ) as client:
         session = client.post("/sessions", json={}).json()["id"]
-        client.put(
-            f"/api/agents/sessions/{session}",
-            json={
+        main = f"/api/agents/sessions/{session}"
+        side = f"/sessions/{session}/side-chat"
+        body = {"id": str(uuid4()), "question": "旁问测试"}
+        if override:
+            body["choice"] = {
                 "backend": "antigravity",
+                "instance_id": "local-antigravity",
                 "model": "gemini-test",
-                "effort": "low",
-                "permission": "user",
-            },
-        ).raise_for_status()
-        response = client.post(
-            f"/sessions/{session}/side-chat", json={"id": str(uuid4()), "question": "旁问测试"}
+            }
+        else:
+            client.put(
+                main,
+                json={
+                    "backend": "antigravity",
+                    "model": "gemini-test",
+                    "effort": "low",
+                    "permission": "user",
+                },
+            ).raise_for_status()
+        before = client.get(main).json()
+        if override:
+            assert before["backend"] != "antigravity"
+            wrong = body["choice"] | {"instance_id": "local-codex"}
+            assert client.post(side, json=body | {"choice": wrong}).status_code == 409
+            headers = {"origin": "https://example.org"}
+            assert client.post(side, json=body, headers=headers).status_code == 403
+        response = client.post(side, json=body)
+        assert client.get(main).json() == before
+        assert client.get(side).json()["items"][0].get("choice") == body.get("choice")
+        assert any(
+            method == "session/set_config_option" and params["value"] == "gemini-test"
+            for method, params in fake_acp.requests
         )
+        if override:
+            assert client.post(side, json=body | {"choice": None}).status_code == 409
         assert response.json()["answer"] == "独立回答"
         assert client.get(f"/sessions/{session}").json()["messages"] == []
         assert client.get(f"/api/agents/sessions/{session}").json()["external_thread_id"] is None

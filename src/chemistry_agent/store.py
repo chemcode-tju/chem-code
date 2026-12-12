@@ -107,6 +107,9 @@ class Store:
                     updated_at TEXT NOT NULL
                 );
             """)
+            async with db.execute("PRAGMA table_info(side_answers)") as cursor:
+                if "choice" not in {row["name"] for row in await cursor.fetchall()}:
+                    await db.execute("ALTER TABLE side_answers ADD COLUMN choice TEXT")
             async with db.execute("PRAGMA table_info(sessions)") as cursor:
                 session_columns = {row["name"] for row in await cursor.fetchall()}
             if "owner_id" not in session_columns:

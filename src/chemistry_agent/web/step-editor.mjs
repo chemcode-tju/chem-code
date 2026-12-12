@@ -4,15 +4,18 @@ import {escapeHtml as esc} from './core.mjs';
 export function createTextEditor(host,{label,direct=false,prose=false,save}) {
   host.classList.add('step-text-editor');
   const icon=(action,title,name)=>`<button type="button" class="icon-button" data-editor="${action}" title="${esc(title)}" aria-label="${esc(title)}"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-${name}"/></svg></button>`;
-  host.innerHTML=`<div class="step-editor-toolbar">${icon('edit','编辑 '+label,'pencil')}${icon('save','保存 '+label,'save')}${icon('cancel','取消编辑 '+label,'close')}</div><p class="step-prose" hidden></p><textarea aria-label="${esc(label)}" spellcheck="false" readonly></textarea><p class="step-editor-message" role="status" hidden></p>`;
+  host.innerHTML=`<div class="step-editor-toolbar">${icon('edit','编辑 '+label,'pencil')}${icon('save','保存 '+label,'save')}${icon('cancel','取消编辑 '+label,'close')}</div><p class="step-prose" hidden></p><pre class="step-source-code" data-no-i18n hidden></pre><textarea aria-label="${esc(label)}" spellcheck="false" readonly></textarea><p class="step-editor-message" role="status" hidden></p>`;
   const area=host.querySelector('textarea'), preview=host.querySelector('.step-prose'), message=host.querySelector('[role=status]');
+  const code=host.querySelector('.step-source-code');
   const button=name=>host.querySelector(`[data-editor="${name}"]`);
   let text='', revision=null, editRevision=null, editable=false, editing=false, busy=false;
   const dirty=()=>area.value!==text;
   function draw() {
     const active=editing || (direct && editable);
     area.readOnly=!active || !editable || busy;
-    area.hidden=prose && !active;
+    area.hidden=!active;
+    code.hidden=prose || active || !text;
+    if(!code.hidden && code.textContent!==text)code.textContent=text;
     preview.hidden=!prose || active || (!text && !editable);preview.textContent=text || '尚未填写步骤说明。';
     host.hidden=prose && !text && !editable && !active;
     button('edit').hidden=direct || editing || !editable;

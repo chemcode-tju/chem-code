@@ -157,7 +157,7 @@
 
 #step-screen {margin:0 auto;max-width:900px;color:var(--text);font-size:15px;line-height:1.5;}
 #step-screen:fullscreen {max-width:none;overflow:auto;background:var(--surface);padding:20px max(18px,calc((100vw - 820px)/2)) 50px;}
-.step-tools,.step-meta,.step-kicker,.step-file-options,.relation-chips {display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
+.step-tools,.step-kicker,.step-file-options,.relation-chips {display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
 .step-tools {justify-content:space-between;}
 .step-tools button {display:flex;align-items:center;gap:4px;border:0;background:transparent;padding:5px;color:var(--muted);font-size:14px;}
 #step-back .icon {transform:rotate(180deg);width:14px;}
@@ -167,8 +167,6 @@
 #step-title {margin:6px 0 2px;font-size:clamp(20px,2vw,24px);line-height:1.25;font-weight:550;letter-spacing:-.025em;overflow-wrap:anywhere;}
 #step-key {color:var(--muted);font:12px/1.5 var(--font-code);overflow-wrap:anywhere;}
 #step-purpose {margin:10px 0 0;color:var(--text);line-height:1.6;overflow-wrap:anywhere;}
-.step-description > summary {font-size:13px;font-weight:500;color:var(--muted);margin:14px 0 0;cursor:pointer;}
-.step-description[open] > summary {margin-bottom:8px;}
 .step-text-editor {min-width:0;}
 .step-editor-toolbar {display:flex;justify-content:flex-end;gap:3px;min-height:26px;}
 .step-editor-toolbar:has(button:not([hidden])) {margin-bottom:4px;}
@@ -184,7 +182,6 @@
 #step-actual-parameters > details > summary::after {content:"";display:inline-block;width:14px;height:14px;flex:none;background:currentColor;mask:var(--icon-chevron) center/contain no-repeat;margin-right:5px;color:var(--muted);}
 #step-actual-parameters > details[open] > summary::after {transform:rotate(90deg);}
 #step-code.step-text-editor {padding:0;background:transparent;max-height:none;overflow:visible;}
-.step-meta {margin-top:12px;}
 .step-status {padding:2px 8px;border-radius:20px;background:var(--subtle);font-size:13px;font-weight:560;}
 .step-status::before {content:"";}
 #step-progress,#step-file-source,#step-note,.step-empty {font-size:13px;color:var(--muted);}

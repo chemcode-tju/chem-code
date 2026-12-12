@@ -179,7 +179,7 @@ export function createChatModelPicker({api, state, toast, updateControls, refres
   }
   setInterval(approvals,2000);
   window.addEventListener('languagechange',render);
-  return {refreshApprovals:approvals,get grouped(){return group.length > 0;},get mentionable(){return group[0]?.strategy === 'handoff' ? group : [];},get value(){return selection?.backend==='builtin' ? selection.model || null : null;},get saving(){return saving;},render,refresh,
+  return {catalog,refreshApprovals:approvals,get grouped(){return group.length > 0;},get mentionable(){return group[0]?.strategy === 'handoff' ? group : [];},get value(){return selection?.backend==='builtin' ? selection.model || null : null;},get saving(){return saving;},render,refresh,
     adaptHealth(health){
       if(state.sessionId || !selection) return health;
       const data=catalogs[instanceKey(selection)];
