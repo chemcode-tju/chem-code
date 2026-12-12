@@ -64,8 +64,9 @@ export function initJobMonitor(currentSession) {
     $('queue-count').textContent = history
       ? `最近 7 天 · ${jobs.length} 项历史作业${visible.some(row => row.truncated) ? ' · 每台最多 300 项' : ''}`
       : `${jobs.length} 项作业 · ${running} 运行中 · ${pending} 排队中`;
-    if (!visible.length) $('queue-count').textContent=t('尚未配置计算服务器');
-    else if (visible.every(row=>row.error)) $('queue-count').textContent=t('未能读取队列');
+    $('queue-setup').hidden = results.length !== 0;
+    if (!results.length) $('queue-count').textContent = '';
+    else if (visible.length && visible.every(row=>row.error)) $('queue-count').textContent=t('未能读取队列');
     $('queue-errors').innerHTML = visible.filter(row => row.error).map(row =>
       `<p class="queue-message" role="status"><span data-no-i18n>${esc(row.name)}</span> · <span>${esc(row.error)}</span></p>`).join('');
     const focus = preserveFocus ? document.activeElement.dataset.job : null;
@@ -83,7 +84,7 @@ export function initJobMonitor(currentSession) {
         </button>${shortPath(job.directory,job.home) ? `<code class="queue-path" tabindex="0" aria-label="作业目录" title="${esc(job.directory)}">${esc(shortPath(job.directory,job.home))}</code>` : ''}</div>`).join('')}` : `<p class="queue-message">${history ? '最近 7 天暂无历史作业' : '队列中暂无作业'}</p>`}
       </section>`).join('');
     if (jobList.dataset.markup !== markup) {
-      jobList.innerHTML = markup || (results.length ? '' : '<p class="queue-message">请先在设置中启用计算服务器。 <a href="/settings#servers">服务器与环境</a></p>');
+      jobList.innerHTML = markup;
       jobList.dataset.markup = markup;
       if (focus) [...jobList.querySelectorAll('[data-job]')].find(button => button.dataset.job === focus)?.focus();
     }
@@ -155,6 +156,7 @@ export function initJobMonitor(currentSession) {
       last = results.some(host=>!host.error) ? Date.now()/1000 : null;
     } catch(error) {
       if (generation !== refreshGeneration) return;
+      $('queue-setup').hidden = true;
       $('queue-count').textContent = history ? '未能读取历史作业' : '未能读取队列';
       $('queue-errors').textContent = error.message;
     } finally {

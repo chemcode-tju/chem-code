@@ -194,6 +194,11 @@
         <div class="queue-summary"><span id="queue-count" role="status">正在读取队列…</span><span class="queue-timing"><span id="queue-cadence"></span><time id="queue-updated"></time></span></div>
         <div id="queue-errors"></div>
         <div id="queue-jobs"></div>
+        <div class="server-setup" id="queue-setup" hidden>
+          <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-servers"/></svg>
+          <h2>尚未配置计算服务器</h2>
+          <a href="/settings#servers">服务器与环境</a>
+        </div>
       </section>
       <aside class="queue-detail" id="queue-detail" aria-labelledby="job-heading" hidden>
         <header class="queue-detail-header">
@@ -301,6 +306,11 @@
           <span id="job-board-coverage" hidden></span>
           <span id="job-board-message" role="status"></span>
           <span id="job-board-freshness" hidden>服务器当地时间 <time id="job-board-observed"></time></span>
+        </div>
+        <div class="server-setup" id="board-setup" hidden>
+          <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-servers"/></svg>
+          <h2>没有可用的 Slurm 服务器。</h2>
+          <a href="/settings#servers">服务器与环境</a>
         </div>
         <div class="job-board-grid" id="job-board-grid" hidden>
           <section class="job-board-card job-board-card-wide" aria-labelledby="job-board-submissions">

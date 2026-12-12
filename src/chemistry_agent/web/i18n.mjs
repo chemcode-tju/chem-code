@@ -1,5 +1,11 @@
 // Translate presentation only. User messages, names, file contents and model output are excluded.
 const messages = {
+  "步骤数":"Steps",
+  "进程正常结束":"Process finished normally",
+  "错误代码":"Error code",
+  "错误信息":"Error message",
+  "退出信息":"Exit message",
+  "进程状态":"Process state",
   "请完整提交监控设置。":"Submit all monitor settings.",
   "检查机制":"How checks work",
   "采集范围":"Collection scope",

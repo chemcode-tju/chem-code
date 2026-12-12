@@ -28,6 +28,9 @@ if (parent !== window && pageParams.get("embed") === "1") {
   try { embedded = parent.location.origin === location.origin; } catch { /* Foreign host. */ }
 }
 document.documentElement.classList.toggle("embedded-settings", embedded);
+if (embedded && parent.document.documentElement.dataset.nativeToolbar === "1") {
+  document.documentElement.dataset.nativeSheet = "1";
+}
 const compactLayout = (embedded ? parent : window).matchMedia("(max-width:767px)");
 function syncNavigationLayout() {
   document.documentElement.classList.toggle("compact-settings", compactLayout.matches);

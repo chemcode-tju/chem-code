@@ -36,8 +36,8 @@ export function drawWorkflows(container, {plans, unreadable}) {
       `<li><span>${label(state)}</span><span>${esc(count)}</span></li>`).join('');
     const id = esc(plan.session_id + '/' + plan.id);
     return `<details data-workflow="${id}" class="wake-defaults"><summary>
-      <span class="wake-flow-title"><strong data-no-i18n>${esc(plan.title)}</strong><small data-no-i18n>${esc(plan.session_title)}</small></span>
-      <span>${label(plan.status)}</span>${chevron}</summary>
+      <span class="wake-flow-title"><strong data-no-i18n>${esc(plan.title)}</strong>${plan.session_title && plan.title !== plan.session_title ? `<small data-no-i18n>${esc(plan.session_title)}</small>` : ''}</span>
+      <span class="workflow-state" data-state="${esc(plan.status)}">${label(plan.status)}</span>${chevron}</summary>
       <div class="wake-flow-body"><h3>方案步骤</h3><ul>${rows}</ul>
       ${waits ? `<h3>等待条件</h3><ul>${waits}</ul>` : ''}
       ${receipts ? `<h3>唤醒事件回执</h3><ul>${receipts}</ul>` : ''}

@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw, ImageOps
 output = Path(__file__).resolve().parents[1] / "output" / "macos"
 python_version = "3.11.15"
 minimum_macos = "14.0"
+build_number = "2026.12.12"
 
 ROOT = Path(__file__).resolve().parents[1]
 MACHO_MAGIC = {
@@ -186,7 +187,8 @@ def sign_and_check(app: Path, executable: Path) -> None:
             "from chemistry_agent.api import WEB_DIRECTORY; "
             "from rdkit import Chem; "
             "import asyncssh, ase, keyring, matplotlib, scipy, websockets; "
-            "assert Chem.MolFromSmiles('CCO') and (WEB_DIRECTORY / 'index.html').is_file()"
+            "assert Chem.MolFromSmiles('CCO') and (WEB_DIRECTORY / 'index.html').is_file(); "
+            "assert (WEB_DIRECTORY / 'desktop-chrome.mjs').is_file()"
         ),
     )
 
@@ -196,7 +198,7 @@ def main() -> None:
         raise SystemExit("Build this package on Apple Silicon macOS.")
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     output.mkdir(parents=True, exist_ok=True)
-    image = output / f"Chem-Code-{version}-macOS-arm64.dmg"
+    image = output / f"Chem-Code-{version}-{build_number}-macOS-arm64.dmg"
     with tempfile.TemporaryDirectory(prefix="chem-code-", dir=output) as temporary:
         build = Path(temporary)
         staging = build / "disk"
@@ -215,7 +217,7 @@ def main() -> None:
             "CFBundleName": "Chem Code",
             "CFBundlePackageType": "APPL",
             "CFBundleShortVersionString": version,
-            "CFBundleVersion": version,
+            "CFBundleVersion": build_number,
             "LSApplicationCategoryType": "public.app-category.education",
             "LSMinimumSystemVersion": minimum_macos,
             "NSHighResolutionCapable": True,

@@ -43,7 +43,7 @@
     const dragSelectors = ".topbar, .queue-toolbar, .sidebar-header, .inspector-strip, .settings-header, .terminal-window > header, .auth-loading";
     const interactiveSelectors = "button, a, input, select, textarea, summary, label, [role='button'], [role='tab'], [role='option'], [contenteditable='true'], .workspace-target, .dock-tab, .dock-add, #dock-grip";
     const isTitlebarRegion = (target, clientY) => {
-      if (!(target instanceof Element)) return false;
+      if (!(target instanceof Element) || document.documentElement.dataset.nativeToolbar === '1') return false;
       if (target.closest(interactiveSelectors)) return false;
       if (target.closest(dragSelectors)) return true;
       const rail = target.closest(".workspace-rail");

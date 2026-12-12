@@ -249,6 +249,7 @@ export function initJobBoard() {
       $('job-board-freshness').hidden = true;
       coverage.hidden = true;
     }
+    $('board-setup').hidden = true;
     status.textContent = t('正在读取看板…');
     refresh.setAttribute('aria-busy', 'true');
     try {
@@ -272,7 +273,8 @@ export function initJobBoard() {
         }
       }
       if (!host.value) {
-        status.textContent = t('没有可用的 Slurm 服务器。');
+        status.textContent = '';
+        $('board-setup').hidden = false;
         return;
       }
       const result = await get(`/api/job-monitor/${encodeURIComponent(host.value)}/dashboard?period=${range.value}`, signal);

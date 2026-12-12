@@ -75,6 +75,7 @@ static NSColor *ChemShellBackgroundColor(void) {
 
 @interface ChemWebView : WKWebView
 @property (nonatomic, strong) NSEvent *lastMouseDownEvent;
+@property (nonatomic) NSTimeInterval lastWebRecovery;
 @end
 
 @implementation ChemWebView
@@ -115,7 +116,7 @@ static NSColor *ChemShellBackgroundColor(void) {
 @end
 
 @interface ChemCode : NSObject <NSApplicationDelegate, NSWindowDelegate, WKUIDelegate,
-                               WKNavigationDelegate, WKDownloadDelegate, WKScriptMessageHandler>
+                               WKNavigationDelegate, WKDownloadDelegate, WKScriptMessageHandler, NSToolbarDelegate>
 @property (nonatomic, strong) NSURL *origin;
 @property (nonatomic, strong) NSURL *dataDirectory;
 @property (nonatomic, strong) NSURL *handshakeDirectory;
@@ -330,13 +331,20 @@ static NSColor *ChemShellBackgroundColor(void) {
                 WKWebViewConfiguration *configuration = [self workspaceWebConfiguration];
                 if (!configuration) return;
                 self.webView = [self makeWebView:configuration forWindow:self.window];
-                self.webView.frame = self.window.contentView.bounds;
-                self.webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+                self.webView.translatesAutoresizingMaskIntoConstraints = NO;
                 if (self.splashView) {
                     [self.window.contentView addSubview:self.webView positioned:NSWindowBelow relativeTo:self.splashView];
                 } else {
                     [self.window.contentView addSubview:self.webView];
                 }
+                NSView *content = self.window.contentView;
+                NSLayoutGuide *layout = self.window.contentLayoutGuide;
+                [NSLayoutConstraint activateConstraints:@[
+                    [self.webView.topAnchor constraintEqualToAnchor:layout.topAnchor],
+                    [self.webView.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
+                    [self.webView.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
+                    [self.webView.bottomAnchor constraintEqualToAnchor:content.bottomAnchor],
+                ]];
                 [self.webView loadRequest:[self launchRequest:@"__desktop/start"]];
             } else {
                 [self retryWorkspaceUntil:deadline];
@@ -424,14 +432,16 @@ static NSColor *ChemShellBackgroundColor(void) {
         styleMask:mask backing:NSBackingStoreBuffered defer:NO];
     window.contentMinSize = NSMakeSize(390, 520);
     window.title = @"Chem Code";
-    window.titleVisibility = NSWindowTitleHidden;
+    BOOL main = autosaveName.length > 0;
+    window.titleVisibility = main ? NSWindowTitleVisible : NSWindowTitleHidden;
     window.titlebarAppearsTransparent = YES;
     window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
-    NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"ChemCodeUnifiedToolbar"];
+    NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:main ? @"ChemCodeWorkbench" : @"ChemCodeUnifiedToolbar"];
     toolbar.allowsUserCustomization = NO;
     toolbar.displayMode = NSToolbarDisplayModeIconOnly;
+    if (main) toolbar.delegate = self;
     window.toolbar = toolbar;
-    window.toolbarStyle = NSWindowToolbarStyleUnifiedCompact;
+    window.toolbarStyle = main ? NSWindowToolbarStyleUnified : NSWindowToolbarStyleUnifiedCompact;
     window.backgroundColor = ChemShellBackgroundColor();
     window.movableByWindowBackground = NO;
     window.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
@@ -485,11 +495,12 @@ static NSColor *ChemShellBackgroundColor(void) {
         @"(() => {"
          "const r = document.documentElement;"
          "r.dataset.desktop = 'macos';"
+         "r.dataset.appkit = '%d';"
          "r.dataset.desktopFullscreen = '%d';"
          "r.style.setProperty('--desktop-traffic-lights-right', '%dpx');"
          "r.style.setProperty('--desktop-titlebar-height', '%dpx');"
          "})();",
-        fullscreen ? 1 : 0, (int)lround(right), (int)lround(height)];
+        window == self.window ? 1 : 0, fullscreen ? 1 : 0, (int)lround(right), (int)lround(height)];
 }
 
 - (ChemWebView *)webViewForWindow:(NSWindow *)window {
@@ -503,7 +514,7 @@ static NSColor *ChemShellBackgroundColor(void) {
 
 - (void)syncChromeMetricsForWindow:(NSWindow *)window fullscreenHint:(NSNumber *)fullscreenHint {
     ChemWebView *webView = [self webViewForWindow:window];
-    if (!webView) return;
+    if (!webView || (window == self.window && fullscreenHint == nil && !self.splashView)) return;
     [webView evaluateJavaScript:[self metricsScriptForWindow:window fullscreenHint:fullscreenHint] completionHandler:nil];
 }
 
@@ -556,7 +567,12 @@ static NSColor *ChemShellBackgroundColor(void) {
     NSDictionary *payload = (NSDictionary *)message.body;
     NSString *action = [payload[@"action"] isKindOfClass:NSString.class] ? payload[@"action"] : nil;
     NSWindow *targetWindow = message.webView.window ?: self.window;
-    if ([action isEqualToString:@"drag"]) {
+    if ([action isEqualToString:@"toolbar"]) {
+        if (message.webView == self.webView && message.frameInfo.isMainFrame &&
+            [self isLocal:message.frameInfo.request.URL] && [payload[@"actions"] isKindOfClass:NSArray.class]) {
+            [self updateToolbar:payload];
+        }
+    } else if ([action isEqualToString:@"drag"]) {
         ChemWebView *webView = [message.webView isKindOfClass:ChemWebView.class] ? (ChemWebView *)message.webView : nil;
         NSEvent *event = webView.lastMouseDownEvent;
         if (targetWindow && event && event.type == NSEventTypeLeftMouseDown && (NSEvent.pressedMouseButtons & 1) != 0) {
@@ -616,6 +632,24 @@ static NSColor *ChemShellBackgroundColor(void) {
     BOOL attachment = [[[http valueForHTTPHeaderField:@"Content-Disposition"] lowercaseString]
         hasPrefix:@"attachment"];
     decision(!response.canShowMIMEType || attachment ? WKNavigationResponsePolicyDownload : WKNavigationResponsePolicyAllow);
+}
+
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)view {
+    // The worker keeps the workspace alive if macOS reclaims WebKit. Recover
+    // the view only, never repeat a chat request or restart the scheduler.
+    if (self.stopping || !self.worker.running || ![view isKindOfClass:ChemWebView.class]) return;
+    ChemWebView *webView = (ChemWebView *)view;
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    if (webView.lastWebRecovery && now - webView.lastWebRecovery < 20) {
+        NSAlert *alert = [[NSAlert alloc] init];
+        alert.messageText = @"工作区暂时无法显示";
+        alert.informativeText = @"本地服务仍在运行。请按 ⌘R 重新载入。";
+        [alert beginSheetModalForWindow:view.window completionHandler:nil];
+        return;
+    }
+    webView.lastWebRecovery = now;
+    if (view.URL && [self isLocal:view.URL]) [view reload];
+    else if (view == self.webView) [view loadRequest:[self launchRequest:@"__desktop/start"]];
 }
 
 - (void)webView:(WKWebView *)view didFinishNavigation:(WKNavigation *)navigation {
@@ -752,17 +786,136 @@ static NSColor *ChemShellBackgroundColor(void) {
     if (error.code != NSURLErrorCancelled) [NSApp presentError:error];
 }
 
+// Keep native controls and the window title in sync with the one active web
+// workspace. Option values cross WebKit as typed arguments, never as source.
+- (NSDictionary<NSString *, NSString *> *)toolbarSymbols {
+    return @{
+        @"toggle-sidebar": @"sidebar.left", @"new-chat": @"square.and.pencil",
+        @"tools-toggle": @"sidebar.right", @"research-new": @"square.and.pencil",
+        @"new-note": @"note.text.badge.plus", @"research-reload": @"arrow.clockwise",
+        @"queue-refresh": @"arrow.clockwise", @"wake-refresh": @"arrow.clockwise",
+        @"job-board-refresh": @"arrow.clockwise"
+    };
+}
+
+- (NSArray<NSToolbarItemIdentifier> *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar {
+    return [self.toolbarSymbols.allKeys arrayByAddingObjectsFromArray:@[
+        NSToolbarFlexibleSpaceItemIdentifier, @"queue-host", @"job-board-host", @"wake-scope"
+    ]];
+}
+
+- (NSArray<NSToolbarItemIdentifier> *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar {
+    return @[NSToolbarFlexibleSpaceItemIdentifier];
+}
+
+- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)key
+ willBeInsertedIntoToolbar:(BOOL)flag {
+    NSString *symbol = self.toolbarSymbols[key];
+    NSToolbarItem *item;
+    if (symbol) {
+        item = [[NSToolbarItem alloc] initWithItemIdentifier:key];
+        item.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
+        item.navigational = [key isEqualToString:@"toggle-sidebar"];
+        item.target = self;
+        item.action = @selector(toolbarCommand:);
+    } else {
+        item = [[NSMenuToolbarItem alloc] initWithItemIdentifier:key];
+    }
+    item.bordered = YES;
+    item.autovalidates = NO;
+    return item;
+}
+
+- (void)configureScope:(NSMenuToolbarItem *)item data:(NSDictionary *)data {
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:data[@"label"]];
+    menu.autoenablesItems = NO;
+    NSString *current = data[@"label"];
+    for (NSDictionary *choice in data[@"choices"]) {
+        NSMenuItem *option = [menu addItemWithTitle:choice[@"text"] action:@selector(chooseScope:) keyEquivalent:@""];
+        option.target = self;
+        option.enabled = ![choice[@"disabled"] boolValue];
+        option.representedObject = @[item.itemIdentifier, choice[@"value"]];
+        if ([choice[@"checked"] boolValue]) {
+            current = option.title;
+            option.state = NSControlStateValueOn;
+        }
+    }
+    item.menu = menu;
+    item.label = data[@"label"];
+    item.toolTip = current;
+    if (!current.length) current = data[@"label"];
+    item.title = current.length > 18
+        ? [[current substringWithRange:[current rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 16)]]
+            stringByAppendingString:@"…"] : current;
+}
+
+- (void)updateToolbar:(NSDictionary *)state {
+    NSToolbar *toolbar = self.window.toolbar;
+    NSString *scopeID = @{@"monitor":@"queue-host", @"tasks":@"wake-scope",
+                          @"board":@"job-board-host"}[state[@"workspace"]];
+    NSMutableArray *ids = [NSMutableArray arrayWithObject:NSToolbarFlexibleSpaceItemIdentifier];
+    NSMutableDictionary *models = [NSMutableDictionary dictionary];
+    if (scopeID && [state[@"scope"] isKindOfClass:NSDictionary.class]) {
+        [ids addObject:scopeID];
+        models[scopeID] = state[@"scope"];
+    }
+    for (NSDictionary *action in state[@"actions"]) {
+        NSString *key = action[@"id"];
+        if (!self.toolbarSymbols[key] || models[key]) continue;
+        models[key] = action;
+        if ([key isEqualToString:@"toggle-sidebar"]) [ids insertObject:key atIndex:0];
+        else [ids addObject:key];
+    }
+    if (![[toolbar.items valueForKey:@"itemIdentifier"] isEqualToArray:ids]) {
+        while (toolbar.items.count) [toolbar removeItemAtIndex:toolbar.items.count - 1];
+        for (NSString *key in ids) [toolbar insertItemWithItemIdentifier:key atIndex:toolbar.items.count];
+    }
+    self.window.title = [state[@"title"] length] ? state[@"title"] : @"Chem Code";
+    for (NSToolbarItem *item in toolbar.items) {
+        NSDictionary *model = models[item.itemIdentifier];
+        if (!model) continue;
+        if ([item isKindOfClass:NSMenuToolbarItem.class]) {
+            [self configureScope:(NSMenuToolbarItem *)item data:model];
+        } else {
+            item.label = model[@"label"];
+            item.toolTip = item.label;
+        }
+        item.enabled = ![state[@"blocked"] boolValue] && ![model[@"disabled"] boolValue];
+    }
+}
+
+- (void)toolbarCommand:(NSToolbarItem *)sender {
+    [self runDesktopCommand:sender.itemIdentifier fallbackPath:nil];
+}
+
+- (void)chooseScope:(NSMenuItem *)sender {
+    NSArray *choice = sender.representedObject;
+    [self sendCommand:choice.firstObject choice:choice.lastObject fallbackPath:nil];
+}
+
+- (void)goToWorkspace:(NSMenuItem *)sender {
+    [self runDesktopCommand:sender.representedObject fallbackPath:nil];
+}
+
+- (void)toggleInspector:(id)sender {
+    [self runDesktopCommand:@"tools-toggle" fallbackPath:nil];
+}
+
 - (ChemWebView *)activeWebView {
     ChemWebView *keyView = [self webViewForWindow:NSApp.keyWindow];
     return keyView ?: self.webView;
 }
 
 - (void)runDesktopCommand:(NSString *)command fallbackPath:(NSString *)fallbackPath {
+    [self sendCommand:command choice:@"" fallbackPath:fallbackPath];
+}
+
+- (void)sendCommand:(NSString *)command choice:(NSString *)choice fallbackPath:(NSString *)fallbackPath {
     [self.window makeKeyAndOrderFront:nil];
     if (!self.webView) return;
-    NSString *script = [NSString stringWithFormat:
-        @"Boolean(window.__chemDesktopCommand && window.__chemDesktopCommand('%@'))", command];
-    [self.webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
+    [self.webView callAsyncJavaScript:@"return Boolean(window.__chemDesktopCommand?.(command, choice))"
+        arguments:@{@"command":command, @"choice":choice} inFrame:nil inContentWorld:WKContentWorld.pageWorld
+        completionHandler:^(id result, NSError *error) {
         if ((!result || ![result boolValue]) && fallbackPath.length) {
             NSURL *url = [self.origin URLByAppendingPathComponent:fallbackPath];
             [self.webView loadRequest:[NSURLRequest requestWithURL:url]];
@@ -886,7 +1039,6 @@ static NSColor *ChemShellBackgroundColor(void) {
 
     NSMenu *file = [self addMenu:@"文件" to:bar];
     [file addItemWithTitle:@"新建对话" action:@selector(newConversation:) keyEquivalent:@"n"].target = self;
-    [file addItemWithTitle:@"切换侧边栏" action:@selector(toggleSidebar:) keyEquivalent:@"\\"].target = self;
     [file addItem:NSMenuItem.separatorItem];
     [file addItemWithTitle:@"关闭窗口" action:@selector(performClose:) keyEquivalent:@"w"];
 
@@ -901,6 +1053,11 @@ static NSColor *ChemShellBackgroundColor(void) {
     [edit addItemWithTitle:@"全选" action:@selector(selectAll:) keyEquivalent:@"a"];
 
     NSMenu *view = [self addMenu:@"显示" to:bar];
+    [view addItemWithTitle:@"切换侧边栏" action:@selector(toggleSidebar:) keyEquivalent:@"\\"].target = self;
+    NSMenuItem *inspector = [view addItemWithTitle:@"切换研究面板" action:@selector(toggleInspector:) keyEquivalent:@"i"];
+    inspector.target = self;
+    inspector.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
+    [view addItem:NSMenuItem.separatorItem];
     [view addItemWithTitle:@"重新加载" action:@selector(reloadPage:) keyEquivalent:@"r"].target = self;
     [view addItem:NSMenuItem.separatorItem];
     [view addItemWithTitle:@"实际大小" action:@selector(zoomReset:) keyEquivalent:@"0"].target = self;
@@ -909,6 +1066,16 @@ static NSColor *ChemShellBackgroundColor(void) {
     [view addItem:NSMenuItem.separatorItem];
     NSMenuItem *fullScreen = [view addItemWithTitle:@"进入全屏幕" action:@selector(toggleFullScreen:) keyEquivalent:@"f"];
     fullScreen.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagControl;
+
+    NSMenu *go = [self addMenu:@"前往" to:bar];
+    NSArray *titles = @[@"对话", @"研究台账", @"作业监控", @"监控任务", @"作业看板", @"科研记忆"];
+    NSArray *commands = @[@"chat", @"research", @"monitor", @"tasks", @"board", @"memory"];
+    for (NSUInteger idx = 0; idx < titles.count; idx++) {
+        NSMenuItem *item = [go addItemWithTitle:titles[idx] action:@selector(goToWorkspace:)
+            keyEquivalent:@(idx + 1).stringValue];
+        item.target = self;
+        item.representedObject = [@"workspace-" stringByAppendingString:commands[idx]];
+    }
 
     NSMenu *windows = [self addMenu:@"窗口" to:bar];
     [windows addItemWithTitle:@"最小化" action:@selector(performMiniaturize:) keyEquivalent:@"m"];

@@ -1,5 +1,6 @@
 import {createAttention, createDelivery, createSideChat, createTargetMenu, guidanceRows} from "./chat-workspace.mjs";
 import { externalContextView } from "./external-context.mjs";
+import {installDesktopToolbar} from './desktop-chrome.mjs';
 import {createResearch} from './research.mjs';
 import {createWorkspaceFiles} from "./workspace-files.mjs";
 import {createFileBrowser} from "./file-browser.mjs";
@@ -1285,14 +1286,23 @@ const settingsDialog = initSettingsDialog({
     if (state.health?.model_configured) void chatModels.refresh();
   },
 });
-globalThis.__chemDesktopCommand = (command) => {
+const toolbarCommand = installDesktopToolbar(workspaces, () => activeWorkspace);
+globalThis.__chemDesktopCommand = (command, choice) => {
   if (!$("login-screen").hidden) return false;
+  if (document.querySelector("dialog[open]")) return true;
+  if (command.startsWith("workspace-")) {
+    const name = command.slice("workspace-".length);
+    if (Object.hasOwn(workspaces, name) && !$(workspaces[name].entry).hidden) {
+      setWorkspace(name, {navigate:true, focus:true});
+    }
+    return true;
+  }
   if (command === "settings") {
     settingsDialog.open("general", state.sessionId);
     return true;
   }
   if (command === "new-chat") {
-    if (state.busy) return true;
+    if (navigationLocked()) return true;
     if (activeWorkspace !== "chat") setWorkspace("chat", { navigate: true });
     newConversation();
     $("message-input").focus({ preventScroll: true });
@@ -1303,7 +1313,7 @@ globalThis.__chemDesktopCommand = (command) => {
     else toggleChatSidebar();
     return true;
   }
-  return false;
+  return toolbarCommand?.(command, choice) ?? false;
 };
 initialize();
 setInterval(() => { if (!document.hidden && $("login-screen").hidden) refreshHealth(); }, 30000);

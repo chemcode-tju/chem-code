@@ -54,3 +54,29 @@ test('scientific caveats appear with their evidence rather than on every documen
   assert.match(ordinary,/<td>科学精度<\/td><td>未验证<\/td>/);
   assert.match(documentBody({...item,applicability:'Only Cu(111)'},'source',markdown),/data-no-i18n>Only Cu\(111\)/);
 });
+
+test('calculation fields retain zero, false, unknown results and exact raw evidence',()=>{
+  const content=JSON.stringify({status:'failed',finished_ok:false,exit_message:'<img src=x>',
+    outputs:{'E (eV)':0, nested:{minimum:-0.0012}}});
+  const record={...item,kind:'calculation',content,evidence:{process_state:'completed',exit_status:0}};
+  const html=documentBody(record,'source',markdown);
+  assert.doesNotMatch(html,/<img|<div class="markdown">/);
+  assert.match(html,/步骤状态<\/td><td data-no-i18n>failed/);
+  assert.match(html,/进程状态<\/td><td data-no-i18n>completed/);
+  assert.match(html,/电子收敛<\/td><td>未记录/);
+  assert.match(html,/正常结束<\/td><td data-no-i18n>false/);
+  assert.match(html,/E \(eV\)<\/td><td data-no-i18n>0/);
+  assert.match(html,/完整原始记录与代码[\s\S]*-0\.0012/);
+  assert.match(documentBody({...record,content:'**检查原文件**'},'source',markdown),/<strong>检查原文件<\/strong>/);
+});
+
+test('only a complete generated plan is condensed and its full source stays accessible',()=>{
+  const plan={title:'Cu',nodes:[{id:'node-source'}],goal:'CO diffusion'};
+  const content=plan.goal+'\n\n状态：running。方案及执行节点：\n\n```json\n'+JSON.stringify(plan)+'\n```';
+  const html=documentBody({...item,kind:'plan',content,evidence:{status:'running'}},'source',markdown);
+  assert.match(html,/步骤数<\/td><td data-no-i18n>1/);
+  assert.match(html,/完整原始记录与代码[\s\S]*node-source/);
+  const card=resultCard({...item, title:'Cu / NEB',session_title:'Cu'});
+  assert.equal(card.match(/Cu/g).length,1);
+  assert.match(card,/NEB/);
+});

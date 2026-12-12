@@ -297,3 +297,167 @@ html[data-desktop="macos"]:not(.embedded-settings):not([data-desktop-fullscreen=
     border-radius:var(--radius-panel) var(--radius-panel) 0 0;
   }
 }
+
+/* AppKit owns the top row. The WKWebView starts at the system content layout
+   guide, including in fullscreen. Detached windows retain the compact shell. */
+html[data-native-toolbar="1"] {
+  --desktop-traffic-lights-clearance:0px;
+  --desktop-rail-overlap:0px;
+  --desktop-titlebar-height:44px;
+}
+html[data-native-toolbar="1"] .workspace-shell :is(.topbar,.queue-toolbar,.sidebar-header) {
+  position:absolute;inline-size:1px;block-size:1px;min-height:0;
+  overflow:hidden;clip-path:inset(50%);pointer-events:none;
+}
+html[data-native-toolbar="1"] .workspace-shell :is(.topbar,.queue-toolbar,.sidebar-header) :is(button,a,select,label),
+html[data-native-toolbar="1"] .workspace-shell :is(#new-chat,.workspace-rail-brand) {display:none;}
+html[data-native-toolbar="1"] body.workspace-shell {padding-top:2px;}
+html[data-native-toolbar="1"] .workspace-shell > .sidebar .workspace-rail {padding-top:0;gap:8px;scrollbar-width:none;}
+html[data-native-toolbar="1"] .workspace-rail .icon-button {width:36px;height:36px;border-radius:var(--radius-panel);}
+html[data-native-toolbar="1"] .workspace-rail .icon-button .icon {width:19px;height:19px;}
+html[data-native-toolbar="1"] .workspace-rail-section {border:0;padding-top:10px;gap:7px;}
+html[data-native-toolbar="1"] .workspace-rail-footer {gap:6px;}
+html[data-native-toolbar="1"] .workspace-shell .sidebar-content #research-shortcut {
+  margin-bottom:4px;color:var(--muted);background:var(--hover);border-radius:var(--radius-control);
+}
+html[data-native-toolbar="1"] .workspace-shell .sidebar-content #research-shortcut:hover {
+  color:var(--text);background:var(--selected);
+}
+html[data-native-toolbar="1"] .workspace-shell .sidebar-content .history-heading {
+  color:var(--muted);font-weight:550;padding:12px 4px 4px 10px;
+}
+html[data-native-toolbar="1"] .sidebar-content .session-button {min-height:36px;border-radius:var(--radius-control);}
+html[data-native-toolbar="1"] .workspace-rail [aria-current="page"],
+html[data-native-toolbar="1"] .sidebar-content .session-button.active,
+html[data-native-sheet="1"] .settings-sidebar nav button[aria-selected="true"] {
+  color:var(--text);background:var(--selected);box-shadow:var(--state-shadow);
+}
+html[data-native-toolbar="1"] .workspace-shell .chat-workspace,
+html[data-native-toolbar="1"] :is(.research-sheet,.queue-list,.memory-surface,.job-board-scroll) {
+  border-radius:var(--radius-dialog);
+}
+html[data-native-toolbar="1"] .workspace-shell.inspector-open #inspector {
+  background:var(--surface);border-radius:var(--radius-dialog);overflow:hidden;
+}
+html[data-native-toolbar="1"] .workspace-shell.inspector-open .inspector-body {border:0;border-radius:0;}
+html[data-native-toolbar="1"] #inspector .inspector-strip {
+  height:44px;min-height:44px;background:color-mix(in srgb,var(--surface) 62%,var(--opaque-panel));
+  border-bottom:1px solid var(--border);
+}
+html[data-native-toolbar="1"] .inspector-strip .dock-tab[aria-selected="true"],
+html[data-native-toolbar="1"] .inspector-strip .dock-tab:has([aria-selected="true"]) {
+  background:var(--surface);box-shadow:var(--control-shadow);
+}
+@media(min-width:688px) {
+  html[data-native-toolbar="1"] .workspace-shell.inspector-open:not(.dock-max) .chat-workspace {
+    border-start-end-radius:0;border-end-end-radius:0;
+  }
+  html[data-native-toolbar="1"] .workspace-shell.inspector-open:not(.dock-max) #inspector {
+    border-start-start-radius:0;border-end-start-radius:0;border-left:1px solid var(--border);
+  }
+  html[data-native-toolbar="1"] .inspector-strip #inspector-close {display:none;}
+}
+@media(max-width:1023px) {
+  html[data-native-toolbar="1"] .workspace-shell.sidebar-open .sidebar-content {padding-top:8px;}
+}
+@media(max-width:767px) {
+  html[data-desktop="macos"][data-native-toolbar="1"] body #workspace-settings {
+    height:100dvh;margin:0;border-radius:0;
+  }
+}
+@media(max-height:445px) {
+  html[data-native-toolbar="1"] .workspace-rail :is(.workspace-rail-section,.workspace-rail-footer),
+  html[data-native-toolbar="1"] .workspace-shell > .sidebar .workspace-rail {gap:3px;}
+}
+
+.server-setup:not([hidden]) {
+  display:grid;justify-items:center;gap:14px;max-width:32em;
+  padding:clamp(32px,19dvh,200px) 16px 24px;margin-inline:auto;text-align:center;
+}
+.server-setup>.icon {width:30px;height:30px;color:var(--muted);stroke-width:1.5;}
+.server-setup h2 {margin:0;font:550 16px/1.5 var(--font-ui);}
+.server-setup a {
+  display:inline-flex;align-items:center;gap:6px;padding:6px 12px;min-height:var(--button-size);
+  background:var(--card);box-shadow:var(--control-shadow);border-radius:var(--radius-control);
+  font-size:var(--font-size-ui);color:var(--text);text-decoration:none;
+}
+.server-setup a::after {content:"";width:13px;height:13px;background:currentColor;mask:var(--icon-chevron) center/contain no-repeat;}
+.server-setup a:hover {background:var(--hover);}
+.job-board-sheet:has(#board-setup:not([hidden])) .job-board-meta {display:none;}
+#monitor-tasks-scroll #monitor-wakes {max-width:900px;margin-inline:auto;}
+.queue-list:has(#queue-setup:not([hidden])) .queue-summary {display:none;}
+.memory-page .raw-record[open] pre {max-width:100%;overflow-wrap:anywhere;}
+@media(max-width:520px) {
+  html[data-native-toolbar="1"] .research-content .research-categories {
+    flex-wrap:nowrap;overflow-x:auto;gap:16px;scrollbar-width:thin;
+  }
+  html[data-native-toolbar="1"] .research-content .research-categories button {flex:none;}
+}
+#monitor-wakes .workflow-state {display:inline-flex;align-items:center;gap:6px;flex:none;font-size:var(--font-size-secondary);}
+.workflow-state::before {content:"";width:7px;height:7px;border-radius:50%;background:var(--muted);}
+.workflow-state[data-state="completed"]::before {background:var(--success);}
+.workflow-state:is([data-state="failed"],[data-state="blocked"])::before {background:var(--danger);}
+.workflow-state[data-state="running"]::before {background:var(--accent);}
+
+/* Use the same inset groups for the scheduler, memory and preferences. */
+html[data-native-toolbar="1"] :is(.queue-list,.job-board-sheet) {padding:clamp(14px,2vw,24px);}
+html[data-native-toolbar="1"] #monitor-wakes .wake-heading {margin-bottom:12px;}
+html[data-native-toolbar="1"] #wake-workflows:has(details) {
+  gap:0;background:var(--card);border-radius:var(--radius-panel);box-shadow:var(--state-shadow);
+}
+html[data-native-toolbar="1"] #wake-workflows details {background:transparent;box-shadow:none;border:0;}
+html[data-native-toolbar="1"] #wake-workflows details+details {border-top:1px solid var(--border);border-radius:0;}
+html[data-native-toolbar="1"] #wake-workflows summary {min-height:48px;background:transparent;border-radius:var(--radius-control);}
+html[data-native-toolbar="1"] #wake-workflows summary:hover {background:var(--hover);}
+html[data-native-toolbar="1"] #wake-workflows .wake-flow-title strong {font-size:var(--font-size-ui);font-weight:550;}
+html[data-native-toolbar="1"] #wake-workflows .wake-flow-body {padding-inline:20px;}
+html[data-native-toolbar="1"] #monitor-wakes .wake-defaults:not([data-workflow]) {border:0;box-shadow:var(--state-shadow);}
+html[data-native-toolbar="1"] .job-board-grid .job-board-card {
+  box-shadow:var(--state-shadow);background:color-mix(in srgb,var(--opaque-card) 58%,var(--surface));
+}
+html[data-native-toolbar="1"] .job-board-meta {align-items:center;gap:10px 16px;margin-bottom:18px;}
+html[data-native-toolbar="1"] .queue-row {font-variant-numeric:tabular-nums;}
+html[data-native-toolbar="1"] .queue-modes {margin-bottom:16px;gap:2px;}
+html[data-native-toolbar="1"] :is(.queue-modes button[aria-pressed=true],.research-filters button[aria-pressed=true]) {
+  background:var(--panel);color:var(--text);box-shadow:var(--control-shadow);font-weight:550;
+}
+html[data-native-toolbar="1"] .research-content {padding:clamp(14px,2.5vw,30px) clamp(14px,3vw,42px) 28px;}
+html[data-native-toolbar="1"] .research-query :is(.research-search,select) {height:36px;border:0;}
+html[data-native-toolbar="1"] .research-categories {gap:22px;margin-top:12px;}
+html[data-native-toolbar="1"] .research-categories button {min-height:38px;}
+html[data-native-toolbar="1"] .research-filters {padding:12px 0;}
+html[data-native-toolbar="1"] .research-columns {background:var(--subtle);border:0;border-radius:var(--radius-control);}
+html[data-native-toolbar="1"] .research-record {border-color:color-mix(in srgb,var(--border) 74%,transparent);}
+html[data-native-toolbar="1"] .research-record:hover {background:var(--hover);}
+html[data-native-toolbar="1"] .memory-page .result-pane {background:color-mix(in srgb,var(--opaque-panel) 40%,var(--surface));}
+html[data-native-toolbar="1"] .memory-page .result-card[aria-pressed=true] {background:var(--surface);box-shadow:var(--control-shadow);}
+html[data-native-toolbar="1"] .memory-page .result-card .card-title {line-height:1.5;margin-block:5px;}
+html[data-native-toolbar="1"] .memory-page .result-card {padding:12px;}
+html[data-native-toolbar="1"] .memory-page .search-field {border:0;background:var(--input-fill);box-shadow:var(--field-shadow);}
+html[data-native-toolbar="1"] .new-session .welcome h1 {font-size:25px;letter-spacing:-.04em;}
+html[data-native-toolbar="1"] .new-session .welcome .brand-icon {height:33px;width:44px;}
+html[data-native-toolbar="1"] .new-session .composer-area {max-width:720px;}
+html[data-native-toolbar="1"] .composer-header {background:color-mix(in srgb,var(--opaque-panel) 85%,var(--surface));}
+html[data-native-toolbar="1"] .composer-content {
+  background:color-mix(in srgb,var(--opaque-card) 50%,var(--surface));
+  box-shadow:var(--control-shadow);
+}
+html[data-native-toolbar="1"] .composer-content:focus-within {background:var(--surface);box-shadow:var(--glass-shadow);}
+html[data-native-toolbar="1"] .composer-toolbar :is(button,.toolbar-button) {border-radius:var(--radius-panel);}
+html[data-native-toolbar="1"] :is(#notification-panel,#monitor-preferences,#workspace-settings) {border-radius:var(--radius-dialog);}
+html[data-native-toolbar="1"] .notice-group h3 {font-weight:550;}
+html[data-native-sheet="1"] .settings-header {border:0;padding:0 16px 0 22px;}
+html[data-native-sheet="1"] .settings-header h1 {font-size:16px;}
+html[data-native-sheet="1"] .settings-sidebar {background:transparent;padding-top:2px;}
+html[data-native-sheet="1"] .settings-sidebar nav button {min-height:36px;padding-block:7px;}
+html[data-native-sheet="1"] .settings-panel-body .settings-card {box-shadow:var(--state-shadow);}
+@media (min-width:768px) {
+  html[data-native-toolbar="1"] #workspace-settings {
+    width:min(880px,calc(100vw - 64px));height:min(766px,calc(100dvh - 48px));
+  }
+  html[data-native-toolbar="1"] .memory-controls {padding:20px 24px 8px;}
+  html[data-native-toolbar="1"] .memory-page #status {margin-inline:24px;}
+}
+@media(prefers-reduced-transparency:reduce) {
+  html[data-native-toolbar="1"] .workspace-shell .composer-content {background:var(--opaque-card);}
+}
