@@ -2,8 +2,24 @@ import { escapeHtml as esc } from './core.mjs';
 import {fileIcon} from './file-actions.mjs';
 import {t} from './i18n.mjs';
 
-export const isStreamableStructure = name => /^(?:POSCAR|CONTCAR|XDATCAR|dump)(?:$|[._-])|\.(?:xyz|extxyz|vasp|poscar|contcar|xdatcar|traj|gro|dump|lammpstrj)$/i.test(name || '');
-export const isStructureName = name => isStreamableStructure(name) || /\.(?:cif|pdb|data|lmp)$/i.test(name || '');
+// Keep the range allowlist in sync with file_browser.py. Compressed reads
+// are streamed through DecompressionStream, never sent to the text indexer.
+const rangedName=/^(?:POSCAR|CONTCAR|XDATCAR|dump|CHGCAR|CHGDIFF|CHG|AECCAR[012]|PARCHG|LOCPOT|ELFCAR)(?:$|[._-])/i;
+const rangedExtension=/\.(?:xyz|extxyz|vasp|poscar|contcar|xdatcar|traj|gro|dump|lammpstrj|xtc|trr|pdb|cif|mmcif|chgcar|chg|chgdiff|parchg|locpot|elfcar)$/i;
+export const isStreamableStructure = name => /\.(?:gz|bz2|xz|zip)$/i.test(name)
+  ? /\.(?:xyz|extxyz|dump|lammpstrj)\.gz$/i.test(name) : rangedName.test(name) || rangedExtension.test(name);
+export const isStructureName = name => isStreamableStructure(name) || /\.(?:data|lmp)$/i.test(name);
+export const isDumpStructure = name => /\.(?:lammpstrj|dump)(?:\.gz)?$/i.test(name);
+
+// The user chooses an explicit topology. Offer only same-directory files
+// already listed in the browser. Do not probe neighboring files for matches.
+export function topologyCandidates(relative, entries) {
+  const parent=path=>path.slice(0,path.lastIndexOf('/')+1);
+  const folder=parent(relative);
+  return [...new Set(entries.filter(path=>parent(path)===folder && /\.(?:pdb|gro)$/i.test(path))
+    .map(path=>path.slice(folder.length)))].sort((a,b)=>a.localeCompare(b));
+}
+
 export function structureButton(kind, id, name, label = '查看结构', iconOnly = false) {
   return `<button type="button" class="${iconOnly?'file-action':'view-result'}"${iconOnly?` title="${esc(label)}" aria-label="${esc(label+'：'+name)}"`:''} data-open-kind="${esc(kind)}" data-open-id="${esc(id)}" data-open-name="${esc(name)}">${iconOnly?fileIcon('eye'):esc(label)}</button>`;
 }

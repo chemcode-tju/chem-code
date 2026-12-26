@@ -1,66 +1,68 @@
-# Structure Viewer source and licenses
+# Atom Lens browser integration
 
-Imported from the user's `liyang-tju/extxyz-extension` repository, commit
-`035ef0e7e648fa344d089de67acb99cbbf818f29` (Structure Viewer 0.10.0).
+Chem Code synchronized the local working tree of
+[liyang-tju/extxyz-extension](https://github.com/liyang-tju/extxyz-extension)
+on 2026-12-26. The plugin reports **0.13.7**. Its base commit is
+`16af037a431c261b1059883b13373fe1ae9ff9fd`. Three files under `plugin/web/`
+differed from that commit when checked. Their source SHA-256 values are below.
 
-- `parser.js`, `appearance.js`, `geometry.js`, `ase-traj.js`, `vasp-stream.js`,
-  `trajectory-store.js`, `snapshot.js`, `selection.js`, `scene.js`, `viewport.js`,
-  `controls.js`, and `locales.json` are copied from `plugin/web/`.
-  `trajectory-store.js` additionally exports its byte-line reader for local MD formats.
-- `i18n.js` embeds the original locale catalog for standalone static serving.
-- `app.js`, `index.html`, and `style.css` are adapted for Chem-Agent: browser file
-  upload, authenticated HTTP conversion, local downloads, and navigation replace
-  the Codex MCP host bridge. Native save and FFmpeg animation controls are omitted.
-- `import.js`, `lammps-metadata.js`, `md-stream.js` and the Python conversion API are new integration code.
-- Core JavaScript regression tests in `tests/structure/` are adapted from upstream
-  with module paths changed. `test_import.cjs` is new.
+| Source file | SHA-256 | Adaptation |
+| --- | --- | --- |
+| `app.js` | `a7971453a8632a3aad82dca86d066e7ae3d14f9b62796c6ba2187b6b06d79b34` | The uncommitted Antigravity resource bridge is host-specific. Chem Code uses its authenticated file bridge. |
+| `index.html` | `7ba8a18eb786e16f2b099fd697c98d50e33e3d2ce4958cfdbc5b0c468f0584ab` | Desktop plugin management and About controls are omitted. |
+| `locales.json` | `04b14aa3990e8c7218d35d61dddce56298ff85c18400201c9df2398344516106` | The catalog is merged with Chem Code translations and embedded in `i18n.js` for static serving. |
 
-The upstream MIT notice is retained in `LICENSE-extxyz-extension.txt`.
-The bundled `vendor/3Dmol-min.js` is the pinned renderer with Atom Lens'
-`plugin/renderer_adapter.py` resize and studio-lighting patches applied once
-when importing the asset. Both the live viewport and export reuse this file
-and the light profile in `scene.js`. The renderer license is in
-`vendor/LICENSE-3Dmol.txt`.
-No runtime CDN, original Python MCP server, native helper, test trajectories,
-or private local paths are required by this integration.
+## Scope and ownership
 
-## UI adaptation, 2026-11-15
+The bundled source is covered by [the upstream MIT notice](LICENSE-extxyz-extension.txt).
+`plugin/web/` supplies the parser, appearance, geometry, solvent, water-ion,
+protein, spatial, selection, topology, field, layer, analysis, series, chart,
+surface, path, grid, snapshot and scene modules. The inspector, controls,
+viewport and workbench use Chem Code's theme, shared icons and browser APIs.
+The application owns the file controls, same-origin iframe protocol, HTTP
+range adapter, login boundary, NEB ordering, restart-aware VASP/MD step matching,
+playback visibility, authenticated ASE conversion and browser downloads.
 
-The compact header menus, OVITO-style transport bar, source-data inspector and
-playback/resize fixes are adapted from the upstream **0.13.3 working tree** of
-`liyang-tju/extxyz-extension` (including its latest uncommitted UI changes).
-`inspector.js` is newly imported. `viewport.js` and the parser's metadata
-round-trip follow that source; icon references use Chem-Agent's shared sprite.
+The browser takes explicit GRO/PDB companions for XTC/TRR. A bounded TOP/ITP
+reader handles unambiguous text metadata from selected files only. Desktop
+TPR discovery, arbitrary include paths, native helpers, SSH configuration,
+plugin distribution, MCP sharing, direct host writes and FFmpeg are excluded.
+The browser reuses the animation frame loop and renders to lossless APNG
+with a local [PNG animation encoder](https://www.w3.org/TR/png-3/#11AnimationInformation).
+It sends no exported images to a server. No CDN or runtime dependency on the
+upstream checkout is needed.
 
-Chem-Agent keeps its own browser upload, authenticated conversion, NEB image
-sequence, simulation-step navigation and same-origin parent bridge. No native
-or MCP file access is added. GRO and text dump preserve available source IDs,
-types, names, charges and cell origins for the inspector. Missing force-field
-types remain missing; elemental reference masses are marked explicitly.
-The existing 100,000-atom per-frame limit and supported input formats are
-unchanged. Upstream XTC/TRR/TPR support is not part of this UI adaptation.
+## Renderer and third-party licenses
 
-The application design tokens style menus and controls. The actual structure,
-source coordinates, scientific colors and snapshot export stay independent of
-light/dark interface chrome.
+The bundled [3Dmol renderer](vendor/LICENSE-3Dmol.txt) includes the four
+transformations from upstream `plugin/renderer_adapter.py`. Its input is the
+pinned `plugin/web/vendor/3Dmol-min.js`. Run the adapters on the original
+renderer once, in the order used by upstream `plugin/server.py`.
 
-The file-browser XYZ index uses the bounded byte scanning and opening-boundary
-approach from Atom Lens (commit `7bf53a4`, `plugin/trajectory.py`). The index runs where the trajectory is mounted. SSH targets can run the scanner
-through the existing connection with an SFTP fallback for restricted accounts.
+```python
+periodic_renderer(transparent_renderer(lighting_renderer(resize_safe_renderer(raw))))
+```
 
-Playback prefetch follows Atom Lens' `plugin/web/trajectory-store.js`: refill
-only below a low watermark, cache neighboring raw frames and decode on demand.
-Chem Code's HTTP adapter fetches the byte span once and splits it using the
-existing frame index.
+The patched SHA-256 is
+`e4157804c6238735fbbed0836f89710264540c97f272af6b7335a0572311579e`.
+The light shader in `materials.glsl` is embedded at import time. The viewer
+shares the same renderer for the screen and exported frames. The first
+single-pane layout allocates one WebGL context. Inactive panes are lazy.
 
-XYZ and extxyz playback may cache up to 160 frames / 256 MiB per open viewer
-and look ahead by up to 72 frames. Two byte-range requests can run in parallel
-with background indexing. The single-view layout creates one WebGL
-context initially. Sphere-only frames with matching styles and composition
-use the pinned renderer's existing position-only buffer update. Bond
-perception, labels and measurement overlays continue to use the full path.
+The XTC decoder is the upstream adaptation of Mol* 4.11.0. Its
+[MIT license](vendor/LICENSE-Molstar.txt) and source attribution are bundled.
+Toolbar icons use [Chem Code's pinned Lucide sprite](../vendor/lucide/ORIGIN.md).
 
-For range-backed trajectories such as XDATCAR, the browser scanner and player
-share aligned 2 MiB blocks with a 256 MiB LRU and deduplicated concurrent
-requests. The larger frame prefetch applies to VASP and indexed XYZ. The
-current byte boundary and viewport/export lighting are shared as before.
+## Validation and resources
+
+Regression tests in `tests/structure/` include adapted upstream tests, a synthetic
+proton-transfer fixture and a deterministic XTC reference from upstream tests.
+The XTC reference includes generator provenance. All tests use repository-relative
+imports. See [the viewer guide](../../../../docs/structure-viewer.md) for commands.
+
+The file-browser XYZ index retains the bounded scanning approach from Atom Lens
+`plugin/trajectory.py` at `7bf53a4`. Remote reads use Chem Code's existing
+authenticated connections and opening snapshot. Indexed files can cache up to
+160 frames or an estimated 256 MiB, with 72 neighbors prefetched. The aligned
+2 MiB range cache is independently capped at 256 MiB. Analysis reads in small
+batches and never assumes a frame index is a simulation step.

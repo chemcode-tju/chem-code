@@ -25,7 +25,7 @@ from fastapi.responses import JSONResponse
 from chemistry_agent import trajectory_index
 from chemistry_agent.attachments import owned_attachment
 from chemistry_agent.automation.local_ssh import enabled_aliases
-from chemistry_agent.automation.queue_remote import DUMP_SUFFIXES, JOB_ID, dump_companions
+from chemistry_agent.automation.queue_remote import JOB_ID, dump_companions, is_dump_file
 from chemistry_agent.automation.routes import local_service
 from chemistry_agent.automation.ssh_profiles import load_profile, profile_path, shell_profiles
 from chemistry_agent.environments.registry import Environments
@@ -44,6 +44,17 @@ TRAJECTORY_EXTENSIONS = {
     ".extxyz",
     ".traj",
     ".gro",
+    ".xtc",
+    ".trr",
+    ".pdb",
+    ".cif",
+    ".mmcif",
+    ".chgcar",
+    ".chg",
+    ".chgdiff",
+    ".parchg",
+    ".locpot",
+    ".elfcar",
     ".lammpstrj",
     ".dump",
     ".xdatcar",
@@ -51,7 +62,11 @@ TRAJECTORY_EXTENSIONS = {
     ".poscar",
     ".contcar",
 }
-TRAJECTORY_NAME = re.compile(r"^(?:xdatcar|poscar|contcar|dump)(?:$|[._-])", re.IGNORECASE)
+TRAJECTORY_NAME = re.compile(
+    r"^(?:xdatcar|poscar|contcar|dump|chgcar|chg|chgdiff|aeccar[012]|parchg|locpot|elfcar)(?:$|[._-])",
+    re.IGNORECASE,
+)
+GZIP_TRAJECTORY = re.compile(r"\.(?:xyz|extxyz|dump|lammpstrj)\.gz$", re.IGNORECASE)
 
 MEDIA_TYPES = {
     ".pdf": "application/pdf",
@@ -1142,7 +1157,7 @@ async def companions(
     path: str = Query(max_length=4096),
 ) -> dict:
     relative = checked_path(path)
-    if relative.suffix.lower() not in DUMP_SUFFIXES:
+    if not is_dump_file(relative):
         raise AgentError("browser_trajectory_type", "请选择 LAMMPS 文本轨迹。", 415)
     if source.startswith("job:"):
         job = JobLocation.from_request(request, source.removeprefix("job:"))
@@ -1179,7 +1194,11 @@ async def trajectory(
     relative = file_path(source, path)
     suffix = relative.suffix.lower()
     vasp = bool(XDATCAR_NAME.search(relative.name))
-    if suffix not in TRAJECTORY_EXTENSIONS and not TRAJECTORY_NAME.match(relative.name):
+    if suffix in {".gz", ".bz2", ".xz", ".zip"}:
+        supported = bool(GZIP_TRAJECTORY.search(relative.name))
+    else:
+        supported = suffix in TRAJECTORY_EXTENSIONS or bool(TRAJECTORY_NAME.match(relative.name))
+    if not supported:
         raise AgentError("browser_trajectory_type", "此格式不支持分段预览。", 415)
     if index and suffix not in {".xyz", ".extxyz"} and not vasp:
         raise AgentError("browser_trajectory_type", "此格式不支持分段帧索引。", 415)

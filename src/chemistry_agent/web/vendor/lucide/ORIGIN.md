@@ -17,3 +17,5 @@ The `i-gpt` symbol is the existing OpenAI brand artwork, covered separately by `
 Research memory uses the pinned `brain` icon through `i-memory`, distinct from project folders.
 
 Project navigation uses the pinned `folder-open` and `ellipsis-vertical` sources through `i-folder-open` and `i-more-vertical`; geometry is unchanged.
+
+The structure viewer toolbar uses the pinned `pin` source through `i-pin` (2026-12-26).

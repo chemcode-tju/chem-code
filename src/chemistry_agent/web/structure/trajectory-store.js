@@ -3,6 +3,11 @@
   'use strict';
   class IncompleteStructureFrame extends Error {}
   const pause=delay=>new Promise(resolve=>setTimeout(resolve,delay));
+  function addSimulationStep(source,step) {
+    const steps=source.simulationSteps??=[];
+    if(steps.length&&step<=steps.at(-1))source.segmentStart=steps.length;
+    steps.push(step);
+  }
   class FrameStore {
     constructor(name,source,{maxFrames=16,maxBytes=64*1024*1024,readAhead=8}={}) {
       this.name=name;this.source=source;this.maxFrames=maxFrames;this.maxBytes=maxBytes;this.readAhead=readAhead;
@@ -14,13 +19,23 @@
     get count(){return this.source.count;}
     get complete(){return this.source.complete;}
     decode(text) {
-      return new StructureParser.StructureDocument(this.vaspPreview?'POSCAR':'preview.extxyz',text).frame(0);
+      if(this.source.decode)return this.source.decode(text);
+      const frame=new StructureParser.StructureDocument(this.vaspPreview?'POSCAR':'preview.extxyz',text).frame(0);
+      return typeof StructureTopology==='undefined'?frame:StructureTopology.decorate(frame,this.source);
     }
     put(index,text,decode=true) {
-      const frame=decode ? this.decode(text) : null;
+      const frame=decode?this.decode(text):null;
+      if(frame&&this.source.modelNumbers)frame.modelNumber=this.source.modelNumbers[index];
+      // Prefetch stores raw strings. Count decoded atoms only once the frame
+      // is parsed, so malformed/incomplete numeric headers cannot poison bytes.
+      const atomCount=frame?.atoms.length??0;
       // Conservative accounting, not a JavaScript heap measurement. One oversized
       // frame is allowed so the cache budget never becomes a file-size limit.
-      const bytes=text.length*2+(frame?.atoms.length ?? (Number(text.slice(0,text.indexOf("\n")).trim()) || 0))*320+1024,record={frame,text,bytes};
+      let columns=0;
+      for(const {data} of frame?.fields?.values()||[]){
+        columns+=256+(data.byteLength??data.length*32);
+      }
+      const bytes=text.length*2+atomCount*512+columns+1024,record={frame,text,bytes};
       if(this.cache.has(index))this.bytes-=this.cache.get(index).bytes;
       this.cache.delete(index);this.cache.set(index,record);this.bytes+=bytes;
       while(this.cache.size>1&&(this.cache.size>this.maxFrames||this.bytes>this.maxBytes)) {
@@ -31,16 +46,13 @@
     async get(index) {
       if(this.disposed)throw Error('结构文件已关闭');
       if(!Number.isInteger(index)||index<0||index>=this.count)throw Error('帧尚未索引或超出范围');
-      if(this.cache.has(index)) {
-        const record=this.cache.get(index);
-        this.cache.delete(index);
-        this.cache.set(index,record);
-        record.frame ??= this.decode(record.text);
-        return record;
+      const record=this.cache.get(index);
+      if(record){
+        if(!record.frame)return this.put(index,record.text);
+        this.cache.delete(index);this.cache.set(index,record);return record;
       }
-      const prefetched=this.prefetchTargets?.get(index);
-      if(prefetched) {
-        await prefetched;
+      if(this.prefetchTask&&this.prefetchTargets?.has(index)){
+        await this.prefetchTargets.get(index);
         if(this.disposed)throw Error('结构文件已关闭');
         if(this.cache.has(index))return this.get(index);
       }
@@ -49,6 +61,37 @@
         this.pending.set(index,task);
       }
       return this.pending.get(index);
+    }
+    // A single analysis pass owns at most one batch of raw text. Decode a
+    // frame only on demand. Sharing the playback prefetch queue here would
+    // evict the next sample before it was used on a small cache.
+    seriesReader(last,step) {
+      const batch=this.source.seriesMany;
+      if(step!==1||!batch||this.source.decode)return index=>this.get(index);
+      let start=-1,texts=[];
+      const budget=Math.min(1024*1024,this.maxBytes/4);
+      let estimate=Math.max(1,...Array.from(this.cache.values(),r=>r.text.length*2));
+      return async index=>{
+        if(this.disposed||!Number.isInteger(index)||index<0||index>=this.count||
+          this.cache.has(index)||this.pending.has(index)||this.prefetchTargets?.has(index))
+          return this.get(index);
+        if(index<start||index>=start+texts.length){
+          let limit=Math.min(32,Math.floor(budget/estimate),last-index+1,this.count-index);
+          for(let i=1;i<limit;i++)if(this.cache.has(index+i)){limit=i;break;}
+          if(limit<2)return this.get(index);
+          start=index;
+          texts=await batch.call(this.source,index,limit);
+          if(this.disposed)throw Error('结构文件已关闭');
+          if(!texts.length)return this.get(index);
+          estimate=Math.max(1,...texts.filter(s=>typeof s==='string').map(s=>s.length*2));
+        }
+        if(this.cache.has(index)||this.pending.has(index))return this.get(index);
+        const text=texts[index-start];
+        // Concurrent ranges can finish out of order. Retry a missing frame
+        // through the normal single-frame path so its error is preserved.
+        if(typeof text!=='string')return this.get(index);
+        return this.put(index,this.source.seriesText?this.source.seriesText(text,index):text);
+      };
     }
     async advance() {
       if(this.disposed || this.complete)return;
@@ -85,7 +128,7 @@
     // Atom Lens keeps a small window of raw neighbors and decodes only the
     // frame being displayed. An explicit jump outside that window can read immediately.
     prefetch(index,step) {
-      if(!this.source.readMany || this.prefetchTask || this.pending.size || !this.active || this.disposed)return;
+      if(!step || !this.source.readMany || this.prefetchTask || this.pending.size || !this.active || this.disposed)return;
       const largest=Math.max(1024,...[...this.cache.values()].map(record=>record.bytes));
       const capacity=Math.min(this.readAhead,this.maxFrames-1,Math.floor(this.maxBytes/largest)-1);
       if(capacity<1)return;
@@ -98,7 +141,7 @@
       const wanted=targets.slice(missing);
       const ready=new Map();
       this.prefetchTargets=new Map(wanted.map(target=>[target,new Promise(resolve=>ready.set(target,resolve))]));
-      this.prefetchTask=Promise.resolve().then(()=>this.source.readMany(wanted,(target,text)=>{
+      this.prefetchTask=Promise.resolve().then(()=>this.source.readMany(step<0?wanted.slice().reverse():wanted,(target,text)=>{
         if(!this.disposed && !this.cache.has(target))this.put(target,text,false);
         ready.get(target)?.();
       })).catch(()=>{/* Foreground reads report failures and may retry. */})
@@ -111,7 +154,7 @@
     }
     async scan(onProgress) {
       while(!this.disposed&&!this.complete) {
-        await pause(this.source.scanDelay ?? 40);if(this.disposed)return;
+        await pause(this.source.scanDelay ?? 0);if(this.disposed)return;
         if(!this.active) {await pause(120);continue;}
         // Indexing extends the seekable timeline independent of the frame
         // buffer. HTTP index and frame reads can progress concurrently.
@@ -138,13 +181,42 @@
   // The scanner retains at most one 64 KiB chunk; offsets refer to UTF-8 bytes,
   // not JS characters, including CRLF and multibyte comments.
   class ByteLines {
-    constructor(file){this.file=file;this.offset=0;this.buffer=new Uint8Array();this.cursor=0;this.decoder=new TextDecoder();}
+    constructor(file,chunkSize=65536){this.file=file;this.chunkSize=chunkSize;this.offset=0;this.buffer=new Uint8Array();this.cursor=0;this.decoder=new TextDecoder();}
+    async skipRows(count, checkBlank=true) {
+      // Index coordinates as bytes. Decode only requested frames.
+      let nonblank=false;
+      rows: while(count>0) {
+        if(this.cursor===this.buffer.length) {
+          if(this.offset>=this.file.size)throw new IncompleteStructureFrame('轨迹末尾存在不完整帧');
+          this.buffer=new Uint8Array(await this.file.slice(this.offset,Math.min(this.file.size,this.offset+this.chunkSize)).arrayBuffer());this.cursor=0;
+        }
+        const end=this.buffer.indexOf(10,this.cursor);
+        const stop=end<0?this.buffer.length:end;
+        if(checkBlank && !nonblank) {
+          for(let i=this.cursor;i<stop;i++){
+            const byte=this.buffer[i];
+            if(byte>=128){
+              // Preserve Unicode whitespace handling without decoding ordinary coordinates.
+              if(!(await this.next()).text.trim())throw new IncompleteStructureFrame('轨迹末尾存在不完整帧');
+              count--;continue rows;
+            }
+            if(byte!==32 && (byte<9 || byte>13)){nonblank=true;break;}
+          }
+        }
+        const next=stop+(end>=0?1:0);
+        this.offset+=next-this.cursor;this.cursor=next;
+        if(end>=0 || this.offset===this.file.size) {
+          if(checkBlank && !nonblank)throw new IncompleteStructureFrame('轨迹末尾存在不完整帧');
+          nonblank=false;count--;
+        }
+      }
+    }
     async next() {
       const start=this.offset,parts=[];
       while(true) {
         if(this.cursor===this.buffer.length) {
           if(this.offset>=this.file.size)break;
-          this.buffer=new Uint8Array(await this.file.slice(this.offset,this.offset+65536).arrayBuffer());this.cursor=0;
+          this.buffer=new Uint8Array(await this.file.slice(this.offset,Math.min(this.file.size,this.offset+this.chunkSize)).arrayBuffer());this.cursor=0;
         }
         const end=this.buffer.indexOf(10,this.cursor),stop=end<0?this.buffer.length:end+1;
         parts.push(this.decoder.decode(this.buffer.subarray(this.cursor,stop),{stream:true}));
@@ -176,7 +248,7 @@
     }
     setHeader(rows) {
       const counts=rows[6].trim().split(/\s+/).map(Number);this.atomCount=counts.reduce((a,b)=>a+b,0);
-      if(counts.some(n=>!Number.isSafeInteger(n)||n<0)||this.atomCount<1)throw Error('VASP 元素计数无效');
+      if(counts.some(n=>!Number.isSafeInteger(n)||n<0)||this.atomCount<1||this.atomCount>1000000)throw Error('VASP 元素计数无效');
         this.header=rows.join('\n')+'\n';
     }
     resumeVasp(offset, header) {
@@ -186,7 +258,8 @@
       this.resumed=true;
     }
     async advance(limit=4096) {
-      const initial=this.lines.offset;
+      const now=()=>globalThis.performance?.now()??Date.now();
+      const initial=this.lines.offset,started=now();
       try {
       for(let i=0;i<limit&&!this.complete;i++) {
         let row=this.mode||await this.lines.next();this.mode=null;
@@ -201,10 +274,10 @@
         if(this.vasp) {if(!/^[dck]/i.test(row.text.trim()))throw Error('无法识别 VASP 坐标模式');}
         else {
           if(!/^\s*\d+\s*$/.test(row.text))throw Error('轨迹原子数无效');
-          count=Number(row.text);if(!Number.isSafeInteger(count)||count<1||count>100000)throw Error('原子数必须在 1–100000 范围内');
+          count=Number(row.text);if(!Number.isSafeInteger(count)||count<1||count>1000000)throw Error('原子数必须在 1–1000000 范围内');
           await this.required();
         }
-        for(let j=0;j<count;j++)if(!(await this.required()).text.trim())throw Error('轨迹末尾存在不完整帧');
+        await this.lines.skipRows(count);
         if(this.vasp) {
           this.frameHeaders.push(this.header);
           const configuration=/configuration\s*=\s*(\d+)/i.exec(row.text);
@@ -215,7 +288,7 @@
         }
         this.offsets.push(start);this.ends.push(this.lines.offset);this.count++;
         this.complete=this.lines.offset>=this.file.size||(this.vasp&&!this.trajectory);
-        if(this.lines.offset-initial>=1048576)break;
+        if(this.lines.offset-initial>=1048576||now()-started>=8)break;
       }
       } catch (error) {
         if (!(error instanceof IncompleteStructureFrame) || !this.file.frozen || !(this.count || this.resumed)) throw error;
@@ -242,15 +315,34 @@
       }
     }
   }
+  // One bounded file slice, split by UTF-8 byte offsets. The final frame
+  // of a remote MD file can be followed by a partial tail. Let the regular
+  // reader validate it when we do not have an exact ending offset.
+  function textBatch(file,source){
+    return async(index,limit)=>{
+      const {offsets,ends,frameHeaders}=source;
+      const start=offsets[index];
+      const stop=i=>ends?.[i]??offsets[i+1];
+      let end=index;
+      while(end<index+limit&&end<source.count&&stop(end)-start<=524288)end++;
+      if(end===index)return [];
+      const bytes=new Uint8Array(await file.slice(start,stop(end-1)).arrayBuffer());
+      const decoder=new TextDecoder(),texts=[];
+      for(let i=index;i<end;i++)texts.push((frameHeaders?.[i]||'')+
+        decoder.decode(bytes.subarray(offsets[i]-start,stop(i)-start)));
+      return texts;
+    };
+  }
   async function local(file,name=file.name,options) {
     const source=new LocalSource(file,name);
     await source.initialize();
-    if(source.binary)source.readMany=undefined;
+    if(!source.binary)source.seriesMany=textBatch(file,source);
+    else source.readMany=undefined;
     const store=new FrameStore(name,source,{...file.playbackCache,...options});
     await store.get(0);
     return store;
   }
   function host(name,call,batch,options) {const store=new FrameStore(name,new HostSource(call,batch),options);store.put(0,batch.text);return store;}
-  const api={IncompleteStructureFrame,FrameStore,HostSource,LocalSource,ByteLines,local,host};
+  const api={IncompleteStructureFrame,FrameStore,HostSource,LocalSource,ByteLines,local,host,textBatch,addSimulationStep};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StructureTrajectory=api;
 })(typeof window!=='undefined'?window:globalThis);

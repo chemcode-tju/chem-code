@@ -56,6 +56,30 @@ test('prefetch batches raw neighbors, while a jump can read independently', asyn
   assert.deepEqual(batches,[[2,4,6,8,10,12,14,16]]);
 });
 
+test('a missing analysis range retries only the affected frames and retains the original error', async () => {
+  const context = vm.createContext({});
+  for(const file of ['parser.js','trajectory-store.js'])vm.runInContext(readFileSync(new URL(file,viewer),'utf8'),context);
+  const singles = [];
+  const trajectory = new context.StructureTrajectory.FrameStore('analysis.xyz', {
+    count:3,
+    async read(index) {
+      singles.push(index);
+      if(index===2)throw Error('synthetic source expired');
+      return '1\nfirst\nH 1 0 0\n';
+    },
+    async seriesMany() {
+      const result=Array(3);
+      result[1]='1\nsecond\nH 2 0 0\n';
+      return result;
+    },
+  });
+  const read=trajectory.seriesReader(2,1);
+  assert.equal((await read(0)).frame.atoms[0].x,1);
+  assert.equal((await read(1)).frame.atoms[0].x,2);
+  await assert.rejects(read(2),/synthetic source expired/);
+  assert.deepEqual(singles,[0,2]);
+});
+
 test('the index grows even with a full timeline and frame prefetch in flight', async () => {
   const context = vm.createContext({setTimeout});
   vm.runInContext(readFileSync(new URL('trajectory-store.js', viewer), 'utf8'), context);

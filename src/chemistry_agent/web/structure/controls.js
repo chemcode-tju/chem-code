@@ -29,7 +29,7 @@ const StructureControls=(()=>{
     let edge=first.x+firstWidth/2;
     if(edge>limit)return [last];
     const span=end-start;
-    const rough=Math.max(1,(count-1)*(lastWidth+gap)/Math.max(1,span));
+    const rough=Math.max(1,(count-1)*Math.max(80,lastWidth+gap)/Math.max(1,span));
     const base=10**Math.floor(Math.log10(rough));
     const step=[1,2,5,10].find(v=>v*base>=rough)*base;
     const marks=[first];

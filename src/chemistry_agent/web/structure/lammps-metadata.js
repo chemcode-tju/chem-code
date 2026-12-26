@@ -163,7 +163,7 @@
     const units=settings.units || 'metal';
     if(!['metal','real'].includes(units))throw Error(`暂不支持 LAMMPS units ${units}；目前支持 metal / real，lj 无法自动确定真实长度和元素`);
     if(!settings.units)warnings.add('未提供 units，长度按 Å 显示（metal/real）；可同时选择输入文件或日志');
-    return {mapping,masses,labels,evidence,units,lengthScale:1,atomStyle:settings.atomStyle||'auto',pbc:settings.pbc,typeCount,warnings:[...warnings]};
+    return {mapping,masses,labels,evidence,units,unitsKnown:!!settings.units,lengthScale:1,atomStyle:settings.atomStyle||'auto',pbc:settings.pbc,typeCount,warnings:[...warnings]};
   }
   const api={resolve,selectCompanions,element,massElement,weights};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StructureLammps=api;

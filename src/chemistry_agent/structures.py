@@ -56,7 +56,7 @@ def detect_format(filename: str, text: str) -> str:
         ".dump": "lammps-dump-text",
     }
     if suffix not in formats:
-        raise ValueError("无法识别文件格式，请在导入选项中指定格式；暂不支持 XTC/TRR/TPR。")
+        raise ValueError("无法识别转换格式。XTC/TRR 请在查看器中和 GRO 或单模型 PDB 一起打开。")
     return formats[suffix]
 
 

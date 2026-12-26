@@ -32,7 +32,41 @@ const StructureSnapshot = (() => {
     if(maxX<0)throw Error('当前视图没有可导出的原子或晶胞');
     return {x:minX,y:minY,width:maxX-minX+1,height:maxY-minY+1};
   }
-  async function capture(views,{dpi,crop,transparent,format},scene=views.captureScene()) {
+  const hasScale=scene=>Number.isFinite(scene?.options.labData?.legend?.min);
+  function scaleBar(ctx,scene,width,y,height){
+    const {min,max,palette,field}=scene.options.labData.legend;
+    const desc=StructureFields.describeKey(scene.frame,field);
+    const label=StructureI18n.translate(desc,StructureI18n.language);
+    const format=n=>String(Number(n.toPrecision(5)));
+    const colors=StructureFields.ramps[palette];
+    const length=Math.min(width*.78,height*7.8),left=(width-length)/2;
+    const fontSize=Math.max(1,Math.floor(Math.min(height*.22,width/23)));
+    ctx.font='500 '+fontSize+'px -apple-system,system-ui,sans-serif';
+    ctx.textBaseline='middle';ctx.fillStyle='#192029';ctx.textAlign='center';
+    ctx.fillText(label,width/2,y+height*.23,width*.94);
+    const gradient=ctx.createLinearGradient(left,0,left+length,0);
+    colors.forEach((c,i)=>gradient.addColorStop(i/(colors.length-1),'#'+c.toString(16).padStart(6,'0')));
+    const middle=StructureFields.ramp(palette,.5);
+    ctx.fillStyle=min===max?'#'+middle.toString(16).padStart(6,'0'):gradient;
+    ctx.fillRect(left,y+height*.43,length,height*.12);
+    ctx.fillStyle='#192029';
+    for(const t of min===max?[.5]:[0,.5,1]){
+      ctx.textAlign=t===0?'left':t===1?'right':'center';
+      ctx.fillText(format(min+(max-min)*t),left+length*t,y+height*.76,length*.32);
+    }
+  }
+  // ImageData expects straight alpha. The live viewer blends into a
+  // premultiplied framebuffer, including semitransparent molecular surfaces.
+  function straightAlpha(pixels){
+    for(let i=0;i<pixels.length;i+=4){
+      const alpha=pixels[i+3];
+      if(!alpha||alpha===255)continue;
+      for(let k=0;k<3;k++)pixels[i+k]=Math.min(255,Math.round(pixels[i+k]*255/alpha));
+    }
+    return pixels;
+  }
+  async function capture(views,{dpi,crop,transparent,format,legend=false,encodeOnly=false},scene=views.captureScene()) {
+    if(legend&&!hasScale(scene.scene))throw Error('当前视图没有数值色标');
     const pixelRatio=scene.pixelRatio,scale=dpi/96;
     const width=Math.round(scene.width*scale),height=Math.round(scene.height*scale);
     const exported=views.exportPane(width/pixelRatio,height/pixelRatio,scene);
@@ -40,20 +74,33 @@ const StructureSnapshot = (() => {
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
     if(!w||!h||Math.abs(w-width)>Math.ceil(pixelRatio)||Math.abs(h-height)>Math.ceil(pixelRatio))throw Error(`显卡未能创建 ${width}×${height} 的画布（实际 ${w}×${h}）`);
     const pixels=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    if(gl.getContextAttributes()?.premultipliedAlpha)straightAlpha(pixels);
     const raw=document.createElement('canvas');raw.width=w;raw.height=h;
     const ctx=raw.getContext('2d',{willReadFrequently:true}),image=ctx.createImageData(w,h);
     // WebGL readPixels is bottom-up; write explicitly top-down without browser canvas readback ambiguity.
     for(let y=0;y<h;y++)image.data.set(pixels.subarray((h-y-1)*w*4,(h-y)*w*4),y*w*4);
     ctx.putImageData(image,0,0);
-    const rect=crop ? cropBounds(ctx.getImageData(0,0,raw.width,raw.height).data,raw.width,raw.height) : {x:0,y:0,width:raw.width,height:raw.height};
-    const output=document.createElement('canvas');output.width=rect.width;output.height=rect.height;const painter=output.getContext('2d');
+    const rect=crop ? cropBounds(image.data,w,h) : {x:0,y:0,width:w,height:h};
+    const band=legend?Math.ceil(Math.min(rect.width/5,rect.height*.22,60*scale)):0;
+    const output=document.createElement('canvas');
+    output.width=rect.width;output.height=rect.height+(crop?band:0);
+    const painter=output.getContext('2d');
     if(!transparent||format!=='png'){painter.fillStyle='#fff';painter.fillRect(0,0,output.width,output.height);}
-    painter.drawImage(raw,rect.x,rect.y,rect.width,rect.height,0,0,rect.width,rect.height);
+    // Preserve the aspect ratio and output dimensions of every movie frame.
+    const available=output.height-band,drawWidth=rect.width*available/rect.height;
+    painter.drawImage(raw,rect.x,rect.y,rect.width,rect.height,(output.width-drawWidth)/2,0,drawWidth,available);
+    if(band)scaleBar(painter,scene.scene,output.width,available,band);
     let bytes,mime;
-    if(format==='png'){bytes=pngDpi(bytesFromURL(output.toDataURL('image/png')),dpi);mime='image/png';}
+    const preview=encodeOnly?null:output.toDataURL('image/png');
+    if(format==='png'){
+      // A movie does not need a second base64 copy of each full-size frame.
+      const encoded=encodeOnly?new Uint8Array(await (await new Promise((resolve,reject)=>
+        output.toBlob(blob=>blob?resolve(blob):reject(Error('编码失败')),'image/png'))).arrayBuffer()):bytesFromURL(preview);
+      bytes=pngDpi(encoded,dpi);mime='image/png';
+    }
     else {const jpeg=bytesFromURL(output.toDataURL('image/jpeg',0.97));bytes=format==='pdf'?pdf(jpeg,output.width,output.height,dpi):jpegDpi(jpeg,dpi);mime=format==='pdf'?'application/pdf':'image/jpeg';}
-    return {bytes,mime,width:output.width,height:output.height,preview:output.toDataURL('image/png')};
+    return {bytes,mime,width:output.width,height:output.height,preview};
   }
-  return {capture,cropBounds,pngDpi,jpegDpi,pdf};
+  return {capture,straightAlpha,cropBounds,pngDpi,jpegDpi,pdf,hasScale,crc32};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=StructureSnapshot;

@@ -136,8 +136,15 @@ def test_structure_routes_and_limits(
             assert client.get(f"/assets/structure/{name}").status_code == 200
         renderer = client.get("/assets/structure/vendor/3Dmol-min.js")
         assert renderer.is_success
-        assert "vec3(0.34) + 0.62*vLight" in renderer.text
-        assert "vec3(0.34) + 0.62*light" in renderer.text
+        # Both atom shaders and all three front-facing mesh shaders use the
+        # adjustable lighting. WebGL2 draws periodic copies without extra atoms.
+        assert renderer.text.count("color = lensShade(color, norm, normalize(vLight));") == 2
+        front_light = "gl_FragColor.xyz *= vec3(atomLight.x) + atomLight.y * vLightFront;"
+        assert renderer.text.count(front_light) == 3
+        assert "uniform highp mat3 latticeBasis;" in renderer.text
+        assert "if (gl_InstanceID > 0)" in renderer.text
+        assert "drawElementsInstanced" in renderer.text
+        assert "this.config.manualResize||window.addEventListener" in renderer.text
         assert "if(this.isWebGL1()||this._fb)return;" in renderer.text
         response = client.post(
             "/structures/convert",

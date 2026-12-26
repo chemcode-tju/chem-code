@@ -14,7 +14,7 @@ import sys
 from calendar import monthrange
 from collections.abc import Iterator
 from datetime import date, datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 QUEUE_ACTIONS = {
@@ -759,8 +759,14 @@ def queue_operation(payload: dict) -> dict:
     raise ValueError("不支持的作业操作。")
 
 
+def is_dump_file(path: PurePosixPath) -> bool:
+    """Only text dumps may use sibling metadata, including browser-streamed gzip."""
+    name = path.stem if path.suffix.lower() == ".gz" else path.name
+    return Path(name).suffix.lower() in DUMP_SUFFIXES
+
+
 def dump_companions(path: Path) -> list[dict]:
-    if path.suffix.lower() not in DUMP_SUFFIXES or not path.is_file():
+    if not is_dump_file(path) or not path.is_file():
         raise ValueError("请选择目录中的 LAMMPS 文本轨迹。")
     return lammps_metadata(path.parent, path.name)
 

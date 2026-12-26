@@ -3,7 +3,7 @@ import {t} from './i18n.mjs';
 import {duration,clockTime,monitorPreferences} from './monitor-preferences.mjs';
 import {fileIcon} from './file-actions.mjs';
 import {fileMessage, renderFilePreview, showSlowDirectoryRead} from './file-preview.mjs';
-import {createStructureBridge, getFileBlob, isStructureName, isStreamableStructure} from './structure-links.mjs';
+import {createStructureBridge, getFileBlob, isDumpStructure, isStructureName, isStreamableStructure, topologyCandidates} from './structure-links.mjs';
 
 export function initJobMonitor(currentSession) {
   const $ = id => document.getElementById(id);
@@ -20,7 +20,6 @@ export function initJobMonitor(currentSession) {
   const label = job => stateLabels[job.status] || job.status;
   const key = job => [job.host, job.id, job.submitted].join(':');
   const converterLimit = 32 * 1024 ** 2;
-  const isDump = filename => /\.(?:lammpstrj|dump)$/i.test(filename);
   const canPreview = file => isStructureName(file.name) &&
     (isStreamableStructure(file.name) || file.size <= converterLimit);
   function shortPath(path, home) {
@@ -387,7 +386,8 @@ export function initJobMonitor(currentSession) {
     const automatic = companionNames === undefined;
     $('job-viewer').hidden=false;
     $('job-viewer-name').innerHTML = `<span data-no-i18n>${esc(name)}</span>${lastFrame ? ' · <span>最新完整帧</span>' : ''}`;
-    $('job-viewer-latest').hidden = !isDump(name);
+    // The server can seek to the final complete frame only in plain text dumps.
+    $('job-viewer-latest').hidden = !isDumpStructure(name) || /\.gz$/i.test(name);
     $('job-viewer-latest').textContent = lastFrame ? '完整轨迹' : '最新帧';
     $('job-viewer-latest').onclick = () => openPreview(name, undefined, !lastFrame);
     if (name !== activePreview || automatic) {
@@ -395,7 +395,7 @@ export function initJobMonitor(currentSession) {
       const options = folderEntries.filter(entry => !entry.directory && entry.name !== name
         && entry.size <= 32 * 1024 ** 2 && /\.(?:data|lmp|in|init|settings|lammps|log)$|^(?:log|in)\./i.test(entry.name));
       $('job-companions').open = false;
-      $('job-companions').hidden = !/\.(?:lammpstrj|dump)$/i.test(name) || !options.length;
+      $('job-companions').hidden = !isDumpStructure(name) || !options.length;
       companionNames = [];
       $('job-companion-options').innerHTML = options.map(entry =>
         `<label><input type="checkbox" value="${esc(entry.name)}" ${companionNames.includes(entry.name) ? "checked" : ""}><span data-no-i18n>${esc(entry.name)}</span></label>`).join('');
@@ -410,7 +410,11 @@ export function initJobMonitor(currentSession) {
       const path=prefix+name;
       const trajectory=isStreamableStructure(name) && !lastFrame
         ? {name,url:fileURL(job,'trajectory',path)} : null;
-      const companionUrl=automatic && isDump(name) ? fileURL(job,'companions',path) : null;
+      if (trajectory && /\.(?:xtc|trr)$/i.test(name)) {
+        const files=folderEntries.filter(entry=>!entry.directory && entry.size!==0);
+        trajectory.topologies=topologyCandidates(path,files.map(entry=>prefix+entry.name));
+      }
+      const companionUrl=automatic && isDumpStructure(name) ? fileURL(job,'companions',path) : null;
       if (trajectory && companionUrl) trajectory.companionsUrl=companionUrl;
       const companions=companionUrl && !trajectory
         ? api(companionUrl,{signal}).then(data=>data.companions).catch(()=>[])

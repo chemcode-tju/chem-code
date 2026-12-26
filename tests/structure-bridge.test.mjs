@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createStructureBridge} from '../src/chemistry_agent/web/structure-links.mjs';
+import {createStructureBridge, isDumpStructure, isStreamableStructure, isStructureName, topologyCandidates} from '../src/chemistry_agent/web/structure-links.mjs';
 
 function fixture() {
   const sent=[],frames=[],errors=[],listeners=[];
@@ -84,4 +84,22 @@ test('ordered path sequence is loaded once and image changes only seek frames',a
   assert.equal(f.frames.at(-1).frameIndex,1);
   assert.equal(f.sent.filter(item=>item.data.type==='chem:open-structure').length,1);
   f.bridge.reset();
+});
+
+test('the file browser only offers supported compressed and binary formats',()=>{
+  for(const name of ['CHGCAR','CHGDIFF_run','LOCPOT.1','AECCAR2','wave.elfcar','part.PARCHG','frame.pdb',
+    'water.cif','frame.mmcif','sim.trr','traj.XTC','one.xyz.gz','two.extXYZ.GZ','run.dump.gz','run.lammpstrj.gz']){
+    assert.equal(isStreamableStructure(name),true,name);
+    assert.equal(isStructureName(name),true,name);
+  }
+  for(const name of ['gzip.gz','bad.dump.zip','sim.tpr','CHGCAR.gz','bad.xyz.bz2']){
+    assert.equal(isStreamableStructure(name),false,name);
+    assert.equal(isStructureName(name),false,name);
+  }
+  assert.deepEqual(topologyCandidates('test/traj.xtc',[
+    'test/system.gro','test/system.gro','test/model.pdb','test/model.cif','test/other/water.gro','test2/comp.gro',
+  ]),['model.pdb','system.gro']);
+  assert.deepEqual(topologyCandidates('traj.trr',['model.pdb','other/model.pdb']),['model.pdb']);
+  for(const name of ['test.dump','LARGE.LAMMPSTRJ.GZ','data.dump.gz']) assert(isDumpStructure(name));
+  for(const name of ['test.gro','data.xyz.gz','test.dump.gz.bak','dump.zip']) assert(!isDumpStructure(name));
 });

@@ -10,7 +10,7 @@ const StructureBrowserTrajectory = (() => {
       throw Error('轨迹读取地址无效');
     }
     if (typeof name !== 'string' || !name) throw Error('轨迹文件名无效');
-    let snapshot;
+    let snapshot, openedSize;
     async function request(offset, length, {priority = 'auto', ...query} = {}) {
       const target = new URL(endpoint);
       for (const [key, value] of Object.entries({offset, length, ...query})) {
@@ -24,6 +24,16 @@ const StructureBrowserTrajectory = (() => {
       }
       return response;
     }
+    // Export the exact opening boundary, even if a running simulation appended data.
+    const original = {
+      get size(){return openedSize;},
+      async read(start,length) {
+        const response=await request(start,length);
+        const block=await response.blob();
+        if(block.size!==length)throw Error('轨迹数据块不完整。');
+        return block;
+      }
+    };
     const vasp = /^XDATCAR(?:$|[._-])|\.xdatcar$/i.test(name);
     if (vasp || /\.(?:xyz|extxyz)$/i.test(name)) {
       const spans = [];
@@ -83,6 +93,7 @@ const StructureBrowserTrajectory = (() => {
           });
           const batch = await response.json();
           snapshot = batch.snapshot;
+          openedSize = batch.size;
           offset = batch.nextOffset;
           if (vasp) {
             if (batch.rangeFallback === true) return resumeRanges(batch.size, first);
@@ -105,6 +116,18 @@ const StructureBrowserTrajectory = (() => {
             request(start,end-start,{priority:'high'}).then(response=>response.text()),
           ]);
           return header+text;
+        },
+        async seriesMany(index,count) {
+          const indices=[],result=[];
+          let bytes=0;
+          for(let cursor=index;cursor<index+count&&cursor<spans.length;cursor++){
+            const [start,end,headerStart,headerEnd]=spans[cursor];
+            bytes+=end-start+(vasp?headerEnd-headerStart:0);
+            if(bytes>1024*1024)break;
+            indices.push(cursor);
+          }
+          if(indices.length)await this.readMany(indices,(cursor,text)=>{result[cursor-index]=text;});
+          return result;
         },
         async readMany(indices, onFrame) {
           const batches=[];
@@ -144,7 +167,7 @@ const StructureBrowserTrajectory = (() => {
           }
         },
       };
-      return {name, async openIndexed() {
+      return {name, original, async openIndexed() {
         const text = await source.advance(true);
         const store = new StructureTrajectory.FrameStore(vasp?'XDATCAR':name, source, playbackCache);
         store.put(0, text);
@@ -152,11 +175,12 @@ const StructureBrowserTrajectory = (() => {
       }};
     }
 
-    return {name, async initialize() {
+    return {name, original, async initialize() {
       const bootstrap = /\.(?:lammpstrj|dump)$/i.test(name) ? blockSize : 64 * 1024;
       const response = await request(0, bootstrap, {priority:'high'});
       snapshot = response.headers.get('X-Trajectory-Snapshot');
       const size = Number(response.headers.get('X-Trajectory-Size'));
+      openedSize=size;
       return rangedFile(name, size, await response.blob(), request, signal);
     }};
   }
@@ -211,6 +235,17 @@ const StructureBrowserTrajectory = (() => {
         }
         return {blob:part, text:async () => (await part()).text(), arrayBuffer:async () => (await part()).arrayBuffer()};
       },
+      stream() {
+        let offset=0;
+        return new ReadableStream({
+          async pull(controller) {
+            if(offset>=file.size){controller.close();return;}
+            const end=Math.min(offset+blockSize,file.size);
+            const bytes=await file.slice(offset,end).arrayBuffer();
+            controller.enqueue(new Uint8Array(bytes));offset=end;
+          },
+        });
+      },
       async warm(start, end) {
         let offset = Math.floor(start / blockSize) * blockSize;
         const stop = Math.min(end, file.size);
@@ -223,5 +258,15 @@ const StructureBrowserTrajectory = (() => {
     };
     return file;
   }
-  return {open};
+  function companion(trajectory,name,signal) {
+    if(typeof name!=='string'||/[\\/\0]/.test(name)||!/\.(?:pdb|gro)$/i.test(name)
+       ||!trajectory.topologies?.includes(name))throw Error('拓扑文件名无效');
+    const target=new URL(trajectory.url,location.origin);
+    const path=target.searchParams.get('path')||'';
+    if(!/\.(?:xtc|trr)$/i.test(path)||target.searchParams.get('source')?.startsWith('attachment:'))
+      throw Error('拓扑文件地址无效');
+    target.searchParams.set('path',path.slice(0,path.lastIndexOf('/')+1)+name);
+    return open({name,url:target.href},signal);
+  }
+  return {open,companion};
 })();

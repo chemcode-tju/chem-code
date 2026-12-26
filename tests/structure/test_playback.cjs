@@ -6,7 +6,7 @@ let sequence=0,playing=false,releaseSeek,clock=0;
 const element=id=>{
   if(!elements.has(id)) {
     const classes=new Set(),attributes=new Map();
-    elements.set(id,{value:0,parentElement:{hidden:false},events:new Map(),addEventListener(name,callback){this.events.set(name,callback);},
+    elements.set(id,{dataset:{},value:0,parentElement:{hidden:false},events:new Map(),addEventListener(name,callback){this.events.set(name,callback);},
       getAttribute:name=>attributes.get(name),setAttribute:(name,value)=>attributes.set(name,String(value)),
       classList:{contains:name=>classes.has(name),toggle(name,enabled){enabled?classes.add(name):classes.delete(name);}}});
   }
@@ -16,11 +16,13 @@ const doc={count:100,setPlayback(){},prefetch(){}};
 const context=vm.createContext({StructureControls:require('../../src/chemistry_agent/web/structure/controls.js'),$:element,doc,frameIndex:2,timer:null,readGeneration:1,
   playbackGeneration:0,timelineSeek:null,resumeWhenVisible:false,viewVisible:true,streamComplete:true,views:null,
   playback:{fps:60,speed:1,step:1,loop:true},performance:{now:()=>clock},
+  document:{addEventListener(){}},framePress:null,
   window:{addEventListener:(name,callback)=>windowEvents.set(name,callback)},
   requestAnimationFrame(callback){const id=++sequence;scheduled.set(id,callback);return id;},
   cancelAnimationFrame(id){scheduled.delete(id);},displayPlayback:value=>{playing=value;},updateTimeline(){},
   async go(index){if(releaseSeek)await new Promise(resolve=>{releaseSeek=resolve;});context.frameIndex=Number(index);}
 });
+vm.runInContext(source.slice(source.indexOf('function clearFollow()'),source.indexOf('const defaultAtoms=')),context);
 vm.runInContext(source.slice(source.indexOf('function stop()'),source.indexOf('function updateTimeline()')),context);
 vm.runInContext(source.slice(source.indexOf('function beginTimelineSeek()'),source.indexOf('$("reset").onclick')),context);
 const event=name=>element('timeline').events.get(name);
@@ -31,12 +33,13 @@ const event=name=>element('timeline').events.get(name);
   context.setTrajectoryExpanded(true);
   const foldingTimer=context.timer,foldingRun=context.playbackGeneration,foldingFrame=context.frameIndex;
   element('playback-menu').open=true;
-  element('viewport-menu').open=true;
+  element('viewport-menu').open=true;element('mode-menu').open=true;
   element('trajectory-toggle').onclick();
   assert.equal(element('trajectory-toggle').getAttribute('aria-expanded'),'false');
-  assert(element('trajectory-toolbar').classList.contains('trajectory-collapsed'));
+  assert(element('bottom-toolbar').classList.contains('trajectory-collapsed'));
   assert.equal(element('playback-menu').open,false,'A folded settings menu must close');
   assert.equal(element('viewport-menu').open,false,'A folded view menu must close');
+  assert.equal(element('mode-menu').open,false);
   assert(playing);assert.equal(context.timer,foldingTimer);assert.equal(context.playbackGeneration,foldingRun);
   assert.equal(context.frameIndex,foldingFrame,'Folding must not reset the active frame');
   element('trajectory-toggle').onclick();
@@ -73,7 +76,7 @@ const event=name=>element('timeline').events.get(name);
     context.document.activeElement=null;
     context.updateTimeline();
   };
-  frameNumber.events.get('keydown')({key:'Enter',preventDefault(){},target:frameNumber});
+  await frameNumber.events.get('keydown')({key:'Enter',preventDefault(){},target:frameNumber});
   assert.equal(context.frameIndex,74);assert.equal(Number(frameNumber.value),75);
 
   // Exercise the real display handlers against the running animation loop.
@@ -87,25 +90,27 @@ const event=name=>element('timeline').events.get(name);
   context.displayState=new context.StructureSelection.DisplayState();
   context.frameData={atoms:[{elem:'O',x:0,y:0,z:0},{elem:'H',x:1,y:0,z:0}]};
   context.selection=[0];
-  context.document.createElement=()=>({append(...children){this.children=children;}});
-  context.document.createTextNode=text=>({textContent:text});
+  context.document.createElement=()=>element('temp-'+(++sequence));
+  context.savedAtomicControls=null;
+  context.atomDefaults={style:'sphere',palette:'jmol',scale:1,labels:false};
+  context.defaultAtoms={...context.atomDefaults};
   element('element-list').replaceChildren=function(...children){this.children=children;};
-  element('display-dialog').close=function(){this.open=false;};
-  vm.runInContext(source.slice(source.indexOf('function clearFollow()'),source.indexOf('function sceneSettings()')),context);
   vm.runInContext(source.slice(source.indexOf('function resetDisplayState()'),source.indexOf('async function go(')),context);
-  vm.runInContext(source.slice(source.indexOf('for (const id of ["style", "palette"'),source.indexOf('function openPanel(')),context);
+  vm.runInContext(source.slice(source.indexOf('$("lighting").onchange'),source.indexOf('function openPanel(')),context);
   vm.runInContext(source.slice(source.indexOf('$("drift-settings").onclick='),source.indexOf('$("source-toggle").onclick')),context);
   const displayIds=['style','palette','radius-scale','cell','labels','hbonds','wrap'];
   const changeDisplay=()=>{
+    context.selection=[];context.syncDisplayControls();
     for(const id of displayIds)element(id).onchange();
-    element('display-settings').onclick();assert(element('display-dialog').open);
-    const oxygen=element('element-list').children.find(label=>label.children[1].textContent==='O').children[0];
-    oxygen.checked=false;oxygen.onchange();assert(context.displayState.hiddenElements.has('O'));
+    const oxygen=element('element-list').children.find(button=>button.textContent==='O');
+    oxygen.onclick();assert(context.displayState.hiddenElements.has('O'));
     element('show-elements').onclick();assert.equal(context.displayState.hiddenElements.size,0);
-    context.selection=[0];element('selection-style').value='stick';element('apply-display').onclick();
+    context.selection=[0];element('style').value='stick';element('style').onchange();
     assert.equal(context.displayState.overrides.get(0).style,'stick');
-    element('reset-selected-style').onclick();assert.equal(context.displayState.overrides.size,0);
-    element('reset-display').onclick();element('display-close').onclick();
+    element('selection-color').onchange({target:{value:'#aabbee'}});
+    assert.equal(context.displayState.overrides.get(0).color,0xaabbee);
+    element('reset-display').onclick();assert.equal(context.displayState.overrides.size,0);
+    context.selection=[];element('reset-display').onclick();
   };
   const advance=async()=>{
     const before=context.frameIndex,callback=scheduled.get(context.timer);

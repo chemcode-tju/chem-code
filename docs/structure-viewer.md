@@ -1,27 +1,35 @@
 # 结构与轨迹查看器
 
-在 Chem-Agent 首页点击“结构与轨迹”，或访问同一服务的 `/structures`。选择“本地文件”或直接拖入文件。可联合选择一条 LAMMPS 轨迹及对应的 data、输入和日志，也可选择一个 CP2K XYZ 和一个 CELL 文件。无需模型 Key。启用账号模式时，页面及转换接口均需要登录。
-
-LAMMPS 优先使用引用当前轨迹的输入、其 `include` 文件及 `read_data` 指向的数据。同批选入的其他输入只有在关联明确时才参与解析。出现歧义时，查看器会列出冲突文件，已显示的结构仍可查看。CP2K 按 XYZ 注释中的 `i` 步号匹配 CELL，同一轨迹内各帧可使用不同晶胞。XYZ 未提供 PBC 时，按三维周期显示。
+在 Chem Code 文件面板点击结构文件旁的查看按钮，或访问同一服务的 `/structures`，点击「打开结构文件」或拖入文件。无需模型密钥。启用账号模式时，页面、文件读取和转换接口均需登录。打开多个文件时，每个文件在独立的查看器中保留帧、视角和分析状态。切换到其他文档会暂停正在播放的视图，返回后继续。
 
 ## 支持格式
 
-| 文件 | 读取方式 | 说明 |
-| --- | --- | --- |
-| `.xyz`、`.extxyz` | 浏览器本地按需读取 | 多帧、变化原子数、extxyz 晶胞/PBC/原子 ID/质量 |
-| POSCAR、CONTCAR、`.vasp`、`.poscar`、`.contcar` | 浏览器本地按需读取 | VASP 5/6，要求元素名称行，支持 Direct/Cartesian、Selective dynamics |
-| XDATCAR、XDATCAR.1、`.xdatcar` | 浏览器本地按需读取 | 固定头部的多帧轨迹；重复头部/变胞拼接文件应先转换为 extxyz |
-| ASE `.traj` | 浏览器本地按需读取 | ASE ULM 轨迹；不是任意后缀为 traj 的文本 |
-| LAMMPS `.dump`、`.lammpstrj` | 浏览器本地按需读取 | atom/custom 文本 dump，正交/restricted/general triclinic 晶胞，Cartesian/scaled/unwrapped 坐标，按 atom ID 排序 |
-| LAMMPS `.data`、`.lmp` | 当前服务转换为 extxyz | 从 Atoms 标题或配套输入识别 atomic/full/charge/molecular/bond/angle |
-| GROMACS `.gro` | 浏览器本地按需读取 | 单帧或串接多帧，支持可变小数精度；nm 自动转换为 Å |
-| `.pdb` | 当前服务转换为 extxyz | 结构与多 MODEL 坐标 |
+| 文件 | 读取方式与注意事项 |
+| --- | --- |
+| `.xyz`、`.extxyz` | 浏览器按帧读取，支持变原子数、晶胞、PBC、ID、自定义标量和矢量。CP2K 可同时选择一份 `.cell`，按注释中的 `i` 匹配每帧晶胞，缺少 PBC 时按三维周期显示。 |
+| POSCAR、CONTCAR、`.vasp`、`.poscar`、`.contcar` | VASP 5/6，支持 Direct、Cartesian 和 Selective dynamics。需要元素名称行。 |
+| XDATCAR、XDATCAR.1、`.xdatcar` | 支持重复头部和变胞。按离子步定位时使用最后一段重启记录，非逐步保存时拒绝猜测帧号。NEB 路径按显式的结构像顺序浏览。 |
+| ASE `.traj` | ULM 二进制轨迹。 |
+| LAMMPS `.dump`、`.lammpstrj` | atom/custom 文本，正交、restricted/general triclinic，按 ID 排序。可搭配 data、输入和日志。 |
+| `.xyz.gz`、`.extxyz.gz`、`.dump.gz`、`.lammpstrj.gz` | 浏览器流式解压。尚未写完的 gzip 可能只显示完整帧。重新打开以刷新读取边界。其他压缩格式请先解压。 |
+| LAMMPS `.data`、`.lmp` | 当前服务通过 ASE 转换为 extxyz。从 Atoms 标题或配套输入识别 atomic、full、charge、molecular、bond 和 angle。 |
+| GROMACS `.gro`、`.xtc`、`.trr` | 浏览器按帧读取，坐标和盒长由 nm 转为 Å。二进制轨迹需选择相同原子顺序的 GRO 或单模型 PDB。 |
+| `.pdb`、`.mmcif`、`.cif` | PDB 和含笛卡尔坐标的 mmCIF 优先使用内置模型与链解析。普通晶体 CIF 及需要转换的结构走当前服务的 ASE 接口。 |
+| CHG、CHGCAR、CHGDIFF、AECCAR0–2、PARCHG、LOCPOT、ELFCAR | 浏览器读取 VASP 标量场，支持带编号后缀的文件。打开后显示切片、平面平均和等值面控件。 |
 
-其他文件名可在“文件格式与导入选项”中明确指定格式。暂不读取 GROMACS XTC/TRR/TPR、LAMMPS 二进制 dump、VASP 4 缺失元素名的结构。
+在「文件」中可指定格式。单次可选择一份结构或轨迹和配套文件，总数最多 32 个。不同轨迹请分别打开。二进制 LAMMPS dump、VASP 4 无元素名结构和必须使用 TPR 的工作流暂不支持。
+
+### GROMACS 拓扑配对
+
+本地可多选 XTC/TRR 和 GRO/PDB。在文件面板或作业监控页单独打开 XTC/TRR 时，确认当前目录中已经列出的拓扑文件，或选择本地配套文件。确认前不会为配对读取轨迹或拓扑。查看器不会自动按名称或原子数推断配对。请自行确认两者的原子顺序一致，尤其是去水、截取分组和重排后的轨迹。GRO 自身缺少独立的元素列，按原子名识别。五位序号可能回绕，跨帧身份依靠行序。
+
+GRO 还可搭配自包含的 TOP 和明确选中的同名 ITP 引用，读取类型、质量、电荷和残基。仅解析文本中的原子定义与分子顺序，核对 GRO 的名称和原子数。TOP 与 ITP 合计上限 16 MiB。含宏、条件编译或外部力场路径时，请使用已预处理的 TOP，或仅选 GRO。网页不会探测本机安装环境、执行 GROMACS 命令或读取未选中的文件。
 
 ### LAMMPS 的元素、单位和原点
 
-点击“本地文件”时多选，或将一组文件一起拖入：
+文件面板与作业监控支持为未压缩和 gzip 压缩的 dump 读取同目录配套信息。作业监控中的「最新帧」需要从文件末尾定位最后一个完整帧，仅用于未压缩 dump。
+
+可多选以下文件，或将它们一起拖入查看器。
 
 ```text
 LAMMPS/
@@ -31,49 +39,50 @@ LAMMPS/
   log.lammps          # 如果有
 ```
 
-数字 `type` 是力场类型，不是原子序数。查看器从 dump 的 `element` / `typelabel`、data 的 `Atom Type Labels` / `Masses` 注释、输入或日志中的 `labelmap atom` / `dump_modify element` 读取元素关系；也识别与类型总数一致的 `pair_coeff * *` 末尾元素列表。没有明确元素声明时，只接受与标准原子量相差不超过 0.03 u 的唯一匹配，并在界面标注“质量推断”。任意力场标签（例如 `C1`）不会直接被当作元素；同位素、虚拟位点、粗粒化质量可能无法自动识别。
+数字 `type` 表示力场类型，不能直接当作原子序数。查看器从 dump 的 `element` / `typelabel`、data 的 `Atom Type Labels` / `Masses` 注释、输入或日志中的 `labelmap atom` / `dump_modify element` 读取元素关系；也识别与类型总数一致的 `pair_coeff * *` 末尾元素列表。没有明确元素声明时，只接受与标准原子量相差不超过 0.03 u 的唯一匹配，并在界面标注“质量推断”。任意力场标签（例如 `C1`）不会直接被当作元素；同位素、虚拟位点、粗粒化质量可能无法自动识别。
 
 `units`、`atom_style`、`boundary` 从所选配套文件解析；data 由 `write_data` 写出的标题中若有 units，也会识别。目前支持 `metal` / `real`（长度均为 Å）。缺少单位信息时明确提示按 Å 显示；其他单位制拒绝读取。元素或单位冲突时拒绝合并，并提示选择同一次计算的配套文件。无需用户手填映射。仅读取文本，不执行输入命令，不展开变量、不自动访问 `include` / `read_data` 路径；需要的配套文件应一起选择。
 
-每次支持一条轨迹加多个配套文件，不自动拼接多条独立轨迹。配套文件合计限制 32 MiB；没有此上传限制的本地轨迹单独处理。dump 保留原子 ID 并排序，读取原始 wrapped/unwrapped 坐标列，不额外应用 image flags。晶胞原点整体平移到零。dump 优先使用 BOX BOUNDS 的边界标记；单独 data 若未提供 `boundary`，明确提示按三维周期显示。
+每次支持一条轨迹加多个配套文件，不自动拼接多条独立轨迹。本地配套文件每份最多取 1 MiB 的文本用于识别，较大的日志取开头和末尾。dump 保留原子 ID 并排序，读取原始 wrapped/unwrapped 坐标列，不额外应用 image flags。晶胞原点整体平移到零。dump 优先使用 BOX BOUNDS 的边界标记；单独 data 若未提供 `boundary`，明确提示按三维周期显示。
 
 实现参照 [LAMMPS dump 规范](https://docs.lammps.org/dump.html)、[read_data 规范](https://docs.lammps.org/read_data.html)、[type label 规范](https://docs.lammps.org/Howto_type_labels.html)、[倾斜晶胞规范](https://docs.lammps.org/Howto_triclinic.html) 与 [GROMACS GRO 格式规范](https://manual.gromacs.org/current/reference-manual/file-formats.html#gro)。
 
-GRO 不提供独立元素字段，查看器根据原子名推断元素（与 ASE 采用相同的元素名称优先规则），请核对显示的元素。无法识别的虚拟位点/粗粒化原子会报错，而不是冒充真实元素。GRO 序号可能回绕，因此跨帧对应依据元素和顺序；原子排序变化的 GRO 不适合做质心漂移校正。GRO 盒尺寸也会从 nm 转为 Å。
+## 交互与分析
 
-## 使用
+- 左键旋转、右键平移、滚轮缩放。Shift + 点击或拖动切换选择。可按原子、残基、链或分子选择。选中 2、3、4 个原子时依次显示距离、角度、带符号二面角。更多原子显示组成。
+- 「显示」可设置元素可见性、原子样式、光照、晶胞边框、溶剂显示、氢键和水离子候选。候选由局部距离判据识别，请结合轨迹和化学环境复核。
+- 沿有效晶胞方向各重复 1–12 次，最多显示 200 万个原子。重复仅影响画面，不改变原始晶胞、PBC、化学计数或导出原子数。Wrap、质心漂移校正也仅改变显示。漂移校正依赖连续、未折回坐标和可靠的跨帧对应。
+- 时间轴逐帧、跳转和循环播放。帧数后的 `+` 表示仍在建立索引。长按前后帧按钮或左右键可快速倒放、快进。空格切换播放，H 隐藏或显示工具栏。折叠工具栏不重置播放状态。
+- 「结构详情」可查粒子、类型和晶胞，展开「读取说明」查看元素与单位来源。LAMMPS 曲线联动可定位到最近的已保存步，查看器返回实际步号。VASP 离子步和 NEB 像按各自来源定位。
+- 「分析」可对属性着色、按字段设置大小和矢量、筛选、叠加参考帧、切片、分析轨迹路径和表面。按数据条件提供几何量曲线、配位变化、RDF、RMSD/RMSF、SASA、PDB/mmCIF 序列与局部环境。跨帧对比应检查原子对应关系和周期约定。图表使用源文件提供的时间和单位，缺失时间时使用帧号。
+- VASP 体数据按文件类型区分密度、磁化、局域势和 ELF。大网格的显示数据可降采样。请同时核对网格、单位和原始计算设置，等值面仅供分析与显示。
 
-- 左键旋转、右键平移、滚轮缩放；Shift + 点击/拖动切换原子选择。
-- 选择 2/3/4 个原子显示距离/角度/二面角，更多原子显示组成。切换选择不会重置镜头。
-- 时间轴支持逐帧、跳帧和播放；在索引完成前帧数显示 `+`。
-- Wrap 和质心漂移校正只改变显示，原文件不被修改。漂移校正要求连续、未折回坐标以及可靠的原子对应关系。
-- 快照经浏览器下载，可选 PNG/JPEG/PDF、DPI、透明背景和裁剪。浏览器开始下载不等于已确认磁盘保存成功。
+## 导出与资源边界
 
-## 数据与资源边界
-
-本地读取格式不会上传坐标。转换格式仅上传到当前 Chem-Agent 服务，在请求内转换，不保存原始文件或转换结果，不发送给 DeepSeek。远端部署时，这意味着转换格式会离开浏览器并传输到你的服务器。
-
-本地读取保留原扩展的字节索引与 LRU 帧缓存（最多 16 帧、估算 64 MiB；单个大帧可能超过预算）。转换格式限上传 32 MiB、每帧 100,000 原子、10,000 帧、累计 1,000,000 原子、输出 64 MiB；转换完成后才显示第一帧。GRO 和文本 dump 通过 64 KiB 分块建立字节索引，首帧先显示，后台继续扫描；切帧时才解析目标帧，不受转换上传上限影响。
-
-转换输出只保留查看所需的元素、位置、晶胞、PBC、质量和可用的 ID，不是完整的计算结果格式转换工具。力、能量、速度、拓扑等字段不作为分析数据输出。当前未接入势能计算器、几何优化、原生 macOS 保存助手或 FFmpeg 动画导出。
+- 「下载源文件」保留原始格式与压缩。文件面板采用打开时的读取边界，超过 256 MiB 请使用宿主的文件下载功能。显式 NEB 文件序列不提供单一原件。
+- 「导出结构」支持当前帧 ExtXYZ、XYZ 或 VASP POSCAR。可选全部、选中或可见原子，以及原始或当前显示坐标。请核对输出的字段与约束，XYZ 不保留晶胞，单帧导出不包含体网格。
+- 快照提供 PNG、JPEG 和 PDF，支持 DPI、裁剪、属性色标及 PNG 透明背景。导出从活动视口读取，界面主题不会给结构重新着色。
+- 「导出动画」使用逐帧无损 APNG，可指定范围、间隔、基础帧率、速度、长边分辨率和固定属性映射。每次最多 1,000 帧、长边 3,840 px，编码后的数据上限 128 MiB。取消或超过上限时不会下载部分文件。浏览器下载开始后仍需检查保存结果。
+- 浏览器内置格式直接解析文件。需要 ASE 转换时，数据只上传到当前服务，请求结束后不保存转换文件。服务端上限为输入 32 MiB、每帧 100,000 原子、10,000 帧、累计 1,000,000 原子和输出 64 MiB。转换只保留可用结构字段，不能代替完整计算结果。
+- 本地轨迹使用字节索引与近期帧缓存，默认最多 16 帧、估算 64 MiB，单个大帧可能超过预算。浏览器中常见格式的解析上限为每帧 100 万个原子，实际可用容量受设备内存和显卡限制。服务端 XYZ 索引仍限制为每帧 100,000 个原子。分段接口单次最多 8 MiB。文件面板轨迹复用 2 MiB 数据块并限制缓存，索引和预取不会下载无限追加的尾部。
+- 此集成不安装 Atom Lens 桌面客户端，不开放 SSH 配置、MCP 共享、宿主路径读写、原生保存或 FFmpeg 服务。TRR/XTC 需要显式拓扑，TPR 和完整 GROMACS 预处理需要独立的桌面环境。
 
 ## 来源与验证
 
-查看器复用 `liyang-tju/extxyz-extension` 的 Structure Viewer 0.10.0，来源提交 `035ef0e7e648fa344d089de67acb99cbbf818f29`。迁入范围和许可证见 [来源记录](../src/chemistry_agent/web/structure/ORIGIN.md)。原扩展仓库未修改。
+2026-12-26 从本机 `liyang-tju/extxyz-extension` 的 Atom Lens 0.13.7 工作树同步，基于 `16af037a431c261b1059883b13373fe1ae9ff9fd`。宿主专用的未提交代码与许可边界见[来源记录](../src/chemistry_agent/web/structure/ORIGIN.md)。
 
-服务端转换及独立对照验证使用 ASE Atoms；接口参照 [ASE 文件格式文档](https://ase.gitlab.io/ase/ase/io/io.html)。
-
-测试命令：
+本轮回归使用合成结构、确定性 XTC 夹具和隔离的本地 Chrome。验证内容包括属性曲线、晶胞重复、双视图与四视图、GROMACS 配对、体数据、导出、嵌入式 NEB 路径、重启后离子步、MD 步、隐藏与恢复播放、模拟分段读取和认证错误。作业监控测试还覆盖子目录拓扑确认、作业身份参数和压缩轨迹的配套信息。没有连接真实集群或启动计算。
 
 ```sh
-python -m pytest
-node --test tests/frontend.test.mjs tests/structure/*.cjs
-python -m ruff check src tests
+python -m pytest tests/test_structures.py tests/test_file_browser.py tests/test_queue_browser.py
+node --test tests/structure/*.cjs tests/structure-bridge.test.mjs tests/trajectory-playback.test.mjs
 ```
 
-测试覆盖单位转换、非零盒原点、倾斜晶胞、ID 排序、元素映射、格式识别、无效/截断文件、上传上限和账号保护，并复用原扩展的核心前端回归测试。合成结构回归与浏览器验收不等于所有生产轨迹格式都已验证。
+另有可选的完整页面测试，安装 Playwright 并能启动本地 Chrome 后，在仓库根目录执行 `node tests/structure/viewer-browser.mjs`。测试在浏览器中拦截页面请求，仅读取仓库资源和合成夹具，不启动 Chem Code 服务，也不需要账号。动画使用 [PNG 第三版的 APNG 约定](https://www.w3.org/TR/png-3/)。
 
-### 本地真实文件测试集
+### 历史本地真实文件测试集
+
+以下是旧版本验收记录，未在本轮同步中重新读取或运行。
 
 2026-10-31 从 cluster-b 完整下载代表文件，新增 500 帧 GRO 和 1501 帧 LAMMPS 及对应 data/日志；也补充 800 帧 extxyz 和 511 帧 XYZ。下载文件的远端/本地 SHA-256 一致。所有测试数据被 Git 忽略，不随代码上传，远端计算文件未修改。
 

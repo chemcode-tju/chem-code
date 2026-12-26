@@ -327,3 +327,51 @@ def test_large_binary_trajectory_reads_a_small_range(settings_factory, tmp_path)
         with path.open("ab") as file:
             file.write(b"appended")
         assert client.get(endpoint, params=requested).status_code == 409
+
+
+def test_viewer_range_file_types_and_companions(settings_factory, tmp_path: Path) -> None:
+    """The browser decodes binary/compressed files, never the text frame indexer."""
+    payload = b"synthetic byte range"
+    with TestClient(
+        create_app(settings_factory()), base_url="http://127.0.0.1", client=("127.0.0.1", 5000)
+    ) as client:
+        base = "/api/file-browser"
+        params = {"source": "local", "root": str(tmp_path)}
+        for name in (
+            "CHGCAR",
+            "CHGDIFF_run",
+            "LOCPOT.1",
+            "AECCAR2",
+            "wave.elfcar",
+            "part.PARCHG",
+            "frame.pdb",
+            "water.cif",
+            "frame.mmcif",
+            "sim.trr",
+            "traj.XTC",
+            "one.xyz.gz",
+            "two.extXYZ.GZ",
+            "run.dump.gz",
+            "run.lammpstrj.gz",
+        ):
+            (tmp_path / name).write_bytes(payload)
+            entry = params | {"path": name}
+            response = client.get(f"{base}/trajectory", params=entry | {"length": 6})
+            assert response.status_code == 200, name
+            assert response.content == payload[:6]
+            snapshot = response.headers["x-trajectory-snapshot"]
+            offset = {"snapshot": snapshot, "offset": 6, "length": 100}
+            assert client.get(f"{base}/trajectory", params=entry | offset).content == payload[6:]
+            indexed = client.get(f"{base}/trajectory", params=entry | {"index": True})
+            assert indexed.status_code == 415
+        for name in ("gzip.gz", "bad.dump.zip", "sim.tpr", "CHGCAR.gz", "bad.xyz.bz2"):
+            (tmp_path / name).write_bytes(payload)
+            result = client.get(f"{base}/trajectory", params=params | {"path": name})
+            assert result.status_code == 415
+        for name in ("run.dump.gz", "run.lammpstrj.gz"):
+            result = client.get(f"{base}/companions", params=params | {"path": name})
+            assert result.status_code == 200
+            assert result.json()["companions"] == []
+        for name in ("one.xyz.gz", "traj.XTC"):
+            result = client.get(f"{base}/companions", params=params | {"path": name})
+            assert result.status_code == 415

@@ -21,16 +21,67 @@ const ASETrajectory = (() => {
       if(shape.length!==2)throw Error('无效 ASE 数组维数');
       return Array.from({length:shape[0]},(_,i)=>values.slice(i*shape[1],(i+1)*shape[1]));
     }
+    function constraintMask(data,header,count){
+      let raw='constraints' in data?data.constraints:header.constraints;
+      if(typeof raw==='string'){try{raw=JSON.parse(raw);}catch{return null;}}
+      if(!Array.isArray(raw)||!raw.length)return null;
+      const mask=Array.from({length:count},()=>[true,true,true]);
+      let found=false;
+      for(const item of raw){
+        const kwargs=item?.kwargs;if(!kwargs||typeof kwargs!=='object')continue;
+        if(item.name==='FixAtoms'){
+          if(Array.isArray(kwargs.indices)){
+            for(const idx of kwargs.indices)if(Number.isInteger(idx)&&idx>=0&&idx<count){mask[idx]=[false,false,false];found=true;}
+          }else if(Array.isArray(kwargs.mask)&&kwargs.mask.length===count){
+            for(let idx=0;idx<count;idx++)if(kwargs.mask[idx]){mask[idx]=[false,false,false];found=true;}
+          }
+        }else if(item.name==='FixScaled'||item.name==='FixCartesian'){
+          const targets=Number.isInteger(kwargs.a)?[kwargs.a]:Array.isArray(kwargs.a)?kwargs.a:null;
+          const axes=Array.isArray(kwargs.mask)&&kwargs.mask.length===3?kwargs.mask:null;
+          if(targets&&axes)for(const idx of targets)if(Number.isInteger(idx)&&idx>=0&&idx<count){
+            for(let k=0;k<3;k++)if(axes[k])mask[idx][k]=false;
+            found=true;
+          }
+        }
+      }
+      return found?mask:null;
+    }
     const first=await meta(0);
     return {count, async frameText(index){
       const data=await meta(index),header=data['numbers.']?data:first;
       const numbers=await array(header,'numbers'),positions=await array(data,'positions');
-      if(numbers.length!==positions.length||!numbers.length||numbers.length>100000)throw Error('ASE 原子数无效');
+      if(numbers.length!==positions.length||!numbers.length||numbers.length>1000000)throw Error('ASE 原子数无效');
       const masses=header['masses.']?await array(header,'masses'):null;
       if(masses&&(masses.length!==numbers.length||masses.some(m=>!Number.isFinite(m)||m<=0)))throw Error('ASE 原子质量无效');
       const cell=data.cell||[[0,0,0],[0,0,0],[0,0,0]],pbc=header.pbc||[false,false,false];
-      const rows=[numbers.length,`Lattice="${cell.flat().join(' ')}" Properties=species:S:1:pos:R:3${masses?':mass:R:1':''} pbc="${pbc.map(v=>v?'T':'F').join(' ')}"`];
-      numbers.forEach((z,i)=>{if(!Number.isInteger(z)||z<1||!elements[z]||positions[i].length!==3||positions[i].some(v=>!Number.isFinite(v)))throw Error('ASE 元素或坐标无效');rows.push(`${elements[z]} ${positions[i].join(' ')}${masses?' '+masses[i]:''}`);});
+      const properties=[],attributes=[],extra=[];
+      const calc=data['calculator.']||{},info=data.info||{};
+      for(const [src,key,name,unit] of [
+        [data,'charges','initial_charges','e'],[data,'magmoms','initial_magmoms','μB'],
+        [data,'tags','tags',''],[data,'momenta','momenta',''],[calc,'forces','forces','eV/Å'],
+        [calc,'charges','charge','e'],[calc,'magmoms','magmoms','μB'],[calc,'energies','energies','eV']
+      ]){
+        const spec=src[key+'.'];if(!spec)continue;
+        const shape=spec.ndarray[0];
+        if(shape[0]!==numbers.length||!(shape.length===1||shape.length===2&&shape[1]===3))throw Error('Invalid ASE property shape: '+key);
+        extra.push(await array({...src,_little_endian:data._little_endian},key));
+        properties.push(':'+name+':R:'+(shape[1]||1));
+        if(unit)attributes.push(' '+name+'_unit="'+unit+'"');
+      }
+      for(const [src,key] of [[calc,'energy'],[calc,'free_energy'],[info,'time'],[info,'step']])
+        if(Number.isFinite(src[key]))attributes.push(' '+key+'='+src[key]+(src===calc?' '+key+'_unit=eV':''));
+      if(['fs','ps','ns','μs','ms','s'].includes(info.time_unit))attributes.push(' time_unit='+info.time_unit);
+      const moveMask=constraintMask(data,header,numbers.length);
+      if(moveMask)properties.push(':move_mask:L:3');
+      const rows=[numbers.length,`Lattice="${cell.flat().join(' ')}" Properties=species:S:1:pos:R:3${masses?':mass:R:1':''}${properties.join('')} pbc="${pbc.map(v=>v?'T':'F').join(' ')}"${attributes.join('')}`];
+      numbers.forEach((z,i)=>{
+        if(!Number.isInteger(z)||z<1||!elements[z]||positions[i].length!==3||positions[i].some(v=>!Number.isFinite(v)))throw Error('ASE 元素或坐标无效');
+        const parts=[elements[z],...positions[i]];
+        if(masses)parts.push(masses[i]);
+        for(const field of extra)parts.push(Array.isArray(field[i])?field[i].join(' '):field[i]);
+        if(moveMask)parts.push(...moveMask[i].map(flag=>flag?'T':'F'));
+        rows.push(parts.join(' '));
+      });
       return rows.join('\n')+'\n';
     }};
   }

@@ -3,7 +3,7 @@
   const parentWindow=window.parent,origin=window.location.origin;
   if(parentWindow===window || origin==='null' || new URLSearchParams(window.location.search).get('embed')!=='1')return;
   document.documentElement.classList.add('embedded-viewer');
-  let activeRequest=null,activeGeneration=null,operation=0,trajectoryRequest;
+  let activeRequest=null,activeGeneration=null,operation=0,loadingRequest;
   const reply=(type,fields={})=>parentWindow.postMessage({type,...fields},origin);
   async function readCompanions(url, signal) {
     const endpoint = new URL(url, origin);
@@ -28,31 +28,42 @@
     const {requestId,selection,navigationId}=message;
     if(message.type==='chem:seek-structure' && (requestId!==activeRequest || activeGeneration===null))return;
     const ticket=++operation;
+    let pending;
     try {
       if(message.type==='chem:open-structure') {
         const {file,trajectory}=message;
-        trajectoryRequest?.abort();
+        // Keep the active file readable until its replacement succeeds.
+        loadingRequest?.abort();
         activeRequest=requestId;activeGeneration=null;
-        let files, companions;
+        let files, companions, topologies, companion;
         if (trajectory) {
-          trajectoryRequest = new AbortController();
-          files = [StructureBrowserTrajectory.open(trajectory, trajectoryRequest.signal),
+          pending=loadingRequest=new AbortController();
+          files = [StructureBrowserTrajectory.open(trajectory, pending.signal),
             ...(message.companions || []).filter(item=>item instanceof File)];
+          if (Array.isArray(trajectory.topologies)) {
+            topologies = trajectory.topologies.filter(name=>typeof name==='string' && /\.(?:gro|pdb)$/i.test(name));
+            companion = name=>StructureBrowserTrajectory.companion(trajectory,name,pending.signal);
+          }
           if (trajectory.companionsUrl) {
-            companions = readCompanions(trajectory.companionsUrl,trajectoryRequest.signal).catch(()=>[]);
+            companions = readCompanions(trajectory.companionsUrl,pending.signal).catch(()=>[]);
           }
         } else {
           if(!(file instanceof File))throw Error('请选择结构文件。');
           files=message.sequence?message.files:[file,...(message.companions || []).filter(item=>item instanceof File)];
           if(!Array.isArray(files)||!files.length||files.some(item=>!(item instanceof File)))throw Error('路径结构文件无效');
         }
-        const opened=await openStructure(files,'auto',selection,{sequence:message.sequence===true,name:message.name,companions});
+        const opened=await openStructure(files,'auto',selection,{sequence:message.sequence===true,
+          name:message.name,companions,topologies,companion,signal:pending?.signal});
         if(!opened || ticket!==operation)return;
         if(opened.error)throw Error(opened.error);
+        if(pending){
+          // Tie all outstanding range work to the lifetime of this document.
+          const controller=pending,source=doc.source,dispose=source.dispose?.bind(source);
+          source.dispose=()=>{controller.abort();dispose?.();};
+          loadingRequest=pending=null;
+        }
         activeGeneration=opened.generation;
-        const position=opened;
-        if(!position || ticket!==operation)return;
-        reply('chem:viewer-loaded',{requestId,name:opened.name,...position});
+        reply('chem:viewer-loaded',{requestId,...opened});
       } else {
         if(requestId!==activeRequest || activeGeneration===null)return;
         const position=await seekStructure(selection,activeGeneration);
@@ -60,7 +71,13 @@
       }
     } catch(error) {
       if(ticket===operation)reply('chem:viewer-error',{requestId,navigationId,message:error.message});
+    } finally {
+      if(pending){
+        pending.abort();
+        if(loadingRequest===pending)loadingRequest=null;
+      }
     }
   });
+  window.addEventListener('pagehide',()=>loadingRequest?.abort());
   reply('chem:viewer-ready');
 })();

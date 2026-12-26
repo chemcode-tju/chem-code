@@ -59,15 +59,19 @@ console.log('Selection updates preserve the atom model and camera, including cle
  const element={hidden:false,dataset:{},focus(){},querySelector:selector=>selector==='.view-canvas'?canvas:selector==='.pointer-layer'?layer:title,
    addEventListener:(name,fn)=>{(handlers[name]??=[]).push(fn);},setPointerCapture:()=>{}};
  let resizeCallback;
- const fakeViewer={setViewChangeCallback:()=>{},resize:()=>resizes.push([canvas.clientWidth,canvas.clientHeight]),render:()=>paints.push(1),translateScene:(dx,dy)=>translations.push([dx,dy])};
+ const fakeViewer={setViewChangeCallback:()=>{},resize:()=>resizes.push([canvas.clientWidth,canvas.clientHeight]),render:()=>paints.push(1),getView:()=>camera.slice(),
+   rotationGroup:{position:{x:0,y:0}},modelToScreen:()=>({x:0,y:0}),screenToModelDistance:()=>1,
+   setView:view=>translations.push([view[8],-view[9]])};
  global.document={createElement:tag=>tag==='section'?element:{},querySelector:()=>({label:'Front · XZ'})};
- global.$3Dmol={createViewer:()=>fakeViewer};
+ let creations=0;global.$3Dmol={createViewer:()=>{creations++;return fakeViewer;}};
  global.ResizeObserver=class {constructor(callback){resizeCallback=callback;}observe(){}};
  const interaction=Object.create(StructureViews.prototype);
  Object.assign(interaction,{container:{append:()=>{}},panes:[],activate:()=>{},fit:()=>{throw Error('Unexpected refit');}});
  interaction.createPane('xz',0);
- assert.equal(interaction.panes[0].viewer,null);
- interaction.initializePane(interaction.panes[0]);
+ assert.equal(creations,0,'Creating a hidden pane does not allocate a WebGL context');
+ assert.equal(interaction.panes[0].viewer,fakeViewer);
+ assert.equal(interaction.panes[0].viewer,fakeViewer);
+ assert.equal(creations,1,'The WebGL renderer is reused');
  const emit=(name,properties)=>{const event={target:{closest:()=>null},preventDefault(){},stopImmediatePropagation(){this.stopped=true;},...properties};for(const handler of handlers[name]){handler(event);if(event.stopped)break;}};
  emit('pointerdown',{button:0,pointerId:1,clientX:10,clientY:20});
  emit('pointermove',{pointerId:1,clientX:30,clientY:40});assert.deepEqual(translations,[]);
@@ -106,7 +110,7 @@ console.log('Selection updates preserve the atom model and camera, including cle
  assert.deepEqual(resizes.at(-1),[490,600]);assert.equal(pane.resizeCover,null);
  assert.equal(timers.size,0);assert.equal(removals,3);
  const afterInterrupt=resizes.length;settle();assert.equal(resizes.length,afterInterrupt);
- interaction.mode='box';let boxes=0;interaction.onBox=()=>boxes++;
+ interaction.mode='select';let boxes=0;interaction.onBox=()=>boxes++;
  const mouse={button:0,pointerId:1,clientX:100,clientY:100,preventDefault(){}};
  layer.onpointerdown(mouse);layer.onpointerup(mouse);assert.equal(boxes,0);
  layer.onpointerdown(mouse);layer.onpointermove({...mouse,clientX:102});layer.onpointerup({...mouse,clientX:102});assert.equal(boxes,0);
@@ -125,13 +129,13 @@ console.log('Selection updates preserve the atom model and camera, including cle
  const viewer={targetedObjects:(x,y)=>{assert.equal(x,0);assert.equal(y,0);return hits;},modelToScreen:a=>({x:a.x,y:a.y})};
  Object.assign(view,{mode:'rotate',visibleIndices:[0,2],latest:[{atoms:[{x:80,y:80},{x:85,y:85},{x:100,y:100}]}],onAtom:(...args)=>picks.push(args),onBox:(...args)=>boxes.push(args)});
  global.scrollX=global.scrollY=0;
- view.bindShiftSelection({element,canvas,viewer});
+ view.bindSelection({element,canvas,viewer});
  const emit=(name,props={})=>{const e={button:0,shiftKey:true,pointerId:1,clientX:220,clientY:340,target:{closest:()=>null},preventDefault(){this.prevented=true;},stopImmediatePropagation(){this.stopped=true;},...props};for(const handler of handlers[name]||[])handler(e);return e;};
  assert.equal(emit('pointerdown').stopped,true);assert.equal(emit('mousedown').stopped,true);
  emit('pointerup');assert.deepEqual(picks,[[2,true]]);assert.equal(view.mode,'rotate');
  emit('pointerdown');emit('pointermove',{clientX:222,clientY:341});emit('pointerup');assert.equal(picks.length,2);assert.equal(boxes.length,0);
  emit('pointerdown',{clientX:150,clientY:150});emit('pointermove',{clientX:50,clientY:50});assert.equal(rectangle.hidden,false);
- emit('pointerup',{clientX:50,clientY:50,shiftKey:false});assert.deepEqual(boxes,[[[0,2],true]]);assert.equal(rectangle.hidden,true);
+ emit('pointerup',{clientX:50,clientY:50,shiftKey:false});assert.deepEqual(boxes,[[[0,2]]]);assert.equal(rectangle.hidden,true);
  emit('pointerdown');emit('pointercancel');emit('pointerup');assert.equal(picks.length,2);
  hits=[];emit('pointerdown');emit('pointerup');assert.equal(picks.length,2);
  assert.equal(emit('pointerdown',{shiftKey:false}).stopped,undefined);

@@ -1,4 +1,6 @@
 "use strict";
+const latticeImages=typeof module!=='undefined'&&module.exports?require('./repeat'):StructureRepeat;
+const solventLayer=typeof module!=='undefined'&&module.exports?require('./solvent'):StructureSolvent;
 const viewQuaternions = {
   xy:[0,0,0,1], bottom:[0,1,0,0],
   xz:[-Math.SQRT1_2,0,0,Math.SQRT1_2], back:[0,Math.SQRT1_2,Math.SQRT1_2,0],
@@ -23,27 +25,64 @@ function labelScreenScale(diameter, fontSize, textWidth) {
   if(!Number.isFinite(diameter)||diameter<=0)return 0;
   return Math.min(1,0.85*diameter/Math.max(fontSize,textWidth));
 }
+function cameraView(viewer) {
+  const view=viewer.getView(), offset=viewer.rotationGroup?.position;
+  // The renderer's getView returns eight values. setView also accepts the
+  // screen-plane translation as the ninth and tenth values.
+  if(offset)view.push(offset.x,offset.y);
+  return view;
+}
+function atFittedView(pane) {
+  return pane.fittedView&&cameraView(pane.viewer).every((n,i)=>Math.abs(n-pane.fittedView[i])<1e-6);
+}
+function sceneExtentChanged(before,after) {
+  if(before&&(before.solvent?.mode!==after.solvent?.mode||
+    (after.solvent?.mode==='gel'&&before.solvent?.sigma!==after.solvent.sigma)))return true;
+  if(!before?.protein||!after.protein||before.local||after.local)return false;
+  return before.style!==after.style||before.scale!==after.scale||before.cell!==after.cell||
+    ['ligands','water','sidechains','hydrogens'].some(k=>before.protein[k]!==after.protein[k]);
+}
+// The atom model and cell are instanced. The gel is already in world space.
+function displayBounds(base,images,mesh){
+  const bounds=latticeImages.bounds(base,images);
+  if(!mesh)return bounds;
+  const axes=['x','y','z'];
+  return {fullScene:true,
+    min:axes.map((axis,i)=>Math.min(bounds.min[i],mesh.min[axis])),
+    max:axes.map((axis,i)=>Math.max(bounds.max[i],mesh.max[axis]))};
+}
 class StructureViews {
-  constructor(container, onAtom, onBox) {
+  constructor(container, onAtom, onBox, comparison = false) {
     this.container = container;
+    this.dark = container.ownerDocument?.documentElement.dataset.theme === "dark";
     this.onAtom = onAtom; this.onBox = onBox;
     this.panes = [];
     this.active = 1;
     this.layout = "single";
     this.previousLayout = "quad";
     this.mode = "rotate";
+    this.comparison = comparison;
     ["xy", "xz", "yz", "perspective"].forEach((preset, index) => this.createPane(preset, index));
     this.setLayout("single");
   }
   createPane(preset, index) {
     const element = document.createElement("section");
     element.className = "viewport";
-    element.dataset.viewIndex = String(index);
     element.tabIndex = -1;
-    element.innerHTML = '<button class="view-title" type="button"></button><div class="view-canvas"></div><div class="pointer-layer"><div class="selection-rectangle" hidden></div></div><div class="selection-rectangle shortcut-rectangle" hidden></div><svg class="axis-gizmo" viewBox="0 0 78 78" aria-label="坐标轴"></svg>';
+    element.innerHTML = '<button class="view-title" type="button"></button><div class="view-canvas"></div><div class="pointer-layer"></div><div class="selection-rectangle shortcut-rectangle" hidden></div><svg class="axis-gizmo" viewBox="0 0 78 78" aria-label="坐标轴"></svg>';
     this.container.append(element);
     const canvas = element.querySelector(".view-canvas");
-    const pane = {element, canvas, viewer:null, preset, ready:false};
+    let renderer;
+    const createRenderer = () => {
+      // Only the on-screen backdrop follows CSS. Switching themes should neither
+      // rebuild a large atom model nor change the background of exported images.
+      const viewer = $3Dmol.createViewer(canvas, {canvas: document.createElement("canvas"), row:0, col:0, rows:1, cols:1, backgroundColor: "#000000", backgroundAlpha:0, antialias: true, orthographic: true, disableFog: true, manualResize: true});
+      viewer.setViewChangeCallback(() => { this.drawAxes(pane); this.drawSelection(pane); });
+      return viewer;
+    };
+    const pane = {element, canvas, preset, ready: false, get viewer() {
+      return renderer ??= createRenderer();
+    }};
     this.panes.push(pane);
     element.querySelector(".view-title").textContent = this.title(preset);
     element.querySelector(".view-title").onclick = () => this.activate(index);
@@ -53,30 +92,27 @@ class StructureViews {
       this.commitResize(pane); this.activate(index);
     }, true);
     element.addEventListener("mousedown", () => this.activate(index), true);
-  }
-  initializePane(pane) {
-    const {element,canvas}=pane;
-    const viewer = $3Dmol.createViewer(canvas, {canvas: document.createElement("canvas"), row:0, col:0, rows:1, cols:1, backgroundColor: "#ffffff", antialias: true, orthographic: true, disableFog: true, manualResize: true});
-    pane.viewer=viewer;
-    viewer.setViewChangeCallback(() => { this.drawAxes(pane); this.drawSelection(pane); });
     // Own resize scheduling; the pinned renderer's automatic listeners are
     // disabled with manualResize. resize() already paints the existing scene.
     new ResizeObserver(() => this.scheduleResize(pane)).observe(canvas);
-    this.bindShiftSelection(pane);
+    this.bindSelection(pane);
     let rightPointer=null;
     element.addEventListener('contextmenu',event=>event.preventDefault());
     element.addEventListener('mousedown',event=>{if(event.button===2){event.preventDefault();event.stopImmediatePropagation();}},true);
     element.addEventListener('pointerdown',event=>{
       if(event.button!==2||event.target.closest('button'))return;
-      rightPointer={id:event.pointerId,x:event.clientX,y:event.clientY};
+      rightPointer={id:event.pointerId,x:event.clientX,y:event.clientY,dragged:false};
       element.setPointerCapture(event.pointerId);event.preventDefault();event.stopImmediatePropagation();
     },true);
     element.addEventListener('pointermove',event=>{
       if(!rightPointer||event.pointerId!==rightPointer.id)return;
-      viewer.translateScene(event.clientX-rightPointer.x,event.clientY-rightPointer.y);
+      const dx=event.clientX-rightPointer.x,dy=event.clientY-rightPointer.y;
+      if(!rightPointer.dragged&&Math.hypot(dx,dy)<=4)return;
+      rightPointer.dragged=true;
+      this.pan(pane,dx,dy);
       rightPointer.x=event.clientX;rightPointer.y=event.clientY;event.stopImmediatePropagation();
     },true);
-    for(const name of ['pointerup','pointercancel'])element.addEventListener(name,event=>{
+    for(const name of ['pointerup','pointercancel','lostpointercapture'])element.addEventListener(name,event=>{
       if(rightPointer?.id===event.pointerId){rightPointer=null;event.stopImmediatePropagation();}
     },true);
     const layer = element.querySelector(".pointer-layer");
@@ -84,30 +120,19 @@ class StructureViews {
     layer.onpointerdown = event => {
       if (event.button !== 0) return;
       pointer = {id: event.pointerId, x: event.clientX, y: event.clientY, startX:event.clientX, startY:event.clientY,mode:this.mode,dragged:false};
-      if(this.mode==='box') {const box=layer.querySelector('.selection-rectangle');box.hidden=false;box.style.cssText='left:0;top:0;width:0;height:0';}
       layer.setPointerCapture(event.pointerId); event.preventDefault();
     };
     layer.onpointermove = event => {
       if (!pointer || pointer.id !== event.pointerId) return;
       const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
       if(Math.hypot(event.clientX-pointer.startX,event.clientY-pointer.startY)>4)pointer.dragged=true;
-      if(pointer.mode==='box') {
-        const rect=layer.getBoundingClientRect(),box=layer.querySelector('.selection-rectangle');
-        box.style.cssText=`left:${Math.min(pointer.startX,event.clientX)-rect.left}px;top:${Math.min(pointer.startY,event.clientY)-rect.top}px;width:${Math.abs(event.clientX-pointer.startX)}px;height:${Math.abs(event.clientY-pointer.startY)}px`;
-      } else if (this.mode === "pan") viewer.translateScene(dx, dy);
-      else viewer.zoom(Math.exp(-dy * 0.012));
+      if(!pointer.dragged)return;
+      if (pointer.mode === "pan") this.pan(pane,dx,dy);
+      else pane.viewer.zoom(Math.exp(-dy * 0.012));
       pointer.x = event.clientX; pointer.y = event.clientY;
     };
-    layer.onpointerup = event => {
-      if(pointer?.id===event.pointerId&&pointer.mode==='box'&&pointer.dragged) {
-        const atoms=this.latest?.[0].atoms||[];
-        const points=this.visibleIndices.map(index=>({...viewer.modelToScreen(atoms[index]),index}));
-        this.onBox(StructureSelection.inRectangle(points,{x:pointer.startX+scrollX,y:pointer.startY+scrollY},{x:event.clientX+scrollX,y:event.clientY+scrollY}),event.shiftKey);
-      }
-      layer.querySelector('.selection-rectangle').hidden=true;pointer=null;
-    };
-    layer.onpointercancel=layer.onlostpointercapture=()=>{layer.querySelector('.selection-rectangle').hidden=true;pointer=null;};
-    layer.addEventListener("wheel", event => { event.preventDefault(); viewer.zoom(Math.exp(-event.deltaY * 0.001)); }, {passive: false});
+    layer.onpointerup=layer.onpointercancel=layer.onlostpointercapture=()=>{pointer=null;};
+    layer.addEventListener("wheel", event => { event.preventDefault(); pane.viewer.zoom(Math.exp(-event.deltaY * 0.001)); }, {passive: false});
   }
   scheduleResize(pane) {
     const width=pane.canvas.clientWidth,height=pane.canvas.clientHeight;
@@ -158,29 +183,41 @@ class StructureViews {
       pane.resizeCover?.remove();pane.resizeCover=null;
     }
   }
+  setComparison(comparison) {
+    if(this.comparison===comparison)return;
+    this.comparison=comparison;
+    for(const pane of this.panes)pane.lastSize=null;
+    this.resizeToLayout();
+  }
   resizePane(pane,width,height,size) {
-    if(!pane.viewer || pane.lastSize===size)return;
+    if(pane.lastSize===size)return;
+    let autoFit=false;
     if(pane.projectionSize){
-      // 3Dmol fixes horizontal span in orthographic mode and vertical FOV in
-      // perspective. Keep the focal length in CSS pixels for either projection.
+      // Keep the same camera, scaling its framing to fit a smaller comparison pane.
       const perspective=pane.preset==='perspective';
-      const ratio=perspective?height/pane.projectionSize.height:width/pane.projectionSize.width;
+      const widthRatio=width/pane.projectionSize.width,heightRatio=height/pane.projectionSize.height;
+      // A fitted molecule should remain fully visible after an inspector
+      // toggle. Preserve a manually framed detail, including its pixel scale.
+      autoFit=atFittedView(pane)&&!this.comparison&&!pane.fitting&&!!pane.fitBounds;
+      const scale=this.comparison?Math.min(1,widthRatio,heightRatio):1;
+      const ratio=(perspective?heightRatio:widthRatio)/scale;
       const halfAngle=perspective?10:20;
       const angle=Math.atan(Math.tan(halfAngle*Math.PI/180)*ratio)*180/Math.PI;
       pane.viewer.setCameraParameters({fov:perspective?2*angle:angle});
     }
     pane.viewer.resize();
     pane.lastSize=size;
+    if(pane.pendingFit||autoFit)this.fit(pane,autoFit?pane.fitBounds:this.bounds);
   }
-  bindShiftSelection(pane) {
-    const {element,canvas,viewer}=pane;
+  bindSelection(pane) {
+    const {element,canvas}=pane;
     const rectangle=element.querySelector('.shortcut-rectangle');
     let gesture=null;
     const stop=event=>{event.preventDefault();event.stopImmediatePropagation();};
     const finish=()=>{rectangle.hidden=true;gesture=null;};
     // Capture before either 3Dmol or the active navigation overlay handles input.
     element.addEventListener('pointerdown',event=>{
-      if(event.button!==0||!event.shiftKey||event.target.closest('button'))return;
+      if(event.button!==0||(!event.shiftKey&&this.mode!=='select')||event.target.closest('button'))return;
       gesture={id:event.pointerId,x:event.clientX,y:event.clientY,dragged:false};
       element.setPointerCapture(event.pointerId);stop(event);
     },true);
@@ -197,22 +234,29 @@ class StructureViews {
       if(!gesture||gesture.id!==event.pointerId)return;
       stop(event);
       const current=gesture;finish();
+      const viewer=pane.viewer;
       if(current.dragged){
         const atoms=this.latest?.[0].atoms||[];
+        if(this.images){
+          this.onBox(latticeImages.box(viewer,canvas.getBoundingClientRect(),atoms,this.visibleIndices,
+            this.images,current,{x:event.clientX,y:event.clientY}));
+          return;
+        }
         const points=this.visibleIndices.map(index=>({...viewer.modelToScreen(atoms[index]),index}));
-        this.onBox(StructureSelection.inRectangle(points,{x:current.x+scrollX,y:current.y+scrollY},{x:event.clientX+scrollX,y:event.clientY+scrollY}),true);
+        this.onBox(StructureSelection.inRectangle(points,{x:current.x+scrollX,y:current.y+scrollY},{x:event.clientX+scrollX,y:event.clientY+scrollY}));
       }else{
         const rect=canvas.getBoundingClientRect();
         if(!rect.width||!rect.height)return;
-        const hits=viewer.targetedObjects(2*(event.clientX-rect.left)/rect.width-1,1-2*(event.clientY-rect.top)/rect.height,{});
-        if(hits.length){const index=this.visibleIndices[hits[0].clickable.index];if(index!==undefined)this.onAtom(index,true);}
+        const hit=latticeImages.pick(viewer,2*(event.clientX-rect.left)/rect.width-1,
+          1-2*(event.clientY-rect.top)/rect.height,this.images,this.baseBounds);
+        if(hit!==undefined&&this.visibleIndices[hit]!==undefined)this.onAtom(this.visibleIndices[hit],true);
       }
     },true);
     for(const name of ['pointercancel','lostpointercapture'])element.addEventListener(name,event=>{
       if(gesture?.id===event.pointerId)finish();
     },true);
     for(const name of ['mousedown','mouseup','click'])element.addEventListener(name,event=>{
-      if((gesture||event.shiftKey)&&!event.target.closest('button'))stop(event);
+      if((gesture||event.shiftKey||this.mode==='select')&&!event.target.closest('button'))stop(event);
     },true);
   }
   title(preset) { return document.querySelector(`#orientation option[value="${preset}"]`).label; }
@@ -249,45 +293,130 @@ class StructureViews {
   }
   setMode(mode) {
     this.mode = mode;
-    const control=document.getElementById('navigation-mode');if(control)control.value=mode;
+    const icon=document.getElementById(mode).querySelector('use');
+    document.getElementById('active-mode').setAttribute('href',icon.getAttribute('href'));
     this.container.dataset.mode = mode;
     document.querySelectorAll("[data-mode-button]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.modeButton === mode)));
   }
   orient(pane, preset) {
     pane.preset = preset;
-    const q = viewQuaternions[preset];
+    const gridView=preset==='perspective'&&this.scene?.frame?.volume;
+    // Turn the ab plane toward the viewer. This also opens up the long
+    // diagonal of rhombohedral cells that projects edge-on in the default.
+    const tilt=-Math.PI/6,bearing=-Math.PI/8;
+    const q = gridView?[Math.sin(tilt)*Math.cos(bearing),-Math.sin(tilt)*Math.sin(bearing),
+      Math.cos(tilt)*Math.sin(bearing),Math.cos(tilt)*Math.cos(bearing)]:viewQuaternions[preset];
     const view = pane.viewer.getView();
     view.splice(4, 4, ...q);
     pane.viewer.setView(view);
     pane.viewer.setProjection(preset === "perspective" ? "perspective" : "orthographic");
-    if (preset === "perspective") { pane.viewer.rotate(18, "x"); pane.viewer.rotate(-25, "y"); }
+    if (preset === "perspective"&&!gridView) { pane.viewer.rotate(18, "x"); pane.viewer.rotate(-25, "y"); }
     pane.element.querySelector(".view-title").textContent = this.title(preset);
     this.fit(pane);
   }
   setOrientation(preset) { this.orient(this.panes[this.active], preset); this.activate(this.active); }
-  fit(pane = this.panes[this.active]) {
-    if (!pane.ready || pane.element.hidden || !this.bounds) return;
+  refitForControls() {
+    const pane=this.panes[this.active];
+    if(this.layout==='single'&&pane?.ready&&!this.comparison&&pane.fitBounds&&atFittedView(pane))
+      this.fit(pane,pane.fitBounds);
+  }
+  faceNormal(normal) {
+    const pane=this.panes[this.active],view=pane.viewer.getView();
+    view.splice(4,4,...StructureLayers.orientation(normal));
+    pane.viewer.setProjection('orthographic');
+    pane.preset='xy';
+    pane.viewer.setView(view);
+    pane.element.querySelector('.view-title').textContent=StructureI18n.translate('截面',StructureI18n.language);
+    this.fit(pane);this.activate(this.active);
+  }
+  pan(pane,dx,dy) {
+    const viewer=pane.viewer, view=cameraView(viewer);
+    const center={x:-view[0],y:-view[1],z:-view[2]}, screen=viewer.modelToScreen(center);
+    const unitsPerPixel=viewer.screenToModelDistance({x:screen.x+1,y:screen.y},center);
+    // Move the projected structure while keeping its world-space rotation center.
+    view[8]+=dx*unitsPerPixel;view[9]-=dy*unitsPerPixel;
+    viewer.setView(view);
+  }
+  fit(pane = this.panes[this.active],bounds=this.bounds) {
+    if (!pane.ready || pane.element.hidden || !bounds) return;
     const width=pane.canvas.clientWidth,height=pane.canvas.clientHeight;
-    if(!width||!height)return;
+    if(!width||!height){pane.pendingFit=true;return;}
+    pane.pendingFit=false;
     pane.projectionSize={width,height};
+    pane.fitting=true;
     pane.viewer.setCameraParameters({fov:20});
     this.resizePane(pane,width,height,`${width}:${height}:${globalThis.devicePixelRatio||1}`);
-    const {min, max} = this.bounds;
+    pane.fitting=false;
+    const {min,max}=bounds;
     const center = this.follow ? [this.follow.x,this.follow.y,this.follow.z] : min.map((n, i) => (n + max[i]) / 2);
     const view = pane.viewer.getView();
-    const projected = Array.from({length:8}, (_,mask) => projectToView(min.map((n,i) => ((mask>>i)&1 ? max[i] : n) - center[i]), view.slice(4,8)));
+    const points=bounds.points||Array.from({length:8},(_,mask)=>min.map((n,i)=>((mask>>i)&1?max[i]:n)));
+    const projected=points.map(p=>projectToView(p.map((x,i)=>x-center[i]),view.slice(4,8)));
     const halfX = Math.max(...projected.map(v => Math.abs(v[0]))), halfY = Math.max(...projected.map(v => Math.abs(v[1]))), halfZ = Math.max(...projected.map(v => Math.abs(v[2])));
-    const aspect = pane.canvas.clientWidth / Math.max(1, pane.canvas.clientHeight);
-    const distance = pane.preset === "perspective" ? Math.max(halfY, halfX/aspect)/Math.tan(Math.PI/18) + halfZ : Math.max(halfX, halfY*aspect)/Math.tan(Math.PI/9);
+    const owner=this.container?.ownerDocument;
+    const pinned=this.layout==='single'&&owner?.getElementById?.('pin-player')?.getAttribute('aria-pressed')==='true';
+    const inset=pinned?Math.min(height*.3,(owner.getElementById('bottom-toolbar')?.offsetHeight||0)+16):0;
+    const selection=owner?.getElementById?.('atom-panel');
+    const legend=owner?.getElementById?.('lab-legend');
+    let top=0;
+    if(this.layout==='single'){
+      const fittedWidth=Math.min(width,(height-inset)*halfX/Math.max(.001,halfY))/1.15;
+      if(legend&&!legend.hidden&&legend.offsetLeft+legend.offsetWidth+8>(width-fittedWidth)/2)
+        top=Math.min(height*.2,legend.offsetTop+legend.offsetHeight+4);
+      if(selection&&!selection.hidden&&(width<940||selection.offsetWidth>width*.31))
+        top=Math.max(top,Math.min(height*.40,selection.offsetTop+selection.offsetHeight+6));
+    }
+    const usable=Math.max(1,height-inset-top),aspect=width/usable;
+    const distance = pane.preset === "perspective" ? Math.max(halfY, halfX/aspect)*height/usable/Math.tan(Math.PI/18) + halfZ : Math.max(halfX, halfY*aspect)/Math.tan(Math.PI/9);
     view.splice(0, 4, ...center.map(n => -n), 150 - Math.max(5, distance)*1.15);
+    view[8]=0;view[9]=(inset-top)*(150-view[3])*(pane.preset==='perspective'?Math.tan(Math.PI/18)/height:Math.tan(Math.PI/9)/width);
     pane.viewer.setSlab(-Math.hypot(...max.map((n,i) => n-min[i]))*2, Math.hypot(...max.map((n,i) => n-min[i]))*2);
-    pane.viewer.setView(view);
+    // setView already draws the scene. A second render() would rebuild and
+    // re-upload every shape even for a camera or lattice-uniform change.
+    pane.viewer.setView(view);pane.fittedView=cameraView(pane.viewer);pane.fitBounds=bounds;
+  }
+  saveCameras(){
+    return this.panes.map(pane=>pane.ready&&!pane.element.hidden?{
+      view:cameraView(pane.viewer),fov:pane.viewer.fov,preset:pane.preset,fittedView:pane.fittedView,
+      projectionSize:pane.projectionSize,fitBounds:pane.fitBounds,
+      slab:pane.viewer.getSlab?.()
+    }:null);
+  }
+  restoreCameras(saved){
+    for(const [i,pane] of this.panes.entries()){
+      const prior=saved?.[i];
+      if(!prior||!pane.ready||pane.element.hidden)continue;
+      const viewer=pane.viewer;
+      if(pane.preset!==prior.preset)this.orient(pane,prior.preset);
+      viewer.setCameraParameters({fov:prior.fov});
+      if(prior.slab)viewer.setSlab(prior.slab.near,prior.slab.far);
+      else if(this.bounds){
+        const {min,max}=this.bounds,d=2*Math.hypot(...max.map((x,k)=>x-min[k]));
+        viewer.setSlab(-d,d);
+      }
+      pane.fittedView=prior.fittedView;pane.fitBounds=prior.fitBounds;pane.projectionSize=prior.projectionSize;
+      viewer.setView(prior.view.slice());viewer.render();
+    }
+  }
+  focus(indices,padding=2.2){
+    if(!this.scene||!indices?.length)return;
+    const {atoms}=this.scene.frame;
+    const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+    for(const i of indices){
+      const atom=atoms[i];if(!atom||atom.virtual)continue;
+      for(const [k,x] of [atom.x,atom.y,atom.z].entries()){
+        min[k]=Math.min(min[k],x-padding);max[k]=Math.max(max[k],x+padding);
+      }
+    }
+    if(!Number.isFinite(min[0]))return;
+    const follow=this.follow;
+    try{
+      this.follow=null;
+      this.fit(this.panes[this.active],{min,max});
+    }finally{this.follow=follow;}
   }
   drawAxes(pane) {
     const q = pane.viewer.getView().slice(4, 8), [x, y, z, w] = q;
-    const key=q.join(",");
-    if(pane.axesView===key)return;
-    pane.axesView=key;
     const axes = [[1-2*(y*y+z*z), 2*(x*y+z*w)], [2*(x*y-z*w), 1-2*(x*x+z*z)], [2*(x*z+y*w), 2*(y*z-x*w)]];
     pane.element.querySelector(".axis-gizmo").innerHTML = axes.map(([dx, dy], index) => {
       const endX = 31 + 26*dx, endY = 46 - 26*dy, color = ["#db3434", "#259942", "#4964e9"][index];
@@ -296,7 +425,7 @@ class StructureViews {
   }
   drawSelection(pane) {
     if(pane.drawingSelection)return;
-    const viewer=pane.viewer,view=viewer.getView(),key=JSON.stringify([view,pane.preset,pane.canvas.clientWidth,pane.canvas.clientHeight]);
+    const viewer=pane.viewer,view=cameraView(viewer),key=JSON.stringify([view,pane.preset,pane.canvas.clientWidth,pane.canvas.clientHeight]);
     // Context recovery recreates label materials and resets sprite scales even
     // when the camera is unchanged. Reapply position/scale in that case.
     const labelMaterial=pane.atomLabels?.[0]?.label.sprite.material;
@@ -320,25 +449,41 @@ class StructureViews {
         const factor=labelScreenScale(2*radius/unitsPerPixel,fontSize,textWidth)/sampling;
         label.sprite.scale.set(factor,factor,1);
       }
-      let combined={vertexArr:[],normalArr:[],faceArr:[],color:0x004500,opacity:1};
-      const flush=()=>{if(combined.vertexArr.length)pane.markerShapes.push(viewer.addCustom(combined));combined={vertexArr:[],normalArr:[],faceArr:[],color:0x004500,opacity:1};};
+      // Two depth-tested bands keep the selected edge visible on dark atoms and white space.
+      // Batch each material separately and use a single, simpler band for large box selections.
+      const bands=[{color:StructureSelection.selectionColor,inner:0,outer:1}];
+      if(pane.markers?.length<=32)bands.push({color:0x103e43,inner:1,outer:1.4});
+      const flush=band=>{
+        if(band.mesh?.vertexArr.length)pane.markerShapes.push(viewer.addCustom(band.mesh));
+        band.mesh={vertexArr:[],normalArr:[],faceArr:[],color:band.color,opacity:1};
+      };
       for(const {atom,radius} of pane.markers||[]) {
         const delta=[camera.x-atom.x,camera.y-atom.y,camera.z-atom.z];
         const distance=pane.preset==='perspective'?Math.hypot(...delta):Infinity;
         const normal=Number.isFinite(distance)?delta:forward;
         const origin=viewer.modelToScreen(atom);
-        const unitsPerPixel=viewer.screenToModelDistance({x:origin.x+2.5,y:origin.y},atom);
-        if(combined.vertexArr.length>32000)flush();
-        const mesh=StructureSelection.outlineRing(atom,radius,normal,Math.min(radius*.12,unitsPerPixel),distance),offset=combined.vertexArr.length;
-        combined.vertexArr.push(...mesh.vertexArr);combined.normalArr.push(...mesh.normalArr);
-        combined.faceArr.push(...mesh.faceArr.map(i=>i+offset));
+        const pixel=viewer.screenToModelDistance({x:origin.x+1,y:origin.y},atom);
+        const width=Math.min(radius*.23,pixel*2.2);
+        const segments=radius<16*pixel?24:48;
+        for(const band of bands){
+          if(!band.mesh||band.mesh.vertexArr.length>32000)flush(band);
+          const mesh=StructureSelection.outlineRing(atom,radius,normal,width*band.outer,distance,segments,width*band.inner);
+          const offset=band.mesh.vertexArr.length;
+          band.mesh.vertexArr.push(...mesh.vertexArr);band.mesh.normalArr.push(...mesh.normalArr);
+          for(const index of mesh.faceArr)band.mesh.faceArr.push(index+offset);
+        }
       }
-      flush();
+      bands.forEach(flush);
       pane.markerView=key;viewer.render();
     } finally {pane.drawingSelection=false;}
   }
   updateSelection(selected) {
     if(!this.latest)return;
+    // Thousands of camera-facing rings would rebuild millions of vertices
+    // on every drag. Use the model's own atom colors for bulk selection.
+    if(this.scene?.frame?.protein||selected.length>256||this.latest[2]?.length>256){
+      this.renderScene(this.scene,selected);return;
+    }
     this.latest[2]=selected;
     const [frame,options]=this.latest;
     for(const pane of this.panes) {
@@ -350,26 +495,134 @@ class StructureViews {
     }
   }
   prepareSelection(pane,frame,options,selected) {
-    const visibleSet=new Set(this.visibleIndices);
-    pane.markers=selected.filter(i=>visibleSet.has(i)).map(i=>{
+    const visible=i=>this.rules[i]&&this.rules[i].visible!==false;
+    pane.markers=(selected.length>256?[]:selected.filter(i=>visible(i)&&!this.rules[i].noRing)).map(i=>{
       const atom=frame.atoms[i],rule=this.rules[i];
-      return {atom,radius:rule.style==='stick'?.19:StructureAppearance.radius(atom.elem)*options.scale*(rule.style==='ballstick'?.45:1)};
+      return {atom,radius:rule.markerRadius??(rule.style==='stick'?.19:StructureAppearance.radius(atom.elem)*(rule.scale??options.scale)*(rule.style==='ballstick'?.45:1))};
     });
     pane.measureShapes=[];
-    if(selected.length>=2&&selected.length<=4)for(let j=1;j<selected.length;j++) {
-      if(visibleSet.has(selected[j-1])&&visibleSet.has(selected[j]))pane.measureShapes.push(pane.viewer.addLine({start:frame.atoms[selected[j-1]],end:frame.atoms[selected[j]],color:'#075dce',linewidth:2}));
+    if(selected.length>=2&&selected.length<=4){
+      const image=options.measurePbc?StructureFields.image(frame,true):undefined;
+      const edges=StructureSelection.links(frame.atoms,selected,image);
+      for(const {from,to,start,end,dashed} of edges)if(visible(from)&&visible(to))
+        pane.measureShapes.push(pane.viewer.addLine({start,end,dashed,dashLength:.12,gapLength:.08,color:'#087d79',linewidth:2}));
     }
   }
-  setLighting(viewer, profile = StructureScene.lighting) {
-    // Match the studio shaders bundled by server.py, on screen and in exports.
-    const light = viewer.scene?.__lights?.[0];
-    if (light) { light.position.set(...profile.direction).normalize(); light.intensity = profile.intensity; }
-    viewer.setViewStyle({style: ""});
+  get cellColor() {
+    const color=this.scene?.options.cellStyle?.color;
+    return color&&color!=='auto'?color:this.dark?'#c6cbd2':'#333333';
+  }
+  drawCell(pane,vertices,style={}) {
+    const {viewer}=pane;
+    pane.cellLines=[];
+    for(let mask=0;mask<8;mask++)for(let k=0;k<3;k++)if(!(mask&(1<<k))){
+      const start=vertices[mask],end=vertices[mask|(1<<k)];
+      const length=Math.hypot(end.x-start.x,end.y-start.y,end.z-start.z);
+      if(length<1e-8)continue;
+      const segment=length/(Math.max(2,Math.min(80,Math.round(length/1.35)))-.36);
+      const spec={start,end,color:this.cellColor,dashed:style.dashed,dashLength:.64*segment,gapLength:.36*segment};
+      // WebGL only guarantees a one-pixel line. A tube has a reproducible
+      // physical diameter across platforms, zoom levels and export sizes.
+      const line=style.width>0?viewer.addCylinder({...spec,radius:style.width/2,fromCap:1,toCap:1}):
+        viewer.addLine({...spec,linewidth:1});
+      line.geo.lensFinish=6;
+      pane.cellLines.push(line);
+    }
+  }
+  // Reuse all atom buffers, solvent geometry and camera for purely visual edits.
+  changeMaterials({cellStyle,solvent}) {
+    if(!this.scene)return;
+    const before=this.scene.options;
+    const options=Object.freeze({...before,cellStyle:cellStyle||before.cellStyle,solvent:solvent||before.solvent});
+    this.scene=Object.freeze({...this.scene,options});
+    this.latest[1]=options;
+    for(const pane of this.panes){
+      if(pane.element.hidden||!pane.ready)continue;
+      if(cellStyle&&pane.cellLines?.length){
+        if(cellStyle.width!==before.cellStyle.width||cellStyle.dashed!==before.cellStyle.dashed){
+          for(const line of pane.cellLines)pane.viewer.removeShape(line);
+          this.drawCell(pane,this.cellVertices,cellStyle);
+        }else for(const line of pane.cellLines)line.updateStyle({color:this.cellColor});
+      }
+      if(solvent)for(const shape of pane.solventShapes||[])
+        shape.updateStyle({color:solvent.color,opacity:solvent.opacity});
+      pane.viewer.render();
+    }
+  }
+  setDark(dark) {
+    if (this.dark === dark) return;
+    this.dark = dark;
+    if(this.scene?.options.cellStyle&&this.scene.options.cellStyle.color!=='auto')return;
+    for (const pane of this.panes) {
+      if (pane.element.hidden || !pane.cellLines?.length) continue;
+      for (const line of pane.cellLines) line.updateStyle({color:this.cellColor});
+      pane.viewer.render();
+    }
+  }
+  setLighting(viewer, profile = StructureScene.lights.studio) {
+    const renderer = viewer.getRenderer();
+    renderer.atomLight = profile.material;
+    renderer.lensFinish = profile.finish;
+    viewer.scene?.__lights?.[0]?.position.set(...profile.direction).normalize();
+    const ao = profile.occlusion && !renderer.isWebGL1();
+    viewer.setViewStyle(ao ? {style:"ambientOcclusion", strength:profile.occlusion} : {style:""});
+  }
+  // Reuse the source atoms and classified oxygens. Only the continuous
+  // contour depends on the size of the displayed lattice.
+  changeRepeat(repeat) {
+    if(!this.scene)return;
+    const {frame}=this.scene;
+    const images=latticeImages.plan(frame,repeat);
+    const options=Object.freeze({...this.scene.options,repeat:images?.counts||latticeImages.single});
+    const scene=Object.freeze({...this.scene,options});
+    const layer=solventLayer.resample(this.solvent,options.solvent?.sigma,frame.atoms.length,images);
+    // Entering or leaving the safety fallback changes which atoms are drawn.
+    if(!!layer?.fallback!==!!this.solvent?.fallback){
+      this.renderScene(scene,this.latest[2]);return;
+    }
+    const updateGel=layer?.mesh!==this.solvent?.mesh;
+    this.solvent=layer;
+    this.scene=scene;
+    this.latest[1]=options;
+    this.images=images;
+    this.bounds=displayBounds(this.baseBounds,images,layer?.mesh);
+    for(const pane of this.panes){
+      if(pane.element.hidden||!pane.ready){pane.stale=true;continue;}
+      this.applyImages(pane);
+      if(updateGel){
+        for(const shape of pane.solventShapes)pane.viewer.removeShape(shape);
+        pane.solventShapes=solventLayer.draw(pane.viewer,layer,options.solvent);
+        pane.viewer.render();
+      }
+      this.fit(pane);
+    }
+  }
+  applyImages(pane) {
+    const key=this.images?.counts.join('x');
+    const changed=pane.repeatKey!==key;
+    if(changed||this.images){
+      pane.viewer.getRenderer().cellImages=this.images;
+      pane.repeatKey=key;
+    }
+    return changed;
+  }
+  changeLighting(light) {
+    if (!this.scene) return;
+    const lighting=StructureScene.lightingFor(light);
+    const options=Object.freeze({...this.scene.options,light,lighting});
+    this.scene=Object.freeze({...this.scene,options});
+    this.latest[1]=options;
+    // Only the light uniforms and the optional AO pass change. Reuse atom buffers and camera.
+    for (const pane of this.panes) {
+      if (pane.element.hidden || !pane.ready) continue;
+      this.setLighting(pane.viewer,lighting);
+      pane.viewer.render();
+    }
   }
   captureScene() {
     const pane=this.panes[this.active];
     this.commitResize(pane);
-    return Object.freeze({scene:this.scene,preset:pane.preset,fov:pane.viewer.fov,view:pane.viewer.getView().slice(),
+    return Object.freeze({scene:this.scene,preset:pane.preset,fov:pane.viewer.fov,view:cameraView(pane.viewer),
       width:pane.canvas.clientWidth,height:pane.canvas.clientHeight,
       pixelRatio:pane.canvas.querySelector('canvas').width/pane.canvas.clientWidth});
   }
@@ -386,7 +639,7 @@ class StructureViews {
       document.body.append(element);
       const canvas=element.querySelector('.export-canvas');
       canvas.style.width=width+'px';canvas.style.height=height+'px';
-      const viewer=$3Dmol.createViewer(canvas,{canvas:document.createElement('canvas'),row:0,col:0,rows:1,cols:1,backgroundColor:'#ffffff',backgroundAlpha:0,antialias:true,orthographic:true,disableFog:true,nomouse:true,manualResize:true});
+      const viewer=$3Dmol.createViewer(canvas,{canvas:document.createElement('canvas'),row:0,col:0,rows:1,cols:1,backgroundColor:'#000000',backgroundAlpha:0,antialias:true,orthographic:true,disableFog:true,nomouse:true,manualResize:true});
       const pane={element,canvas,viewer,preset:'xz',ready:false};
       const exporter=Object.create(StructureViews.prototype);
       Object.assign(exporter,{panes:[pane],onAtom:()=>{},active:0});
@@ -399,110 +652,191 @@ class StructureViews {
     pane.viewer.setProjection(pane.preset==='perspective'?'perspective':'orthographic');
     pane.viewer.setCameraParameters({fov:capture.fov});
     pane.viewer.setView(capture.view.slice());
-    pane.viewer.setBackgroundColor('#ffffff',0);pane.viewer.render();
+    // A premultiplied transparent clear must be transparent black. The
+    // output canvas adds a white background only after surface blending.
+    pane.viewer.setBackgroundColor('#000000',0);pane.viewer.render();
     exporter.drawSelection(pane);
     return pane;
   }
-  // The pinned renderer can update sphere centers in its existing vertex buffers.
-  // Bond topology and text/measurement geometry still use the full render path.
-  updateSphereCoordinates(pane, frame, topology, vertices) {
-    const previous=pane.sphereFrame;
-    if(!previous || previous.topology!==topology || pane.markers.length)return false;
-    if(pane.viewer.renderer.isLost())return false;
-    const {model, atoms, cellBuffer, cellEdges}=previous;
-    for(let index=0;index<atoms.length;index++) {
-      const source=frame.atoms[this.visibleIndices[index]];
-      const {x,y,z}=source, atom=atoms[index];
-      atom.x=x;atom.y=y;atom.z=z;
-      atom.intersectionShape?.sphere[0]?.center.set(x,y,z);
-    }
-    if(!model.syncSpherePositions())return false;
-    if(cellBuffer) {
-      const positions=cellBuffer.geometryGroups[0].vertexArray;
-      for(let edge=0;edge<cellEdges.length;edge++) {
-        const {x,y,z}=vertices[cellEdges[edge]];
-        const offset=edge*3;
-        positions[offset]=x;positions[offset+1]=y;positions[offset+2]=z;
+  // All visible panes use the same model data. Keep camera and renderer state per pane.
+  prepareModel(frame,options,rules) {
+    const groups=new Map(),palettes=new Map(),lines=[];
+    const molecular=frame.bonded?[]:null;
+    const styles=options.labData?.colors||options.labData?.sizes?[]:null;
+    let assignBonds=false;
+    this.visibleIndices=[];
+    for(let index=0;index<rules.length;index++){
+      const rule=rules[index];
+      if(!rule.visible)continue;
+      const {elem,x,y,z}=frame.atoms[index];
+      const highlight=rule.color??options.ions?.marks.get(index);
+      const key=styles?null:rule.style+'|'+rule.palette+'|'+rule.scale+'|'+elem+'|'+(highlight??'');
+      let group=groups.get(key);
+      if(!group){
+        if(!palettes.has(rule.palette))palettes.set(rule.palette,StructureAppearance.palette(rule.palette,$3Dmol.elementColors));
+        const symbol=elem==='D'||elem==='T'?'H':elem;
+        const color=highlight??palettes.get(rule.palette)[symbol]??0xff1493;
+        const radius=StructureAppearance.radius(symbol)*(rule.scale??options.scale);
+        const style=rule.style==='sphere'?{sphere:{radius,color}}:rule.style==='stick'?{stick:{radius:.16,color}}:{sphere:{radius:radius*.45,color},stick:{radius:.10,color}};
+        if(style.stick&&rule.sizeFactor)style.stick.radius*=rule.sizeFactor;
+        group={style,members:styles?null:new Set()};
+        if(options.ions?.marks.has(index)&&elem==='O')style.sphere={radius:rule.markerRadius,color};
+        if(!styles)groups.set(key,group);
+        if(rule.style!=='sphere')assignBonds=true;
       }
-      cellBuffer.verticesNeedUpdate=true;
+      this.visibleIndices.push(index);
+      if(molecular){
+        molecular.push({...frame.atoms[index],index,style:{...group.style}});
+        continue;
+      }
+      if(styles)styles.push(group.style);
+      else group.members.add(lines.length);
+      lines.push(`${elem} ${x} ${y} ${z}`);
     }
-    pane.viewer.show();
-    return true;
+    if(molecular){
+      StructureProtein.visibleConnectivity(molecular,rules,frame.atoms.length);
+      return {atoms:molecular};
+    }
+    return {xyz:`${lines.length}\n\n${lines.join("\n")}\n`,groups,styles,assignBonds};
   }
   render(frame, options, selected, reset) {
+    this.images=latticeImages.plan(frame,options.repeat);
+    const extentChanged=sceneExtentChanged(this.latest?.[1],options);
     this.latest = [frame, options, selected];
     this.follow = options.follow || null;
-    const rules=frame.atoms.map((atom,index)=>options.display?.resolve(atom,index,options)||{...options,visible:true});
-    this.rules=rules;
-    this.visibleIndices=rules.flatMap((rule,index)=>rule.visible?[index]:[]);
-    const hydrogenBonds = options.hbonds ? StructureGeometry.hydrogenBonds(frame)
-      .filter(b=>rules[b.donor]?.visible && rules[b.hydrogen]?.visible && rules[b.acceptor]?.visible) : [];
-
-    const vertices = options.cell && frame.cell ? Array.from({length:8}, (_,mask) => Object.fromEntries(["x","y","z"].map((axis,j) => [axis, frame.cell.reduce((sum,v,k) => sum + ((mask>>k)&1)*v[j], 0)]))) : [];
-    this.bounds = {min:[Infinity,Infinity,Infinity], max:[-Infinity,-Infinity,-Infinity]};
-    for (const atom of [...this.visibleIndices.map(i=>frame.atoms[i]), ...vertices]) {
-      const radius = atom.elem ? StructureAppearance.radius(atom.elem)*options.scale : 0;
-      ["x","y","z"].forEach((axis,i) => { this.bounds.min[i] = Math.min(this.bounds.min[i], atom[axis]-radius); this.bounds.max[i] = Math.max(this.bounds.max[i], atom[axis]+radius); });
-    }
-    if(!Number.isFinite(this.bounds.min[0]))this.bounds={min:[-1,-1,-1],max:[1,1,1]};
-    const palettes=new Map();
-    const styles=new Map();
-    const styleFor=index=>{
-      const atom=frame.atoms[index],rule=rules[index];
-      const key=`${atom.elem}:${rule.style}:${rule.palette}`;
-      if(!styles.has(key)) {
-        if(!palettes.has(rule.palette))palettes.set(rule.palette,StructureAppearance.palette(rule.palette,$3Dmol.elementColors));
-        const color=palettes.get(rule.palette)[atom.elem]??0xff1493;
-        const radius=StructureAppearance.radius(atom.elem)*options.scale;
-        styles.set(key,rule.style==='sphere'?{sphere:{radius,color}}:
-          rule.style==='stick'?{stick:{radius:.16,color}}:{sphere:{radius:radius*.45,color},stick:{radius:.10,color}});
+    // Keep per-atom rules small even for assemblies with hundreds of thousands of atoms.
+    const defaults={style:options.style,palette:options.palette,scale:options.scale,labels:options.labels};
+    const rules=frame.atoms.map((atom,index)=>options.display?.resolve(atom,index,defaults)||{...defaults,visible:true});
+    const cn=options.cn,local=options.local;
+    for(let i=0;i<rules.length;i++){
+      const rule=rules[i];
+      if(frame.atoms[i].virtual||options.volume?.atoms===false){rule.visible=false;continue;}
+      if(options.volume?.visible&&rule.style==='sphere'&&!options.display?.overrides.get(i)?.scale)rule.scale*=.27;
+      if(cn){
+        const {filter,only}=options.coordination;
+        const match=cn.active[i]&&(filter==null||cn.counts[i]===filter);
+        if(match)rule.color=StructureSpatial.color(cn.counts[i]);
+        else if(only)rule.visible=false;
+        else {rule.color=this.dark?0x545d6a:0xbdc5cc;rule.scale*=.74;}
       }
-      return styles.get(key);
+      if(local&&!frame.protein&&!local.members.has(i)){
+        if(local.only)rule.visible=false;
+        else {rule.color=this.dark?0x535e69:0xc2cad0;rule.scale*=.6;}
+      }
+    }
+    if(options.labData)StructureFieldRender.apply(options.labData,rules,frame);
+    if(selected.length>256){
+      for(const i of selected){
+        if(!rules[i])continue;
+        // A large selection is painted without thousands of extra rings.
+        // The displayed CN must continue to match its color key.
+        if(options.labData?.colors||cn?.active[i]&&(options.coordination.filter==null||options.coordination.filter===cn.counts[i]))
+          rules[i].scale*=1.08;
+        else rules[i].color=StructureSelection.selectionColor;
+      }
+    }
+    if(options.ions)rules.forEach((rule,i)=>{
+      if(!options.ions.marks.has(i)){
+        if(options.water.only)rules[i]={...rule,visible:false};
+      }else if(frame.atoms[i].elem==='O'){
+        const markerRadius=StructureAppearance.radius('O')*(rule.scale??options.scale)*(rule.style==='sphere'?1.12:.65);
+        rules[i]={...rule,markerRadius};
+      }
+    });
+    this.solvent=solventLayer.prepare(frame,rules,options,this.images);
+    this.rules=rules;
+    const protein=frame.protein&&options.protein?StructureProtein.prepare(frame,options,rules,selected):null;
+    const modelData=protein||this.prepareModel(frame,options,rules);
+    if(protein)this.visibleIndices=protein.indices;
+    this.bonds=options.hbonds?StructureGeometry.visibleBonds(frame,rules,local):null;
+    const hydrogenBonds=this.bonds?.lines||[];
+
+    const vertices = (options.cell||options.volume) && frame.cell ? Array.from({length:8}, (_,mask) => Object.fromEntries(["x","y","z"].map((axis,j) => [axis, frame.cell.reduce((sum,v,k) => sum + ((mask>>k)&1)*v[j], 0)]))) : [];
+    this.bounds = {min:[Infinity,Infinity,Infinity], max:[-Infinity,-Infinity,-Infinity]};
+    const includePoint=(atom,scale)=>{
+      const radius=atom.elem?StructureAppearance.radius(atom.elem)*scale:0;
+      ["x","y","z"].forEach((axis,i) => { this.bounds.min[i] = Math.min(this.bounds.min[i], atom[axis]-radius); this.bounds.max[i] = Math.max(this.bounds.max[i], atom[axis]+radius); });
     };
-    const assignBonds=this.visibleIndices.some(index=>rules[index].style!=="sphere");
-    const onAtom=atom=>this.onAtom(this.visibleIndices[atom.index]);
-    const sphereOnly=!assignBonds && this.visibleIndices.length>0 && !options.labels &&
-      !options.hbonds && !selected.length && !this.follow;
-    // Styles are resolved by element and per-atom overrides, with source order
-    // matched by index. Any change in the visible composition rebuilds the model.
-    const topology=sphereOnly ? JSON.stringify([options.scale,Boolean(vertices.length),
-      this.visibleIndices.map(index=>[frame.atoms[index].elem,rules[index].palette])]) : null;
+    for(const index of this.visibleIndices)includePoint(frame.atoms[index],rules[index].scale??options.scale);
+    this.cellVertices=vertices;
+    vertices.forEach(includePoint);
+    const extras=options.labData?StructureFieldRender.prepare(options.labData,frame,this.visibleIndices,rules,this.dark,includePoint):null;
+    if(options.volume&&!this.solvent?.mesh&&vertices.length&&this.visibleIndices.length<10000){
+      const points=vertices.map(a=>[a.x,a.y,a.z]);
+      for(const i of this.visibleIndices){
+        const a=frame.atoms[i],r=StructureAppearance.radius(a.elem)*(rules[i].scale??options.scale);
+        for(let mask=0;mask<8;mask++)points.push([a.x,a.y,a.z].map((n,k)=>n+(mask>>k&1?r:-r)));
+      }
+      this.bounds.points=points;
+    }
+    if(!Number.isFinite(this.bounds.min[0])){
+      // A water-only view with hidden cell edges has no atom bounds.
+      if(this.solvent?.mesh){
+        const [x,y,z]=this.solvent.points;
+        includePoint({x,y,z});
+      }else this.bounds={min:[-1,-1,-1],max:[1,1,1]};
+    }
+    this.bounds.fullScene=true;
+    this.baseBounds=this.bounds;
+    this.bounds=displayBounds(this.baseBounds,this.images,this.solvent?.mesh);
     for (const pane of this.panes) {
-      if (pane.element.hidden) continue;
-      if (!pane.viewer) this.initializePane(pane);
+      if (pane.element.hidden) { pane.stale = true; continue; }
       const viewer = pane.viewer;
+      // A full-scene fit should still encompass newly shown side chains,
+      // solvent and hydrogens. Leave playback, focused sites and user
+      // zoom/rotation/pan alone.
+      const refit=extentChanged&&!this.comparison&&pane.fitBounds?.fullScene&&atFittedView(pane);
       const initialize = !pane.ready;
-      if(!reset && !initialize && topology && this.updateSphereCoordinates(pane,frame,topology,vertices))continue;
-      pane.sphereFrame=null;
+      const wrapped = Boolean(options.wrap);
+      const wrapChanged = !initialize && pane.wrapped !== wrapped;
+      const repeatChanged=this.applyImages(pane);
       this.setLighting(viewer, options.lighting);
       pane.drawingSelection=true;
       pane.markers=[];pane.markerShapes=[];pane.markerView=null;
-      viewer.removeAllModels(); viewer.removeAllShapes(); viewer.removeAllLabels();
-      const cellEdges=[];
-      let model, cellBuffer;
+      viewer.removeAllModels(); viewer.removeAllShapes();
+      // removeAllLabels() submits a full empty frame, even with no labels.
+      if(pane.atomLabels?.length)viewer.removeAllLabels();
       if(this.visibleIndices.length) {
-        // Use the already parsed coordinates, avoiding an XYZ round trip and
-        // repeated selection passes for element groups in every viewport.
-        model=viewer.addModel();
-        model.addAtoms(this.visibleIndices.map((originalIndex,index)=>{
-          const {elem,x,y,z}=frame.atoms[originalIndex];
-          return {elem,atom:elem,x,y,z,index,hetflag:true,properties:{},style:styleFor(originalIndex)};
-        }));
-        if(assignBonds)model.assignBonds();
-        model.setClickable({},true,onAtom);
-      }
-      if (options.cell && frame.cell) {
-        // GLShape.addLine fills the edge index buffer. The renderer draws
-        // that buffer only in wireframe mode, as in viewer.addLine().
-        const cell=viewer.addShape({color:"#333333",linewidth:1,wireframe:true});
-        for (let mask=0; mask<8; mask++) for (let k=0; k<3; k++) if (!(mask & (1<<k))) {
-          const end=mask | (1<<k);
-          cellEdges.push(mask,end);
-          cell.addLine({start:vertices[mask],end:vertices[end]});
+        if(modelData.atoms) {
+          const model=viewer.addModel();
+          model.addAtoms(modelData.atoms);
+          model.setClickable({},true,atom=>this.onAtom(this.visibleIndices[atom.index]));
+        } else {
+          const {xyz,groups,styles,assignBonds}=modelData;
+          const model = viewer.addModel(xyz, "xyz", {assignBonds});
+          model.selectedAtoms({}).forEach((atom,index)=>{
+            atom.index=index;
+            // Continuous fields may give every atom its own RGB and radius.
+            // Assign in one linear pass instead of one selection per style.
+            if(styles)atom.style=styles[index];
+          });
+          if(!styles)viewer.setStyle({},{});
+          // 3Dmol checks index arrays linearly for every atom. Set membership
+          // keeps each style pass linear, including for large water boxes.
+          for(const {style,members} of groups.values()){
+            viewer.setStyle({predicate:atom=>members.has(atom.index)},style);
+          }
+          model.setClickable({},true,atom=>this.onAtom(this.visibleIndices[atom.index]));
         }
-        cellBuffer=cell.finalize();
       }
+      if(extras)StructureFieldRender.draw(viewer,extras);
+      if(options.volume)StructureIsoSurface.draw(viewer,frame,options.volume);
+      if(options.volume?.plane){
+        const {axis,depth}=options.volume.plane;
+        const corners=StructureDensity.planeCorners(frame.cell,axis,depth);
+        for(const [i,p] of corners.entries()){
+          viewer.addCylinder({start:p,end:corners[(i+1)%4],radius:.016,color:0x0da79a});
+        }
+      }
+      pane.solventShapes=solventLayer.draw(viewer,this.solvent,options.solvent);
+      pane.cellLines=[];
+      if(options.cell&&frame.cell)this.drawCell(pane,vertices,options.cellStyle);
       for (const bond of hydrogenBonds) {
+        if(hydrogenBonds.length>180){
+          const pos=([x,y,z])=>({x,y,z});
+          viewer.addLine({start:pos(bond.start),end:pos(bond.end),dashed:true,dashLength:.15,gapLength:.12,color:0x3699ae});
+          continue;
+        }
         const length = Math.hypot(...bond.end.map((x,i)=>x-bond.start[i]));
         const steps = Math.max(2, Math.ceil(length / 0.16));
         for(let i=0;i<steps;i+=2) {
@@ -511,9 +845,10 @@ class StructureViews {
         }
       }
       pane.atomLabels=[];
-      if(options.labels)this.visibleIndices.forEach(i=>{
+      this.visibleIndices.forEach(i=>{
+        if(!rules[i].labels)return;
         const atom=frame.atoms[i],rule=rules[i];
-        const radius=rule.style==='stick'?.19:StructureAppearance.radius(atom.elem)*options.scale*(rule.style==='ballstick'?.45:1);
+        const radius=rule.markerRadius??(rule.style==='stick'?.19:StructureAppearance.radius(atom.elem)*(rule.scale??options.scale)*(rule.style==='ballstick'?.45:1));
         // Rasterize above device resolution, then shrink the sprite to keep
         // the same screen size. A 13px texture was enlarged on Retina screens.
         const sampling=Math.max(3,Math.ceil(globalThis.devicePixelRatio||1));
@@ -524,19 +859,20 @@ class StructureViews {
       });
       this.prepareSelection(pane,frame,options,selected);
       pane.ready = true;
+      pane.wrapped = wrapped;
       if (reset || initialize) this.orient(pane, pane.preset);
-      else if (this.follow) {
-        const camera = viewer.getView();
-        camera.splice(0,3,-this.follow.x,-this.follow.y,-this.follow.z);
-        viewer.setView(camera);
+      // Folding periodic images moves the displayed bounds, so the old
+      // rotation center can lie far outside the cell. Refit once per toggle.
+      else if (wrapChanged||repeatChanged||refit) this.fit(pane);
+      else if(this.follow){
+        const view=cameraView(viewer);
+        view.splice(0,3,-this.follow.x,-this.follow.y,-this.follow.z);
+        viewer.setView(view);
       }
+      // render() keeps the current camera. Calling setView() on every
+      // unchanged frame would draw the cleared viewport before the atoms.
       pane.drawingSelection=false;pane.markerView=null;
-      viewer.render();
-      this.drawSelection(pane);
-      if(topology && viewer.renderer.supportedExtensions().supportsImposters &&
-         typeof model.syncSpherePositions==='function') {
-        pane.sphereFrame={topology,model,atoms:model.selectedAtoms({}),cellBuffer,cellEdges};
-      }
+      if (!pane.element.hidden) { viewer.render(); this.drawSelection(pane); }
     }
   }
 }

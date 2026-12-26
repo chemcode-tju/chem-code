@@ -1,6 +1,6 @@
 import {escapeHtml as escape} from './core.mjs';
 import {fileIcon} from './file-actions.mjs';
-import {getFileBlob, isStructureName, isStreamableStructure} from './structure-links.mjs';
+import {getFileBlob, isDumpStructure, isStructureName, isStreamableStructure, topologyCandidates} from './structure-links.mjs';
 import {t} from './i18n.mjs';
 import {fileMessage as message, renderFilePreview, showSlowDirectoryRead} from './file-preview.mjs';
 
@@ -356,7 +356,13 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
       const {filename:name} = eye.dataset;
       const relative = eye.dataset.fileStructure;
       const trajectory = isStreamableStructure(name) ? {name, url:url('trajectory', {path:relative})} : null;
-      if (trajectory && /\.(?:lammpstrj|dump)$/i.test(name)) trajectory.companionsUrl = url('companions', {path:relative});
+      if (trajectory && isDumpStructure(name)) {
+        trajectory.companionsUrl = url('companions', {path:relative});
+      }
+      if (trajectory && /\.(?:xtc|trr)$/i.test(name)) {
+        const visibleFiles = Array.from(layout.querySelectorAll('[data-file][data-entry]'), item=>item.dataset.entry);
+        trajectory.topologies = topologyCandidates(relative, visibleFiles);
+      }
       viewer.open(name, ({signal}) => getFileBlob(href, {signal}), {key:href, title:`${source} · ${path}`, trajectory});
       return;
     }
