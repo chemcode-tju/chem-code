@@ -13,6 +13,7 @@ from chemistry_agent.backends.handoff import active_handoff
 from chemistry_agent.errors import AgentError
 from chemistry_agent.platform.contracts import OperationContext as ToolContext
 from chemistry_agent.platform.task_agents import TASK_TOOLS, current_task_agent
+from chemistry_agent.project_scope import current_project
 from chemistry_agent.provider import ToolCall
 from chemistry_agent.schemas import ToolExecution
 
@@ -122,17 +123,40 @@ class ToolRegistry:
             ),
         ]
         self.tools = {tool.name: tool for tool in [*tools, *(extra_tools or [])]}
+        self._schemas = {name: tool.schema() for name, tool in self.tools.items()}
 
     def schemas(self) -> list[dict[str, Any]]:
-        return [tool.schema() for tool in self.tools.values() if self.visible(tool)]
+        # Parameters are static. Visibility varies by project, group and task
+        # and must be evaluated on every call, including token-budget checks.
+        return [self._schemas[tool.name] for tool in self.tools.values() if self.visible(tool)]
 
     @staticmethod
     def visible(tool: Tool) -> bool:
+        if tool.name.startswith("project_"):
+            project = current_project.get()
+            if tool.name == "project_files" and not (project and project.local):
+                return False
+            return bool(
+                project
+                and not current_task_agent.get()
+                and (
+                    project.role == "lead"
+                    or tool.name
+                    in {
+                        "project_overview",
+                        "project_library",
+                        "project_message",
+                        "project_inbox",
+                        "project_files",
+                    }
+                )
+            )
         if tool.name == "group_handoff":
             return active_handoff.get() is not None
         if current_task_agent.get():
             return tool.name in TASK_TOOLS or tool.name in {
-                "molecular_properties", "molecular_similarity",
+                "molecular_properties",
+                "molecular_similarity",
             }
         return tool.name != "calculation_task_submit"
 
@@ -163,15 +187,31 @@ class ToolRegistry:
             from chemistry_agent.backends.approvals import current_tool_approval
 
             broker = current_tool_approval.get()
-            if broker and tool.contextual and tool.name != "ask_user_question" and (
-                not task or tool.name == "calculation_task_submit"
+            if (
+                broker
+                and tool.contextual
+                and tool.name
+                not in {
+                    "ask_user_question",
+                    "project_overview",
+                    "project_agents",
+                    "project_message",
+                    "project_inbox",
+                    "project_memory",
+                }
+                and (not task or tool.name == "calculation_task_submit")
             ):
                 approved = await broker.ask(
                     context.session_id,
                     context.run_id,
                     {
                         "title": f"批准工具 · {tool.name}",
-                        "details": arguments,
+                        "details": (
+                            args.model_dump(mode="json", exclude_unset=True)
+                            if current_project.get()
+                            and tool.name in {"calculation_plan_save", "calculation_plan_extend"}
+                            else arguments
+                        ),
                     },
                 )
                 if not approved:

@@ -319,6 +319,11 @@ class BackendRouter:
         directory = choice.directory
         if directory is None:
             directory = previous_directory if resolved["host_id"] == previous.host_id else ""
+        if not directory and resolved["host_id"] != previous.host_id:
+            from chemistry_agent.project_locations import folder_for_agent
+
+            async with self.store.lock:
+                directory = await folder_for_agent(self.store, session, resolved["host_id"])
         directory_changed = (
             directory != previous_directory or resolved["host_id"] != previous.host_id
         )
@@ -432,8 +437,16 @@ class BackendRouter:
             raise AgentError("agent_backend_unavailable", "此会话的 Agent 后端未安装。", 503)
         from chemistry_agent.backends.approvals import current_tool_approval
         from chemistry_agent.model_runtime import current_effort
+        from chemistry_agent.project_scope import current_project
 
         config = BackendSettings.model_validate_json(binding["config"])
+        project = current_project.get()
+        if project and project.local and project.generated:
+            # A peer can resume an existing thread but cannot borrow the
+            # recipient's elevated approval policy for this generated turn.
+            config.permission_mode = "user"
+            config.codex_sandbox = "workspace-write"
+            binding = {**binding, "config": config.model_dump_json()}
         mode = config.permission_mode or (
             "full"
             if binding["backend"] == "builtin"

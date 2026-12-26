@@ -236,11 +236,18 @@ async def sidebar_activity(request: Request) -> dict:
             "s.active_run_id IS NOT NULL FROM sessions s "
             "LEFT JOIN project_sessions m ON m.session_id=s.id "
             "WHERE s.owner_id IS ? AND NOT EXISTS (SELECT 1 FROM task_agent_sessions t "
-            "WHERE t.session_id=s.id) ORDER BY s.id", (owner,),
+            "WHERE t.session_id=s.id) ORDER BY s.id",
+            (owner,),
         ) as cursor:
             sessions = [tuple(row) for row in await cursor.fetchall()]
         async with store.db.execute(
-            "SELECT id,name FROM projects WHERE owner_id IS ? ORDER BY id", (owner,)
+            "SELECT p.id,p.name,l.revision,(SELECT count(*) FROM chat_requests q "
+            "JOIN project_threads t ON t.session_id=q.session_id WHERE t.project_id=p.id "
+            "AND q.status='queued'),(SELECT count(*) FROM agent_approvals a "
+            "JOIN project_threads t ON t.session_id=a.session_id WHERE t.project_id=p.id "
+            "AND a.state='pending') FROM projects p LEFT JOIN project_leads l "
+            "ON l.project_id=p.id WHERE p.owner_id IS ? ORDER BY p.id",
+            (owner,),
         ) as cursor:
             projects = [tuple(row) for row in await cursor.fetchall()]
     version = hashlib.sha256(json.dumps([sessions, projects]).encode()).hexdigest()
@@ -276,25 +283,14 @@ async def attention(request: Request) -> dict:
             "SELECT a.session_id,a.id,'approval' FROM agent_approvals a JOIN sessions s ON "
             "s.id=a.session_id "
             "WHERE s.owner_id IS ? AND a.state='pending' UNION ALL "
-            "SELECT s.id,json_extract(m.payload,'$.content'),'question' FROM sessions s "
-            "JOIN messages m "
-            "ON m.session_id=s.id WHERE s.owner_id IS ? AND "
-            "json_extract(m.payload,'$.role')='tool' "
-            "AND instr(m.payload,'awaiting_user')>0 AND m.seq>(SELECT MAX(seq) FROM messages u "
-            "WHERE u.session_id=s.id AND json_extract(u.payload,'$.role')='user') "
-            "AND NOT EXISTS(SELECT 1 FROM chat_requests q WHERE q.session_id=s.id AND "
-            "q.status IN ('queued','running'))",
+            "SELECT s.id,p.question_id,'question' FROM sessions s "
+            "JOIN pending_chat_questions p ON p.session_id=s.id WHERE s.owner_id IS ?",
             (owner, owner, owner),
         ) as cursor,
     ):
         for session, key, kind in await cursor.fetchall():
             if session not in sessions:
                 continue
-            if kind == "question":
-                data = json.loads(key)
-                if not isinstance(data, dict) or not data.get("question_id"):
-                    continue
-                key = data["question_id"]
             items.append({"session": session, "title": sessions[session], "kind": kind, "id": key})
     if state.settings.automation_enabled and not state.settings.auth_enabled:
         try:

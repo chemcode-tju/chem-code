@@ -11,6 +11,7 @@ from chemistry_agent.model_runtime import ModelScope, current_model_scope
 from chemistry_agent.platform.contracts import Delivery, DeliveryResult
 from chemistry_agent.platform.event_context import build_wakeup_message
 from chemistry_agent.platform.task_agents import current_task_agent
+from chemistry_agent.project_scope import current_project
 from chemistry_agent.runtime.shell import shell_grant
 from chemistry_agent.store import utc_now
 
@@ -45,7 +46,7 @@ class ChatAgentAdapter:
                 "UPDATE sessions SET updated_at=? WHERE id=?", (utc_now(), session)
             )
         scope = current_model_scope.set(ModelScope(delivery.owner_id))
-        tokens = []
+        tokens = [(current_project, current_project.set(None))]
         try:
             _, config = plans.provider.configuration()
             plans.provider.select_model(
@@ -59,11 +60,23 @@ class ChatAgentAdapter:
                 if n["id"] in {e["node_id"] for e in evidence}
             }
             hosts.discard(None)
-            tokens = [
-                (shell_grant, shell_grant.set(next(iter(hosts)) if len(hosts) == 1 else None)),
-            ]
+            tokens.append(
+                (shell_grant, shell_grant.set(next(iter(hosts)) if len(hosts) == 1 else None))
+            )
             message = build_wakeup_message(plan, delivery.event["id"], payload)
             task = current_task_agent.get()
+            if not task and isinstance(plans.agent, BackendRouter):
+                from chemistry_agent.project_dispatch import turn_scope
+
+                current_project.set(
+                    await turn_scope(
+                        plans.store,
+                        session,
+                        delivery.owner_id,
+                        delivery.owner_id is None and not plans.chat.service.settings.auth_enabled,
+                        False,
+                    )
+                )
             if task:
                 preset = plan["task_agents"][task.node_id]
                 message += (

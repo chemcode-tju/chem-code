@@ -35,7 +35,19 @@ def test_shared_mode_has_no_calculation_tools(settings_factory):
             "memory_save",
             "memory_compare",
             "workspace_publish",
+            "project_overview",
+            "project_memory",
+            "project_delegate",
+            "project_library",
+            "project_message",
+            "project_inbox",
+            "project_agents",
+            "project_files",
         }
+        assert not any(
+            item["function"]["name"].startswith("project_")
+            for item in app.state.agent.registry.schemas()
+        )
         assert client.get("/api/automation/status").status_code in {401, 403}
 
 

@@ -88,6 +88,23 @@
     </header>
 
     <div class="chat-workspace">
+    <nav id="project-context" aria-label="当前项目" hidden>
+      <button id="project-open" type="button" class="quiet-button" aria-haspopup="dialog" aria-controls="project-dialog" title="项目概览">
+        <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-folder-open"/></svg>
+        <span id="project-context-name" data-no-i18n></span>
+        <span id="project-activity"></span>
+        <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-down"/></svg>
+      </button>
+      <button id="project-return" type="button" class="quiet-button" title="返回主对话" aria-label="返回主对话">
+        <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-left"/></svg>
+        <span>主对话</span>
+      </button>
+      <button id="project-delegate" type="button" class="quiet-button" aria-haspopup="dialog" aria-controls="project-dialog" title="新建子任务" aria-label="新建子任务">
+        <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-plus"/></svg>
+        <span>子任务</span>
+      </button>
+      <span id="project-execution" class="project-meta" data-no-i18n hidden></span>
+    </nav>
     <div class="chat-scroll" id="chat-scroll">
       <div class="content-frame">
         <section id="conversation" class="conversation" aria-label="对话消息" aria-live="polite" aria-relevant="additions text" hidden></section>
@@ -629,7 +646,130 @@
       <button class="quiet-button" type="button" id="compact-context" hidden>立即压缩历史</button>
     </details>
   </dialog>
-  <dialog id="project-dialog" aria-labelledby="project-dialog-title"><form id="project-form"><h2 id="project-dialog-title">新建项目</h2><label for="project-name">项目名称</label><input id="project-name" maxlength="80" required autocomplete="off"><div class="dialog-actions"><button id="delete-project" type="button" hidden>删除文件夹</button><button id="cancel-project" type="button">取消</button><button class="primary" type="submit">保存</button></div><p id="project-error" role="alert"></p></form></dialog>
+  <dialog id="project-dialog" aria-labelledby="project-dialog-title">
+    <header>
+      <h2 id="project-dialog-title">新建项目</h2>
+      <button id="project-refresh" type="button" class="icon-button toolbar-button" title="刷新项目" aria-label="刷新项目" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-refresh"/></svg></button>
+      <button id="project-close" type="button" class="icon-button toolbar-button" title="关闭" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button>
+    </header>
+    <p id="project-loading" role="status" hidden>正在读取项目…</p>
+    <section id="project-overview" hidden>
+      <div class="project-actions-row">
+        <h3 id="project-heading" data-no-i18n></h3>
+        <button type="button" id="project-edit" class="quiet-button"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-pencil"/></svg>项目设置</button>
+      </div>
+      <p id="project-goal-preview"></p>
+      <p id="project-location-preview" class="project-meta" data-no-i18n></p>
+      <div class="project-actions-row project-shortcuts">
+        <button type="button" id="project-main" class="secondary"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chat"/></svg>主对话</button>
+        <button type="button" id="project-memory-edit" class="quiet-button"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-memory"/></svg>项目记忆</button>
+        <button type="button" id="project-inbox" class="quiet-button">线程消息</button>
+      </div>
+      <div class="project-actions-row">
+        <h3 id="project-threads-title">子任务</h3>
+        <button type="button" id="project-add-thread" class="primary"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-plus"/></svg>新建子任务</button>
+      </div>
+      <div id="project-threads" aria-labelledby="project-threads-title"></div>
+    </section>
+    <form id="project-form" hidden>
+      <label for="project-name">项目名称</label>
+      <input id="project-name" maxlength="80" required autocomplete="off">
+      <label id="project-enable-row" class="project-option" hidden>
+        <input id="project-enable" type="checkbox">
+        <span>启用主对话<small>新建一个主对话，保留已有对话。</small></span>
+      </label>
+      <div id="project-fields">
+        <div id="project-position">
+          <label for="project-host">项目主机</label>
+          <select id="project-host"><option value="local">本机</option></select>
+          <label for="project-directory">项目目录（可选）</label>
+          <div class="project-directory-row">
+            <input id="project-directory" maxlength="2048" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="留空使用独立项目目录">
+            <button id="project-browse" type="button" class="secondary" aria-haspopup="dialog" aria-controls="folder-dialog" aria-expanded="false" hidden>浏览</button>
+          </div>
+          <p id="project-location-note" class="project-hint" hidden>更改位置只影响后续工作，不会移动已有文件或切换主对话的 Agent。</p>
+        </div>
+        <div id="project-instructions-row" hidden>
+          <label for="project-instructions">自定义指令（可选）</label>
+          <textarea id="project-instructions" rows="3" maxlength="4000" placeholder="例如，汇报吸附能时注明参考态和构型编号。"></textarea>
+        </div>
+        <label id="project-review-row" class="project-option" hidden>
+          <input id="project-review" type="checkbox">
+          <span>自动汇总子任务<small>调用主模型只读汇总。关闭后仍会收到子任务回报。</small></span>
+        </label>
+      </div>
+      <div class="dialog-actions">
+        <button id="delete-project" type="button" class="quiet-button" hidden>删除文件夹</button>
+        <button id="cancel-project" type="button" class="quiet-button">取消</button>
+        <button class="primary" id="project-save" type="submit">保存</button>
+      </div>
+    </form>
+    <form id="project-memory-form" hidden>
+      <h3 id="project-memory-topic" data-no-i18n></h3>
+      <p id="project-memory-source" class="project-meta"></p>
+      <label for="project-goal">研究目标</label>
+      <textarea id="project-goal" rows="3" maxlength="2000" placeholder="主对话会根据研究进展更新目标。"></textarea>
+      <label for="project-memory">长期记忆</label>
+      <textarea id="project-memory" rows="8" maxlength="6000" placeholder="主对话会记录已确认的方法、单位和判断依据。"></textarea>
+      <div class="dialog-actions">
+        <button id="project-memory-cancel" type="button" class="quiet-button">取消</button>
+        <button id="project-memory-save" type="submit" class="primary">保存</button>
+      </div>
+    </form>
+    <form id="project-task-form" hidden>
+      <p id="project-task-topic" data-no-i18n></p>
+      <div id="project-task-name-row">
+        <label for="project-task-name">子任务名称</label>
+        <input id="project-task-name" maxlength="100" required autocomplete="off">
+      </div>
+      <label for="project-task">任务要求</label>
+      <textarea id="project-task" rows="5" maxlength="8000" required placeholder="说明要检查的对象、数据来源和期望的回报。"></textarea>
+      <div id="project-assignment" class="project-assignment" hidden>
+        <div>
+          <label for="project-agent">执行 Agent</label>
+          <select id="project-agent"></select>
+        </div>
+        <div id="project-model-row" hidden>
+          <label for="project-model">模型</label>
+          <select id="project-model"></select>
+          <input id="project-model-custom" maxlength="160" aria-label="模型 ID" placeholder="模型 ID" autocomplete="off" hidden>
+        </div>
+        <div id="project-compute-row" hidden>
+          <label for="project-compute">计算目标</label>
+          <select id="project-compute"></select>
+        </div>
+      </div>
+      <p class="project-hint">子任务在独立对话中处理，结果回到主对话。</p>
+      <div class="dialog-actions">
+        <button id="project-task-cancel" type="button" class="quiet-button">取消</button>
+        <button id="project-task-submit" type="submit" class="primary">分派任务</button>
+      </div>
+    </form>
+    <section id="project-mail" hidden>
+      <p class="project-hint"><span>发送自</span> <strong id="project-sender" data-no-i18n></strong></p>
+      <form id="project-message-form">
+        <label for="project-recipient">发给</label>
+        <select id="project-recipient" required></select>
+        <label for="project-message">消息</label>
+        <textarea id="project-message" rows="3" maxlength="2000" required placeholder="分享数据、证据或需要核对的问题。"></textarea>
+        <label class="project-option">
+          <input type="checkbox" id="project-message-wake">
+          <span>让对方继续处理</span>
+        </label>
+        <div class="dialog-actions">
+          <button id="project-mail-back" type="button" class="quiet-button">返回概览</button>
+          <button id="project-message-send" type="submit" class="primary">发送消息</button>
+        </div>
+      </form>
+      <p id="project-mail-empty" class="project-hint" hidden>有子任务后即可在线程之间发送消息。</p>
+      <div id="project-mail-list" aria-live="polite"></div>
+      <button id="project-mail-more" type="button" class="quiet-button" hidden>加载更多消息</button>
+    </section>
+    <div id="project-feedback" hidden>
+      <p id="project-error" role="alert"></p>
+      <button class="secondary" id="project-retry" type="button" hidden>重新加载</button>
+    </div>
+  </dialog>
   <div class="toast" id="toast" role="status" hidden></div>
   <noscript>此页面需要启用 JavaScript 才能使用聊天和分子工具。</noscript>
   <section class="auth-screen" id="login-screen" aria-labelledby="login-title" hidden>

@@ -3,6 +3,17 @@ import {createFolderDialog} from './folder-dialog.mjs';
 import {t} from './i18n.mjs';
 
 export const folderLabel = path => path ? path.replace(/\/$/,'').split('/').at(-1) || '/' : '文件夹';
+
+/** Sidebar membership and the chat's working directory load independently. */
+export function syncFolderCaption(coordinated) {
+  const button = document.getElementById('folder-picker');
+  if (coordinated !== undefined) button.toggleAttribute('data-coordinated', coordinated);
+  if (button.dataset.empty !== 'true') return;
+  const label = t(button.hasAttribute('data-coordinated') ? '选择工作目录' : '选择项目');
+  document.getElementById('composer-folder').textContent = label;
+  button.setAttribute('aria-label',label);
+}
+
 export function selectHost(current, host, agents) {
   const available=agents.filter(agent=>agent.host_id===host && agent.enabled);
   const agent=available.find(agent=>agent.backend===current.backend) || available[0];
@@ -35,12 +46,14 @@ export function createChatLocationPicker({api,current,locations,loadLocations,ch
     hostButton.setAttribute('aria-label',hostButton.title);
     hostButton.querySelector('use').setAttribute('href',`/assets/ui-icons.svg#i-${host==='local'?'computer':'servers'}`);
     const visibleFolder=$('composer-folder');
-    visibleFolder.textContent=value.directory?folderLabel(value.directory):t('选择项目');
     folderButton.dataset.empty=String(!value.directory);
     clearFolder.hidden=!value.directory || !useNativePicker(host);
     visibleFolder.toggleAttribute('data-no-i18n',Boolean(value.directory));
     folderButton.title=value.directory || t('选择工作文件夹');
-    folderButton.setAttribute('aria-label',value.directory?`${t('选择文件夹')} · ${value.directory}`:t('选择项目'));
+    if (value.directory) {
+      visibleFolder.textContent=folderLabel(value.directory);
+      folderButton.setAttribute('aria-label',`${t('选择文件夹')} · ${value.directory}`);
+    } else syncFolderCaption();
     folderButton.querySelector('use').setAttribute('href',`/assets/ui-icons.svg#i-${value.directory?'folder-open':'folder'}`);
     monitorButton.title=`${t('作业监控')} · ${monitorName(value.monitor_host)}`;
     monitorButton.setAttribute('aria-label',`${t('选择作业监控位置')} · ${monitorName(value.monitor_host)}`);

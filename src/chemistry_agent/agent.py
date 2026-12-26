@@ -8,6 +8,7 @@ from langgraph.graph import END, START, StateGraph
 
 from chemistry_agent.context import ContextManager
 from chemistry_agent.errors import AgentError
+from chemistry_agent.project_scope import current_project
 from chemistry_agent.provider import Completion, DeepSeekClient, ToolCall
 from chemistry_agent.runtime.checkpoint import Checkpoint, current_checkpoint
 from chemistry_agent.runtime.live import LiveAnswer, current_answer, public_steps
@@ -172,6 +173,20 @@ class ChemistryAgent:
         checkpoint = current if isinstance(current, Checkpoint) else None
         while True:
             supplied = state["messages"]
+            # Pick up pending peer notes and live edits at an existing model
+            # boundary. A note alone never triggers inference or a user grant.
+            if state["tool_rounds"] and (project := current_project.get()):
+                from chemistry_agent.project_dispatch import turn_scope
+
+                current_project.set(
+                    await turn_scope(
+                        self.context_manager.store,
+                        project.session_id,
+                        project.owner_id,
+                        project.local,
+                        project.generated,
+                    )
+                )
             if checkpoint:
                 from chemistry_agent.guidance import at_boundary
 

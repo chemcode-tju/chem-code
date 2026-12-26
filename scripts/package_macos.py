@@ -188,7 +188,10 @@ def sign_and_check(app: Path, executable: Path) -> None:
             "from rdkit import Chem; "
             "import asyncssh, ase, keyring, matplotlib, scipy, websockets; "
             "assert Chem.MolFromSmiles('CCO') and (WEB_DIRECTORY / 'index.html').is_file(); "
-            "assert (WEB_DIRECTORY / 'desktop-chrome.mjs').is_file()"
+            "assert all((WEB_DIRECTORY / asset).is_file() for asset in ("
+            "'desktop-chrome.mjs', 'project-dialog.mjs', 'project-mail.mjs', "
+            "'structure/materials.glsl', 'structure/vendor/xtc-decoder.js', "
+            "'structure/analysis.js', 'structure/workbench.css'))"
         ),
     )
 

@@ -8,6 +8,7 @@ from chemistry_agent.config import Settings
 from chemistry_agent.errors import AgentError
 from chemistry_agent.memory.models import MemorySearch
 from chemistry_agent.memory.service import ResearchMemory
+from chemistry_agent.project_scope import project_prompt
 from chemistry_agent.provider import DeepSeekClient
 from chemistry_agent.runtime.live import current_answer
 from chemistry_agent.runtime.turn_memory import fold_tool_rounds
@@ -38,7 +39,27 @@ class Progress(Protocol):
 
 
 def turn_boundaries(messages: list[dict[str, Any]]) -> list[int]:
-    return [index for index, message in enumerate(messages) if message["role"] == "user"]
+    """An assistant-only report after a finished answer is a whole turn too.
+
+    Projects can receive many such reports before the first user message.
+    Never split an assistant tool call from the corresponding tool results.
+    """
+    return [
+        index
+        for index, message in enumerate(messages)
+        if message["role"] == "user"
+        or (
+            message["role"] == "assistant"
+            and not message.get("tool_calls")
+            and (
+                index == 0
+                or (
+                    messages[index - 1]["role"] == "assistant"
+                    and not messages[index - 1].get("tool_calls")
+                )
+            )
+        )
+    ]
 
 
 class ContextManager:
@@ -56,7 +77,14 @@ class ContextManager:
         self.store = store
         self.counter = counter
         self.system_prompt = system_prompt
-        self.tools = tools
+        self._tools = tools
+        self.project_tools: Callable[[], list[dict]] | None = None
+
+    @property
+    def tools(self) -> list[dict]:
+        if self.project_tools and project_prompt():
+            return self.project_tools()
+        return self._tools
 
     @property
     def summary_memory_budget(self) -> int:
@@ -194,6 +222,14 @@ class ContextManager:
         active_limit: int | None = None,
     ) -> tuple[list[dict[str, Any]], int]:
         messages = [{"role": "system", "content": self.system_prompt}]
+        if brief := project_prompt():
+            if self.counter.text_tokens(brief) > self.settings.context_input_budget // 5:
+                brief = project_prompt(compact=True)
+            # Only the short platform-owned role line is trusted. Mutable
+            # project text and peer messages belong to the reference data.
+            role, _, reference = brief.partition("\n")
+            messages[0]["content"] = role
+            messages.append({"role": "assistant", "content": "项目资料\n" + reference})
         if memory.summary:
             messages.append(
                 {
@@ -216,6 +252,14 @@ class ContextManager:
             for call in message.get("tool_calls", [])
         }
         calculation_tools = {
+            "project_library",
+            "project_overview",
+            "project_delegate",
+            "project_memory",
+            "project_message",
+            "project_inbox",
+            "project_files",
+            "project_agents",
             "web_search",
             "remote_shell",
             "calculation_plan_save",
@@ -408,7 +452,7 @@ class ContextManager:
         info.input_tokens_before = max(
             info.input_tokens_before,
             self.counter.request_tokens(
-                [{"role": "system", "content": self.system_prompt}, *messages],
+                [{"role": "system", "content": project_prompt() or self.system_prompt}, *messages],
                 self.tools,
             ),
         )

@@ -1,4 +1,11 @@
 export const TOOL_LABELS = {
+  project_delegate: "分派子任务",
+  project_overview: "读取项目概览",
+  project_memory: "更新项目记忆",
+  project_library: "查阅项目资料",
+  project_message: "发送线程消息",
+  project_inbox: "读取线程消息",
+  project_agents: "查看可用 Agent",
   monitor_schedule_set: "设置定时任务",
   monitor_schedule_control: "管理定时任务",
   ask_user_question: "询问用户",
@@ -153,6 +160,7 @@ export function buildTurns(messages, runs = []) {
       turn = null;
     } else if (message.role === "user") {
       turn = { ...splitReference(message.content || ""), guidance:message.guidance || [], answer: "", calls: [], steps: [], run: completed[turns.length] || null };
+      if (!message.content && turn.guidance.length) turn.background = true;
       turns.push(turn);
       pendingCalls = new Map();
     } else if (turn && message.role === "assistant") {

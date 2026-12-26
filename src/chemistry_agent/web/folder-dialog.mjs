@@ -3,8 +3,20 @@ import {showSlowDirectoryRead} from './file-preview.mjs';
 
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-${name}"/></svg>`;
 
+// The project editor and composer share the same dialog. Bind its handlers once.
+const pickers = new WeakMap();
 export function createFolderDialog(api, trigger, applyFolder) {
   const dialog = document.getElementById(trigger.getAttribute('aria-controls'));
+  if (!pickers.has(dialog)) pickers.set(dialog, bindFolderDialog(dialog, api));
+  const picker = pickers.get(dialog);
+  return {
+    open: options => picker.open(options, trigger, applyFolder),
+    close: () => picker.closeFor(trigger),
+  };
+}
+
+function bindFolderDialog(dialog, api) {
+  let trigger, applyFolder;
   const $ = name => dialog.querySelector(`[data-folder-${name}]`);
   const input = $('path');
   const list = $('list');
@@ -123,6 +135,7 @@ export function createFolderDialog(api, trigger, applyFolder) {
     generation++;
     scope = null;
     busy = false;
+    trigger?.setAttribute('aria-expanded', 'false');
     if (dialog.open) dialog.close();
   }
 
@@ -166,16 +179,19 @@ export function createFolderDialog(api, trigger, applyFolder) {
   $('close').onclick = close;
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
   dialog.addEventListener('close', () => {
-    if (!dialog.open) {
+    if (!dialog.open && trigger) {
       trigger.setAttribute('aria-expanded', 'false');
       if (!trigger.disabled) trigger.focus({preventScroll:true});
+      trigger = applyFolder = null;
     }
   });
 
   return {
-    close,
-    open({host, label, directory, message}) {
+    closeFor(button) { if (trigger === button) close(); },
+    open({host, label, directory, message}, button, apply) {
       if (dialog.open) return;
+      trigger = button;
+      applyFolder = apply;
       scope = {host};
       listing = null;
       selected = null;

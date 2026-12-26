@@ -7,6 +7,7 @@ from pydantic import Field, StringConstraints, model_validator
 
 from chemistry_agent.automation.job_models import FileReference, JobSettings
 from chemistry_agent.automation.models import Resources, StrictModel
+from chemistry_agent.project_scope import assign_plan_hosts
 
 
 class InputReference(StrictModel):
@@ -156,6 +157,8 @@ class PlanNode(StrictModel):
 
 
 class PlanDraft(StrictModel):
+    project_target = model_validator(mode="before")(assign_plan_hosts)
+
     research_systems: list[GroupLabel] = Field(default_factory=list, max_length=30)
     research_tasks: list[GroupLabel] = Field(default_factory=list, max_length=30)
     plan_id: UUID | None = None
@@ -273,6 +276,8 @@ class PlanFigure(StrictModel):
 
 
 class PlanExtension(StrictModel):
+    project_target = model_validator(mode="before")(assign_plan_hosts)
+
     plan_id: UUID
     nodes: list[dict] = Field(min_length=1, description="Nodes using calculation_plan_save schema")
     reason: str = Field(min_length=1, max_length=2000)

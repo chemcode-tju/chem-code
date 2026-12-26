@@ -129,6 +129,28 @@ class Store:
             await db.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS messages_task_event ON messages(task_event)"
             )
+            # A wake-up can open the first turn without a user message. Bind the
+            # question to the latest completed chat run, ignoring passive notes.
+            await db.executescript("""
+                CREATE INDEX IF NOT EXISTS completed_chat ON runs(session_id)
+                    WHERE status='completed';
+                CREATE VIEW IF NOT EXISTS pending_chat_questions AS
+                SELECT s.id AS session_id,
+                       json_extract(call.value, '$.result.question_id') AS question_id
+                FROM sessions s JOIN runs r ON r.rowid=(
+                    SELECT max(recent.rowid) FROM runs recent
+                    WHERE recent.session_id=s.id AND recent.status='completed'
+                      AND NOT coalesce(json_extract(recent.context_info,'$.manual_compaction'),0)
+                      AND coalesce(json_extract(recent.context_info,'$.automation_event'),'')
+                          NOT IN ('diagnosis','submission')
+                ), json_each(r.tool_calls) call
+                WHERE s.active_run_id IS NULL
+                  AND json_extract(call.value,'$.name')='ask_user_question'
+                  AND json_extract(call.value,'$.result.status')='awaiting_user'
+                  AND json_extract(call.value,'$.result.question_id') IS NOT NULL
+                  AND NOT EXISTS(SELECT 1 FROM chat_requests q WHERE q.session_id=s.id
+                      AND q.status IN ('queued','running'));
+            """)
             await init_project_schema(db)
             await init_memory_schema(db)
             await init_attachment_schema(db)
@@ -210,9 +232,24 @@ class Store:
         async with self.db.execute(sql, parameters) as cursor:
             return await cursor.fetchone()
 
-    async def _history(self, session_id: str, *, display: bool = False) -> list[dict[str, Any]]:
+    async def _history(
+        self, session_id: str, *, display: bool = False, request_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        # On replay, the wake event may already be durable. It is still
+        # displayed, but the active prompt supplies that input exactly once.
+        exclude = ""
+        params: tuple[str, ...] = (session_id,)
+        if request_id:
+            exclude = (
+                "AND (task_event IS NULL OR task_event IS NOT (SELECT 'project-message:'||id "
+                "FROM project_messages WHERE wake_request=?)) "
+            )
+            params += (request_id,)
         async with self.db.execute(
-            "SELECT payload,task_event FROM messages WHERE session_id=? ORDER BY seq", (session_id,)
+            "SELECT payload,task_event FROM messages WHERE session_id=? "
+            + exclude
+            + "ORDER BY seq",
+            params,
         ) as cursor:
             history = []
             for row in await cursor.fetchall():
@@ -357,6 +394,8 @@ class Store:
         event_id: str | None = None,
         event_session_id: str | None = None,
     ) -> tuple[str, list[dict[str, Any]]]:
+        from chemistry_agent.project_messages import deliver_messages
+
         run_id = str(uuid4())
         async with self.transaction():
             row = await self._one(
@@ -367,6 +406,17 @@ class Store:
                 raise AgentError("session_not_found", "会话不存在。", 404)
             if row["active_run_id"] is not None:
                 raise AgentError("session_busy", "上一条对话仍在生成回答，请等待处理完成。", 409)
+            if (
+                not request_id
+                and not event_id
+                and await self._one(
+                    "SELECT 1 FROM project_message_members t "
+                    "JOIN chat_requests q ON q.session_id=t.id "
+                    "WHERE t.id=? AND q.status='queued' LIMIT 1",
+                    (session_id,),
+                )
+            ):
+                raise AgentError("session_busy", "请先处理已排队的任务。", 409)
             task = await self._one(
                 "SELECT parent_id,plan_id FROM task_agent_sessions WHERE session_id=?",
                 (session_id,),
@@ -385,8 +435,13 @@ class Store:
                     "UPDATE agent_events SET status='running',run_id=? "
                     "WHERE id=? AND session_id=? AND (? IS NULL OR plan_id=?) "
                     "AND status IN ('pending','retry_wait')",
-                    (run_id, event_id, event_owner, task["plan_id"] if task else None,
-                     task["plan_id"] if task else None),
+                    (
+                        run_id,
+                        event_id,
+                        event_owner,
+                        task["plan_id"] if task else None,
+                        task["plan_id"] if task else None,
+                    ),
                 )
                 if cursor.rowcount != 1:
                     raise AgentError("event_already_claimed", "事件已被处理或取消。", 409)
@@ -394,6 +449,13 @@ class Store:
                     "UPDATE agent_events SET run_id=? WHERE batch_parent=? AND status='bundled'",
                     (run_id, event_id),
                 )
+            # A new turn can beat the background consumer. Admit earlier notes
+            # while idle, before taking the immutable history for this run.
+            if await self._one(
+                "SELECT 1 FROM project_messages WHERE to_thread_id=? AND delivered=0 LIMIT 1",
+                (session_id,),
+            ):
+                await deliver_messages(self, recipient=session_id)
             await self.db.execute(
                 "INSERT INTO runs(id, session_id, status, started_at) VALUES (?, ?, 'running', ?)",
                 (run_id, session_id, utc_now()),
@@ -407,12 +469,16 @@ class Store:
                     [(session_id, str(file_id)) for file_id in file_ids],
                 )
             if request_id:
-                await self.db.execute(
+                claimed = await self.db.execute(
                     "UPDATE chat_requests SET status='running',run_id=? "
-                    "WHERE id=? AND session_id=?",
+                    "WHERE id=? AND session_id=? AND status='queued'",
                     (run_id, request_id, session_id),
                 )
-            history = await self._history(session_id)
+                if not claimed.rowcount:
+                    raise AgentError("request_changed", "回合已撤回或已开始。", 409)
+            history = await self._history(session_id, request_id=request_id)
+            if request_id:
+                await deliver_messages(self, request_id)
         return run_id, history
 
     async def complete_run(
@@ -429,7 +495,30 @@ class Store:
     ) -> None:
         now = utc_now()
         async with self.transaction():
-            if messages and messages[0]["role"] == "user":
+            # A provider may flush buffered output after cancellation. Stop and
+            # completion compete in one transaction. Never revive a terminal turn.
+            if await self._one(
+                "SELECT 1 FROM chat_requests WHERE run_id=? "
+                "AND status IN ('withdrawn','uncertain')",
+                (run_id,),
+            ):
+                await self.db.execute(
+                    "UPDATE runs SET status='cancelled',finished_at=?,error_code='run_cancelled',"
+                    "tool_calls=?,usage=?,context_info=? WHERE id=? AND status='running'",
+                    (
+                        now,
+                        json.dumps([call.model_dump() for call in tool_calls], ensure_ascii=False),
+                        usage.model_dump_json(),
+                        (context or ContextUsage()).model_dump_json(),
+                        run_id,
+                    ),
+                )
+                await self.db.execute(
+                    "UPDATE sessions SET active_run_id=NULL WHERE id=? AND active_run_id=?",
+                    (session_id, run_id),
+                )
+                return
+            if messages:
                 async with self.db.execute(
                     "SELECT g.message FROM chat_guidance g JOIN chat_requests q ON "
                     "q.id=g.request_id "
@@ -437,8 +526,12 @@ class Store:
                     (run_id,),
                 ) as cursor:
                     notes = [row["message"] for row in await cursor.fetchall()]
-                if notes:
+                if notes and messages[0]["role"] == "user":
                     messages = [dict(messages[0], guidance=notes), *messages[1:]]
+                elif notes:
+                    # Wake-ups have an attributed project event, not a user
+                    # prompt. Persist only the actual user's steering here.
+                    messages = [{"role": "user", "content": "", "guidance": notes}, *messages]
             await self.db.executemany(
                 "INSERT INTO messages(session_id, payload) VALUES (?, ?)",
                 [(session_id, json.dumps(message, ensure_ascii=False)) for message in messages],

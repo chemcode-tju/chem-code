@@ -17,6 +17,7 @@ from chemistry_agent.backends.executables import (
 from chemistry_agent.backends.runtime import delivery_attempt
 from chemistry_agent.backends.transport import CodexTransport
 from chemistry_agent.errors import AgentError
+from chemistry_agent.project_scope import project_prompt, project_role
 from chemistry_agent.provider import ToolCall
 from chemistry_agent.runtime.checkpoint import current_checkpoint
 from chemistry_agent.schemas import TokenUsage, ToolExecution
@@ -115,7 +116,9 @@ class CodexBackend:
             "sandbox": "danger-full-access" if permission == "full" else "workspace-write",
             "approvalPolicy": "never" if permission == "full" else "on-request",
             "approvalsReviewer": "auto_review" if permission == "auto_review" else "user",
-            "developerInstructions": self.instructions + "\n"
+            "developerInstructions": project_role()
+            or self.instructions
+            + "\n"
             "你由 Chem Code 平台托管。平台工具中的会话和权限由宿主绑定。"
             "可以使用本地终端和平台工具；科研记忆通过 memory 工具访问。"
             "长期作业提交后必须登记监控并结束本轮，不要用模型轮询。"
@@ -208,7 +211,10 @@ class CodexBackend:
                     }
                 )
             try:
-                content = "\n\n".join(str(m.get("content", "")) for m in messages[history_count:])
+                reference = project_prompt().partition("\n")[2]
+                content = (f"项目资料\n{reference}" if reference else "") + "\n\n".join(
+                    str(m.get("content", "")) for m in messages[history_count:]
+                )
                 if not binding["external_thread_id"] and history_count:
                     from chemistry_agent.hosting.native import history_name
 

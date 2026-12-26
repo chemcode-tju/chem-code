@@ -14,6 +14,7 @@ from chemistry_agent.backends.mcp_bridge import PlatformMCPBridge
 from chemistry_agent.backends.runtime import delivery_attempt
 from chemistry_agent.errors import AgentError
 from chemistry_agent.platform.task_agents import current_task_agent
+from chemistry_agent.project_scope import project_prompt
 from chemistry_agent.provider import ToolCall
 from chemistry_agent.runtime.checkpoint import current_checkpoint
 from chemistry_agent.schemas import ToolExecution
@@ -316,8 +317,17 @@ class AntigravityBackend:
                     await self.router.context.acp_event(
                         session_id, thread_id, rpc.events.get_nowait()
                     )
-                content = "\n\n".join(str(m.get("content", "")) for m in messages[history_count:])
-                if not binding["external_thread_id"]:
+                project = project_prompt()
+                content = project + "\n\n".join(
+                    str(m.get("content", "")) for m in messages[history_count:]
+                )
+                if project and not binding["external_thread_id"]:
+                    content = (
+                        f"Agent 主机 {config.host_id}，工作目录 {workspace}。"
+                        f"chem_platform 提供工具，历史见 {history_name(config, session_id)}。\n"
+                        + content
+                    )
+                elif not binding["external_thread_id"]:
                     content = (
                         self.instructions
                         + f"\nAgent 主机：{config.host_id}；研究目录：{workspace}。"
@@ -431,10 +441,14 @@ class AntigravityBackend:
                 }
                 try:
                     managed = managed_tools and recorded_tool.get("name") in managed_tools
-                    approved = permission == "full" or managed or await self.router.approvals.ask(
-                        session,
-                        run,
-                        {"title": "Antigravity 请求批准", "method": method, "details": details},
+                    approved = (
+                        permission == "full"
+                        or managed
+                        or await self.router.approvals.ask(
+                            session,
+                            run,
+                            {"title": "Antigravity 请求批准", "method": method, "details": details},
+                        )
                     )
                 except asyncio.CancelledError:
                     with suppress(Exception):

@@ -143,8 +143,9 @@ async def edit_queued(
             local_service(request)
         interactive = await state.store._one(
             "SELECT 1 FROM messages WHERE session_id=? AND json_extract(payload,'$.role')='tool' "
-            "AND instr(payload,?)>0 LIMIT 1",
-            (str(session_id), key),
+            "AND instr(payload,?)>0 UNION ALL "
+            "SELECT 1 FROM project_messages WHERE wake_request=? LIMIT 1",
+            (str(session_id), key, key),
         )
         payload = json.loads(row["body"])
         if (

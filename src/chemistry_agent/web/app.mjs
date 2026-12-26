@@ -24,6 +24,7 @@ import { createChatModelPicker } from "./chat-models.mjs";
 import { t } from "./i18n.mjs";
 import { createFileUploads, renderFiles, contextFiles } from "./files.mjs";
 import { createProjectNavigation } from "./projects.mjs";
+import { isProjectEvent, messageBody, projectEventThread, threadReportBody, threadReportLink } from "./project-view.mjs";
 import { TOOL_LABELS, buildTurns, createMarkdownRenderer, escapeHtml, metricValue } from "./core.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -52,6 +53,8 @@ const workspaces = {
   memory: {path:"/memory", entry:"memory-entry", panel:"memory-page", heading:"memory-heading"},
 };
 let activeWorkspace = "chat";
+const projectWindow = new URLSearchParams(location.search).get('project_window') === '1';
+$('project-context').toggleAttribute('data-project-window', projectWindow);
 let restoreChatInspector = false;
 let sidebarDrawerOpen = false;
 let preferredSidebarCollapsed = false;
@@ -255,10 +258,13 @@ function rememberSession(id) {
     $(entry).href = workspaceHref(path, id);
   }
   const storageKey = state.auth.user ? `chemistry.session.${state.auth.user.id}` : "chemistry.session";
-  try {
-    if (id) localStorage.setItem(storageKey, id);
-    else localStorage.removeItem(storageKey);
-  } catch { /* Storage can be unavailable in a private browser. */ }
+  // Looking at a worker in a separate window must not change the next main launch.
+  if (!projectWindow) {
+    try {
+      if (id) localStorage.setItem(storageKey, id);
+      else localStorage.removeItem(storageKey);
+    } catch { /* Storage can be unavailable in a private browser. */ }
+  }
   if (history.state?.workspaceSettings || location.pathname === "/memory") return;
   const url = new URL(location.href);
   if (id) url.searchParams.set("session", id);
@@ -267,7 +273,8 @@ function rememberSession(id) {
 }
 
 function workspaceHref(path, id) {
-  return id ? `${path}?session=${encodeURIComponent(id)}` : path;
+  const href = id ? `${path}?session=${encodeURIComponent(id)}` : path;
+  return projectWindow ? href + (id ? '&' : '?') + 'project_window=1' : href;
 }
 
 function rememberMemoryLocation(params) {
@@ -500,7 +507,7 @@ function updateControls() {
   $("send-button").setAttribute("aria-label", sendLabel);
   $("new-chat").disabled = locked;
   $("new-project").disabled = locked;
-  document.querySelectorAll("[data-new-in]").forEach((button) => { button.disabled = locked; });
+  document.querySelectorAll("[data-new-in],[data-enable-project],#project-return,#project-delegate,#conversation [data-project-thread]").forEach((button) => { button.disabled = locked; });
   document.querySelectorAll(".session-button,.suggestion-card").forEach((button) => { button.disabled = locked; });
   $("chat-form").setAttribute("aria-busy", String(state.busy));
 }
@@ -547,28 +554,29 @@ async function refreshHealth() {
 const titledSessions = new Set();
 async function updateSessionTitle(id, session, turns) {
   const first = turns.find(turn=>!turn.event && turn.answer);
-  if (!first || titledSessions.has(id) || !session.title_pending) return;
+  if (!first || titledSessions.has(id) || !session.title_pending || projectNavigation.fixedTitle(id)) return;
   titledSessions.add(id);
   const version=state.accountVersion;
   try {
     const result=await api("/sessions/"+id+"/title",{method:"POST"});
     if (version!==state.accountVersion) return;
-    if (state.sessionId===id) $("conversation-title").textContent=result.title;
+    if (state.sessionId===id) $("conversation-title").textContent=projectNavigation.fixedTitle(id) || result.title;
     await refreshSessions();
   } catch { titledSessions.delete(id); }
 }
 
 let runningSessions = new Set();
-let sidebarVersion = null, activityRequest = 0, sessionRequest = 0;
+let sidebarVersion = null, activityRequest = 0, sessionRequest = 0, sidebarLoading = false;
 async function syncSidebar() {
-  if (document.hidden || (state.auth.enabled && !state.auth.user) || state.loading) return;
+  if (document.hidden || (state.auth.enabled && !state.auth.user) || state.loading || sidebarLoading) return;
   const account = state.accountVersion, request = ++activityRequest;
   try {
     const data = await api("/api/chat/activity");
-    if (request !== activityRequest || account !== state.accountVersion || state.loading) return;
-    if (sidebarVersion === data.version) return;
+    if (request !== activityRequest || account !== state.accountVersion || state.loading || sidebarLoading) return;
+    if (sidebarVersion === data.version && projectNavigation.ready) return;
     runningSessions = new Set(data.running);
-    if (sidebarVersion === null) {
+    // A restart may restore the chat before the first project list is available.
+    if (sidebarVersion === null && projectNavigation.ready) {
       renderSessions();
     } else if (!await refreshSessions(false, true)) return;
     sidebarVersion = data.version;
@@ -579,12 +587,21 @@ window.addEventListener("focus", syncSidebar);
 document.addEventListener("visibilitychange", syncSidebar);
 
 function sessionButton(session) {
-  return `<button class="session-button${session.id === state.sessionId ? " active" : ""}" data-session="${escapeHtml(session.id)}" aria-current="${session.id === state.sessionId ? "page" : "false"}" title="${escapeHtml(session.title)}"><span data-no-i18n>${escapeHtml(session.title)}</span>${runningSessions.has(session.id)?`<i class="session-activity" role="img" aria-label="${escapeHtml(t("运行中"))}"></i>`:""}</button>`;
+  const role = session.role === 'lead' ? ' data-project-lead' : session.role === 'thread' ? ' data-project-worker' : '';
+  return `<button class="session-button${session.id === state.sessionId ? " active" : ""}" data-session="${escapeHtml(session.id)}"${role} aria-current="${session.id === state.sessionId ? "page" : "false"}" title="${escapeHtml(session.title)}"><span data-no-i18n>${escapeHtml(session.title)}</span>${runningSessions.has(session.id)?`<i class="session-activity" role="img" aria-label="${escapeHtml(t("运行中"))}"></i>`:""}</button>`;
 }
 
-const projectNavigation = createProjectNavigation({ api, state, selectSession, newConversation, refreshSessions, toast, sessionButton });
+const projectNavigation = createProjectNavigation({
+  api, state, selectSession, newConversation, refreshSessions, toast, sessionButton, navigationLocked,
+  refreshLocation:id=>chatModels.loadSession(id),
+});
 chatModels = createChatModelPicker({
-  api, state, toast, updateControls, refreshHealth, onLocation:value=>{fileBrowser.syncProject(value);targetMenu.render(value);},
+  api, state, toast, updateControls, refreshHealth,
+  onLocation(value, locations) {
+    fileBrowser.syncProject(value);
+    targetMenu.render(value);
+    projectNavigation.hosts(locations);
+  },
   openSettingsTab:(tab, host)=>settingsDialog.open(tab, state.sessionId, host),
 });
 const uploads = createFileUploads({ state, toast, updateControls, onChange: () => calculations.drawStructures(), onUnauthorized: () => showLogin("登录已过期，请重新登录。") });
@@ -602,10 +619,11 @@ async function refreshSessions(append = false, background = false) {
   const accountVersion = state.accountVersion, request = ++sessionRequest;
   const offset = append ? state.sessions.length : 0;
   const pages = background ? Math.max(1, Math.ceil(state.sessions.length / 50)) : 1;
+  sidebarLoading = true;
   const [parts, projects] = await Promise.all([
     Promise.all(Array.from({length:pages}, (_, i) => api(`/sessions?limit=50&offset=${offset+i*50}`))),
     api("/api/projects"),
-  ]);
+  ]).finally(() => { if (request === sessionRequest) sidebarLoading = false; });
   if (accountVersion !== state.accountVersion || request !== sessionRequest) return false;
   const sessions = parts.flat();
   projectNavigation.accept(projects);
@@ -675,6 +693,18 @@ function turnAnswer(turn,index) {
   return speeches + questionCard(ask.result,active);
 }
 
+function eventAnswer(turn, index) {
+  const project = isProjectEvent(turn.event);
+  if (!project && !progressFeed.isFinal(turn.event)) return '';
+  const threadId = projectEventThread(turn.event);
+  const body = threadId ? threadReportBody(turn.answer, markdown)
+    : turn.event.startsWith('project-message:') ? messageBody(turn.answer) : markdown.render(turn.answer);
+  const figures = project ? '' : `<div data-plan-report="${escapeHtml(turn.event)}"></div>`;
+  return `<article class="turn"><div class="assistant-message"><div class="assistant-body">
+    ${figures}${answerBox(body)}${threadId ? threadReportLink(threadId) : ''}${answerFooter(index)}
+  </div></div></article>`;
+}
+
 function renderConversation(scroll = true) {
   const viewport=$("chat-scroll");
   const previousTop=viewport.scrollTop;
@@ -689,9 +719,9 @@ function renderConversation(scroll = true) {
     $("conversation").innerHTML = '<div class="thinking-indicator">正在打开这段研究对话…</div>';
     return;
   }
-  progressFeed.setHistory(state.sessionId,state.turns);
+  progressFeed.setHistory(state.sessionId,state.turns.filter(turn=>!isProjectEvent(turn.event)));
   $("conversation").innerHTML = state.turns.map((turn, index) =>
-    turn.event && !progressFeed.isFinal(turn.event) ? "" : turn.event ? `<article class="turn"><div class="assistant-message"><div class="assistant-body"><div data-plan-report="${escapeHtml(turn.event)}"></div>${answerBox(markdown.render(turn.answer))}${answerFooter(index)}</div></div></article>` : `<article class="turn">${turn.background ? '' : renderUser(turn.calls.some(c => c.name === "calculation_submit_confirmed") ? turn.text.replace(/^确认提交预览 [0-9a-f-]{36}/i,"确认提交") : turn.text, turn.context, turn.files, turn.structures)}${guidanceRows({guidance:(turn.guidance || []).map(message=>({message,status:"delivered"}))})}<div class="assistant-message"><div class="assistant-body">${activity({id:turn.run?.id || index,start:turn.run?.started_at,end:turn.run?.finished_at,calls:turn.calls,steps:turn.steps,running:turn.run?.status==="running",deferred:turn.run?.status!=="running"})}${turnAnswer(turn,index)}${artifactLinks(turn.calls)}<div data-generated-run="${escapeHtml(turn.run?.id || "")}"></div>${turn.answer ? answerFooter(index) : ''}</div></div></article>`
+    turn.event ? eventAnswer(turn, index) : `<article class="turn">${turn.background ? '' : renderUser(turn.calls.some(c => c.name === "calculation_submit_confirmed") ? turn.text.replace(/^确认提交预览 [0-9a-f-]{36}/i,"确认提交") : turn.text, turn.context, turn.files, turn.structures)}${guidanceRows({guidance:(turn.guidance || []).map(message=>({message,status:"delivered"}))})}<div class="assistant-message"><div class="assistant-body">${activity({id:turn.run?.id || index,start:turn.run?.started_at,end:turn.run?.finished_at,calls:turn.calls,steps:turn.steps,running:turn.run?.status==="running",deferred:turn.run?.status!=="running"})}${turnAnswer(turn,index)}${artifactLinks(turn.calls)}<div data-generated-run="${escapeHtml(turn.run?.id || "")}"></div>${turn.answer ? answerFooter(index) : ''}</div></div></article>`
 
   ).join("");
   for(const receipt of state.receipts || []) {
@@ -772,6 +802,7 @@ async function selectSession(id, quiet = false, plan = null) {
   state.metadataLoading = true;
   state.loading = true;
   state.pending = null;
+  projectNavigation.context();
   renderConversation(false);
   setSidebarDrawer(false);
   if (inspectorSession !== id) restoreInspector(id);
@@ -796,7 +827,7 @@ async function selectSession(id, quiet = false, plan = null) {
     state.runs = runs;
     state.turns = buildTurns(session.messages, runs);
     state.loadedAt = session.updated_at;
-    $("conversation-title").textContent = session.title;
+    $("conversation-title").textContent = projectNavigation.fixedTitle(id) || session.title;
     void updateSessionTitle(id,session,state.turns);
     rememberSession(id);
     const lastCall = state.turns.flatMap((turn) => turn.calls).at(-1);
@@ -1219,7 +1250,7 @@ document.addEventListener("keydown", (event) => {
 
 
 function showLogin(message = "") {
-  runningSessions.clear(); sidebarVersion = null; activityRequest++; sessionRequest++;
+  runningSessions.clear(); sidebarVersion = null; sidebarLoading = false; activityRequest++; sessionRequest++;
   sideChat.reset(); attention.reset(); targetMenu.clear(); research.reset(); state.receipts=[];
   $("workspace-settings").close();
   memoryWorkspace.reset();
@@ -1330,6 +1361,11 @@ $("login-form").addEventListener("submit", async (event) => {
 
 window.addEventListener("languagechange", () => {
   if (!state.sessionId) $("conversation-title").textContent = t("新对话");
+  for (const label of $("conversation").querySelectorAll("[data-project-label]")) {
+    label.textContent = t(label.dataset.projectLabel);
+  }
+  projectNavigation.render();
+  updateControls();
   syncSidebarNavigation();
 });
 setInspectorOpen(false, {focus:false, persist:false});

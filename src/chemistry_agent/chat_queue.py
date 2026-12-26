@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
+from contextlib import nullcontext
 from typing import Any
 
 import aiosqlite
@@ -33,6 +34,9 @@ class ChatQueue:
         self.live: dict[str, LiveAnswer] = {}
         self.claimed: set[str] = set()
         self.tasks: set[asyncio.Task] = set()
+        self.request_tasks: dict[str, asyncio.Task] = {}
+        self.project_slots: dict[str, asyncio.Semaphore] = {}
+        self.project_progress: dict[str, asyncio.Event] = {}
         self.session_locks: dict[str, asyncio.Lock] = {}
         self.account_locks: dict[str | None, asyncio.Lock] = {}
 
@@ -64,6 +68,16 @@ class ChatQueue:
             "INSERT INTO chat_checkpoints(request_id,local,provider,destination,payload) "
             "VALUES(?,?,?,?,?)",
             (identifier, local, provider, destination, snapshot),
+        )
+        # A review is a new inference after the worker checkpoint has been
+        # removed. Fence it to the original destination and lead binding.
+        await self.store.db.execute(
+            "INSERT INTO project_review_targets "
+            "SELECT ?,?,?,?,coalesce(b.backend,'builtin'),b.config FROM project_threads t "
+            "JOIN project_leads l ON l.project_id=t.project_id "
+            "LEFT JOIN agent_bindings b ON b.session_id=l.lead_id "
+            "WHERE t.session_id=? AND l.auto_review",
+            (identifier, provider, destination, local, session),
         )
 
     @staticmethod
@@ -105,6 +119,15 @@ class ChatQueue:
                     raise AgentError("request_id_conflict", "此消息编号已用于另一条消息。", 409)
                 if not retry or existing["status"] != "failed":
                     return self.public(existing)
+                # Deleting a project keeps its chats, but a failed assignment
+                # must never be replayed there as an ordinary user prompt.
+                if await self.store._one(
+                    "SELECT 1 FROM project_dispatches d WHERE d.request_id=? AND NOT EXISTS "
+                    "(SELECT 1 FROM project_message_members m "
+                    "WHERE m.project_id=d.project_id AND m.id=?)",
+                    (identifier, session),
+                ):
+                    raise AgentError("project_removed", "原项目已移除，请发送新的消息。", 409)
                 await self.store.db.execute(
                     "UPDATE chat_requests SET status='queued',run_id=NULL,error=NULL WHERE id=?",
                     (identifier,),
@@ -117,14 +140,8 @@ class ChatQueue:
             else:
                 if answering:
                     current = await self.store._one(
-                        "SELECT 1 FROM messages WHERE session_id=? AND seq > (SELECT max(seq) "
-                        "FROM messages WHERE session_id=? "
-                        "AND json_extract(payload,'$.role')='user') "
-                        "AND json_extract(payload,'$.role')='tool' "
-                        "AND json_extract(json_extract(payload,'$.content'),'$.question_id')=? "
-                        "AND NOT EXISTS (SELECT 1 FROM chat_requests WHERE session_id=? "
-                        "AND status IN ('queued','running'))",
-                        (session, session, answering, session),
+                        "SELECT 1 FROM pending_chat_questions WHERE session_id=? AND question_id=?",
+                        (session, answering),
                     )
                     if not current:
                         raise AgentError("question_superseded", "会话已继续，请查看最新方案。", 409)
@@ -149,7 +166,24 @@ class ChatQueue:
         finally:
             current_model_scope.reset(token)
         self.tasks.add(task)
-        task.add_done_callback(self.tasks.discard)
+        self.request_tasks[identifier] = task
+
+        def release(done: asyncio.Task) -> None:
+            self.tasks.discard(done)
+            if waiting := self.project_progress.pop(str(body.session_id), None):
+                waiting.set()
+            if self.request_tasks.get(identifier) is done:
+                self.request_tasks.pop(identifier)
+                # Cancellation may precede entry into run().
+                if identifier in self.live:
+                    self.live.pop(identifier).close()
+
+        task.add_done_callback(release)
+
+    def cancel(self, identifier: str) -> None:
+        """Only cancel after a terminal receipt is committed by the caller."""
+        if task := self.request_tasks.get(identifier):
+            task.cancel()
 
     async def recover(self, app, identifier: str | None = None) -> None:
         """Replay persisted receipts in FIFO order using their original security boundary."""
@@ -231,6 +265,7 @@ class ChatQueue:
                 "FROM json_each(c.payload,'$.group.completed')) END AS partial_group,"
                 "json_type(c.payload,'$.group') IS NOT NULL AS grouped,"
                 f"CASE WHEN q.status='queued' AND {UNSTARTED_CHECKPOINT} "
+                "AND NOT EXISTS (SELECT 1 FROM project_messages p WHERE p.wake_request=q.id) "
                 "THEN NOT EXISTS(SELECT 1 FROM messages m WHERE m.session_id=q.session_id "
                 "AND json_extract(m.payload,'$.role')='tool' AND instr(m.payload,q.id)>0) "
                 "ELSE 0 END AS editable,"
@@ -278,12 +313,39 @@ class ChatQueue:
             ]
         return {**dict(state), "requests": receipts}
 
+    async def wait_for_project_turn(self, identifier: str, session: str) -> None:
+        """Respect durable order even when the HTTP and project consumers race.
+
+        Do not reserve the session, account or project execution slot while
+        waiting. A predecessor may have committed before it even has a task.
+        """
+        while True:
+            async with self.store.lock:
+                prior = await self.store._one(
+                    "SELECT 1 FROM chat_requests me JOIN chat_requests older "
+                    "ON older.session_id=me.session_id WHERE me.session_id=? AND me.id=? "
+                    "AND EXISTS (SELECT 1 FROM project_message_members WHERE id=me.session_id) "
+                    "AND me.status='queued' AND older.rowid<me.rowid "
+                    "AND older.status IN ('queued','running') LIMIT 1",
+                    (session, identifier),
+                )
+                if not prior:
+                    return
+                changed = self.project_progress.setdefault(session, asyncio.Event())
+            # Also handle withdrawals before admission and failed recovery checks.
+            try:
+                async with asyncio.timeout(1):
+                    await changed.wait()
+            except TimeoutError:
+                pass
+
     async def run(self, identifier: str, body: ChatRequest, request: Request) -> None:
         session = str(body.session_id)
         lock = self.session_locks.setdefault(session, asyncio.Lock())
         checkpoint_token = current_checkpoint.set(Checkpoint(self.store, identifier))
         request.state.live_answer = self.live[identifier]
         try:
+            await self.wait_for_project_turn(identifier, session)
             async with lock:
                 user_id, config = self.provider.configuration()
                 # ChatGPT inference is serialized per account. Queue complete turns before
@@ -294,7 +356,16 @@ class ChatQueue:
                     if config.provider == "chatgpt" and binding["backend"] == "builtin"
                     else asyncio.Lock()
                 )
-                async with slot:
+                async with self.store.lock:
+                    worker = await self.store._one(
+                        "SELECT project_id FROM project_threads WHERE session_id=?", (session,)
+                    )
+                capacity = (
+                    self.project_slots.setdefault(worker["project_id"], asyncio.Semaphore(4))
+                    if worker
+                    else nullcontext()
+                )
+                async with capacity, slot:
                     async with self.store.lock:
                         row = await self.store._one(
                             "SELECT status,body FROM chat_requests WHERE id=?", (identifier,)
@@ -324,6 +395,8 @@ class ChatQueue:
             self.claimed.discard(identifier)
             current_checkpoint.reset(checkpoint_token)
             self.live.pop(identifier).close()
+            if service := getattr(request.app.state, "project_service", None):
+                service.wake.set()
 
     async def fail(self, identifier: str, message: str) -> None:
         async with self.store.transaction():
@@ -332,7 +405,8 @@ class ChatQueue:
             )
             uncertain = checkpoint and checkpoint["phase"] == "tools"
             await self.store.db.execute(
-                "UPDATE chat_requests SET status=?,error=? WHERE id=? AND status!='completed'",
+                "UPDATE chat_requests SET status=?,error=? WHERE id=? "
+                "AND status IN ('queued','running')",
                 (
                     "uncertain" if uncertain else "failed",
                     UNCERTAIN if uncertain else message,

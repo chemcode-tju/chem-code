@@ -10,7 +10,7 @@ differed from that commit when checked. Their source SHA-256 values are below.
 | --- | --- | --- |
 | `app.js` | `a7971453a8632a3aad82dca86d066e7ae3d14f9b62796c6ba2187b6b06d79b34` | The uncommitted Antigravity resource bridge is host-specific. Chem Code uses its authenticated file bridge. |
 | `index.html` | `7ba8a18eb786e16f2b099fd697c98d50e33e3d2ce4958cfdbc5b0c468f0584ab` | Desktop plugin management and About controls are omitted. |
-| `locales.json` | `04b14aa3990e8c7218d35d61dddce56298ff85c18400201c9df2398344516106` | The catalog is merged with Chem Code translations and embedded in `i18n.js` for static serving. |
+| `locales.json` | `5e8e4e54faa63cb94ea25c1eb7e1e5a824e834357e6a19d01e93ea26e0149df9` | Viewer strings are merged with Chem Code translations and embedded in `i18n.js`. Standalone SFTP, diagnostics and plugin management additions are excluded. |
 
 ## Scope and ownership
 

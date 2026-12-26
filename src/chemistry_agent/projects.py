@@ -1,13 +1,21 @@
-"""Project folders, kept separate from chat execution and provider configuration."""
+"""Account-owned folders with opt-in, durable project conversations."""
 
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 import aiosqlite
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import Field, field_validator
 
 from chemistry_agent.errors import AgentError
+from chemistry_agent.project_records import (
+    changed,
+    initialize,
+    initialize_lead,
+    overview,
+    require_idle,
+    thread_rows,
+)
 from chemistry_agent.schemas import StrictModel
 
 if TYPE_CHECKING:
@@ -29,6 +37,10 @@ async def init_project_schema(db: aiosqlite.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS project_members ON project_sessions(project_id);
     """)
+    await initialize(db)
+    from chemistry_agent.project_messages import init_message_schema
+
+    await init_message_schema(db)
 
 
 class ProjectName(StrictModel):
@@ -40,6 +52,41 @@ class ProjectName(StrictModel):
         if not value.strip():
             raise ValueError("项目名称不能为空。")
         return value.strip()
+
+
+class ProjectBrief(ProjectName):
+    instructions: str = Field(default="", max_length=4000)
+    goal: str = Field(default="", max_length=2000)
+    memory: str = Field(default="", max_length=6000)
+    auto_review: bool = True
+    host_id: str = Field(default="local", pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+    directory: str = Field(default="", max_length=2048)
+
+    @field_validator("directory")
+    @classmethod
+    def clean_directory(cls, value: str) -> str:
+        from chemistry_agent.project_locations import clean_directory
+
+        return clean_directory(value)
+
+    def validate_location(self, request: Request) -> None:
+        from chemistry_agent.project_dispatch import local_request
+        from chemistry_agent.project_locations import require_location
+
+        require_location(
+            request.app.state.agent_backends.hosting,
+            self.host_id,
+            self.directory,
+            local_request(request),
+        )
+
+
+class CreateProject(ProjectBrief):
+    coordinated: bool = False
+
+
+class UpdateProject(ProjectBrief):
+    revision: int = Field(ge=0)
 
 
 class ProjectAssignment(StrictModel):
@@ -59,7 +106,8 @@ async def list_projects(request: Request) -> list[dict]:
     store = request.app.state.store
     async with store.lock:
         async with store.db.execute(
-            "SELECT id, name FROM projects WHERE owner_id IS ? ORDER BY rowid",
+            "SELECT p.id,p.name,l.lead_id,coalesce(l.revision,0) revision FROM projects p "
+            "LEFT JOIN project_leads l ON l.project_id=p.id WHERE owner_id IS ? ORDER BY p.rowid",
             (request.state.user_id,),
         ) as cursor:
             projects = [dict(row) for row in await cursor.fetchall()]
@@ -71,22 +119,121 @@ async def list_projects(request: Request) -> list[dict]:
             (request.state.user_id, request.state.user_id),
         ) as cursor:
             sessions = [dict(row) for row in await cursor.fetchall()]
+        threads = await thread_rows(store, request.state.user_id)
     return [
-        {**project, "sessions": [s for s in sessions if s["project_id"] == project["id"]]}
+        {
+            **project,
+            "sessions": [s for s in sessions if s["project_id"] == project["id"]],
+            "threads": [t for t in threads if t["project_id"] == project["id"]],
+        }
         for project in projects
     ]
 
 
 @router.post("", status_code=201)
-async def create_project(body: ProjectName, request: Request) -> dict:
+async def create_project(body: CreateProject, request: Request) -> dict:
     store = request.app.state.store
     project_id = str(uuid4())
+    body.validate_location(request)
     async with store.transaction():
         await store.db.execute(
             "INSERT INTO projects(id, owner_id, name) VALUES(?,?,?)",
             (project_id, request.state.user_id, body.name),
         )
-    return {"id": project_id, "name": body.name, "sessions": []}
+        if (
+            body.coordinated
+            or body.goal
+            or body.memory
+            or body.instructions
+            or body.directory
+            or body.host_id != "local"
+        ):
+            await initialize_lead(
+                store,
+                project_id,
+                request.state.user_id,
+                body.name,
+                body.goal,
+                body.memory,
+                body.auto_review,
+                body.host_id,
+                body.directory,
+                body.instructions,
+            )
+        return await overview(store, project_id, request.state.user_id)
+
+
+@router.get("/{project_id}/overview")
+async def project_overview(project_id: UUID, request: Request) -> dict:
+    store = request.app.state.store
+    async with store.lock:
+        return await overview(store, str(project_id), request.state.user_id)
+
+
+async def set_name(store: "Store", key: str, name: str) -> None:
+    await store.db.execute("UPDATE projects SET name=? WHERE id=?", (name, key))
+    await store.db.execute(
+        "UPDATE sessions SET title=? WHERE id=(SELECT lead_id FROM project_leads "
+        "WHERE project_id=?)",
+        (name, key),
+    )
+
+
+@router.put("/{project_id}/overview")
+async def update_project(project_id: UUID, body: UpdateProject, request: Request) -> dict:
+    from chemistry_agent.project_locations import bind_lead
+    from chemistry_agent.store import utc_now
+
+    store, key, owner = request.app.state.store, str(project_id), request.state.user_id
+    async with store.transaction():
+        await require_project(store, key, owner)
+        lead = await store._one("SELECT * FROM project_leads WHERE project_id=?", (key,))
+        if body.revision != (lead["revision"] if lead else 0):
+            raise changed()
+        await set_name(store, key, body.name)
+        if not lead:
+            body.validate_location(request)
+            await initialize_lead(
+                store,
+                key,
+                owner,
+                body.name,
+                body.goal,
+                body.memory,
+                body.auto_review,
+                body.host_id,
+                body.directory,
+                body.instructions,
+            )
+        else:
+            # A location-only edit must not erase live project memory, or vice versa.
+            for field in ("goal", "memory", "auto_review", "directory", "host_id", "instructions"):
+                if field not in body.model_fields_set:
+                    setattr(body, field, lead[field])
+            moved = (body.host_id, body.directory) != (lead["host_id"], lead["directory"])
+            if moved:
+                await require_idle(store, key)
+                body.validate_location(request)
+            edited = (body.goal, body.memory) != (lead["goal"], lead["memory"])
+            await store.db.execute(
+                "UPDATE project_leads SET goal=?,memory=?,auto_review=?,host_id=?,directory=?,"
+                "instructions=?,updated_at=?,updated_by=?,editor_run='',revision=revision+1 "
+                "WHERE project_id=?",
+                (
+                    body.goal,
+                    body.memory,
+                    body.auto_review,
+                    body.host_id,
+                    body.directory,
+                    body.instructions,
+                    utc_now() if edited else lead["updated_at"],
+                    "user" if edited else lead["updated_by"],
+                    key,
+                ),
+            )
+            if moved:
+                await bind_lead(store, lead["lead_id"], initial=False)
+        return await overview(store, key, owner)
 
 
 @router.patch("/{project_id}")
@@ -94,19 +241,35 @@ async def rename_project(project_id: UUID, body: ProjectName, request: Request) 
     store = request.app.state.store
     async with store.transaction():
         await require_project(store, str(project_id), request.state.user_id)
+        await set_name(store, str(project_id), body.name)
         await store.db.execute(
-            "UPDATE projects SET name=? WHERE id=?", (body.name, str(project_id))
+            "UPDATE project_leads SET revision=revision+1,editor_run='' WHERE project_id=?",
+            (str(project_id),),
         )
     return {"id": str(project_id), "name": body.name}
 
 
 @router.delete("/{project_id}", status_code=204)
-async def delete_project(project_id: UUID, request: Request) -> None:
-    store = request.app.state.store
+async def delete_project(
+    project_id: UUID, request: Request, revision: int = Query(default=0, ge=0)
+) -> None:
+    from chemistry_agent.project_messages import deliver_messages
+
+    store, key = request.app.state.store, str(project_id)
     async with store.transaction():
-        await require_project(store, str(project_id), request.state.user_id)
-        # Removing a folder never deletes its conversations.
-        await store.db.execute("DELETE FROM projects WHERE id=?", (str(project_id),))
+        await require_project(store, key, request.state.user_id)
+        lead = await store._one("SELECT revision FROM project_leads WHERE project_id=?", (key,))
+        # Older clients know folders only. Their confirmation cannot cover
+        # a newly enabled lead or a subsequent change to project memory.
+        if revision != (lead["revision"] if lead else 0):
+            raise changed()
+        await require_idle(store, key)
+        if lead:
+            # Preserve already accepted events in the surviving conversations
+            # even if deletion races the background outbox consumer.
+            await deliver_messages(store, project_id=key)
+            await request.app.state.project_service.deliver_reports(project_id=key)
+        await store.db.execute("DELETE FROM projects WHERE id=?", (key,))
 
 
 @router.put("/sessions/{session_id}", status_code=204)
@@ -121,6 +284,15 @@ async def assign_session(session_id: UUID, body: ProjectAssignment, request: Req
             raise AgentError("session_not_found", "会话不存在。", 404)
         if body.project_id:
             await require_project(store, str(body.project_id), request.state.user_id)
+        bound = await store._one(
+            "SELECT project_id FROM project_leads WHERE lead_id=? UNION ALL "
+            "SELECT project_id FROM project_threads WHERE session_id=?",
+            (str(session_id), str(session_id)),
+        )
+        if bound:
+            if bound["project_id"] == str(body.project_id):
+                return
+            raise AgentError("project_managed", "主对话与任务线程不能移出所属项目。", 409)
         await store.db.execute(
             "DELETE FROM project_sessions WHERE session_id=?", (str(session_id),)
         )

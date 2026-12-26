@@ -1,103 +1,179 @@
-import { t } from "./i18n.mjs";
-import { escapeHtml } from "./core.mjs";
+import {t} from './i18n.mjs';
+import {escapeHtml} from './core.mjs';
+import {createProjectDialog} from './project-dialog.mjs';
+import {syncFolderCaption} from './chat-location.mjs';
+import {executionLabel, projectActivity, projectChats} from './project-view.mjs';
 
-/** Folder navigation owns only organization; chat execution stays in app.mjs. */
-export function createProjectNavigation({ api, state, selectSession, newConversation, refreshSessions, toast, sessionButton }) {
-  const $ = (id) => document.getElementById(id);
-  let projects = [];
-  let selected = "";
-  let editing = null;
+const $ = id => document.getElementById(id);
+const icon = name => `<svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-${name}"/></svg>`;
+const folderIcon = '<svg class="icon project-folder-closed" aria-hidden="true"><use href="/assets/ui-icons.svg#i-folder"/></svg><svg class="icon project-folder-open" aria-hidden="true"><use href="/assets/ui-icons.svg#i-folder-open"/></svg>';
+
+/** Project grouping is independent of the execution host and working directory. */
+export function createProjectNavigation({api, state, selectSession, newConversation, refreshSessions, refreshLocation, toast, sessionButton, navigationLocked}) {
+  let projects = [], selected = '', accountId = null, revealed = null;
+  let membership = new Map();
+  let inventory = {};
   const expanded = new Set();
-  let accountId = null;
-  let revealedSession = null;
-  const folderIcon = '<svg class="icon project-folder-closed" aria-hidden="true"><use href="/assets/ui-icons.svg#i-folder"/></svg><svg class="icon project-folder-open" aria-hidden="true"><use href="/assets/ui-icons.svg#i-folder-open"/></svg>';
-  const currentProject = () => projects.find((p) => p.sessions.some((s) => s.id === state.sessionId))?.id || "";
-  function render() {
-    if (state.sessionId) selected = currentProject();
-    if (state.sessionId !== revealedSession) {
-      if (selected) expanded.add(selected);
-      revealedSession = state.sessionId;
-    }
-    $("project-list").innerHTML = projects.map((project) => {
-      const id=escapeHtml(project.id), name=escapeHtml(project.name);
-      // Actions sit beside details, not inside summary: they stay reachable when
-      // collapsed and do not also toggle the folder's disclosure state.
-      return `<div class="project-group"><details class="project-folder" data-project="${id}"${expanded.has(project.id) ? " open" : ""}><summary>${folderIcon}<span data-no-i18n title="${name}">${name}</span></summary><div class="project-children">${project.sessions.map(sessionButton).join("") || '<p class="sidebar-empty">暂无对话</p>'}</div></details><div class="project-row-actions"><button type="button" data-edit-project="${id}" aria-label="${t('管理项目')}" title="${t('管理项目')}"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-more-vertical"/></svg></button><button type="button" data-new-in="${id}" aria-label="${t('新对话')}" title="${t('新对话')}"${state.busy || state.loading ? " disabled" : ""}><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-plus"/></svg></button></div></div>`;
-    }).join("");
+  const activeProject = () => membership.get(state.sessionId);
+  const dialog = createProjectDialog({api, state, refreshSessions, navigate, toast, onSaved});
 
+  function navigate(id) {
+    if (navigationLocked()) return toast(t('对话正在处理请求，请稍后打开。'));
+    void selectSession(id);
   }
+
+  async function onSaved(id, lead, moved) {
+    const version = state.accountVersion, navigation = state.navigation;
+    if (id) expanded.add(id);
+    try {
+      await Promise.all([refreshSessions(), moved && moved === state.sessionId && refreshLocation(moved)]);
+    }
+    catch (error) { if (version === state.accountVersion) toast(t(error.message)); }
+    if (lead && version === state.accountVersion && navigation === state.navigation && !$('project-dialog').open) navigate(lead);
+  }
+
+  function folder(project) {
+    const id = escapeHtml(project.id), name = escapeHtml(project.name);
+    const enable = project.lead_id ? '' :
+      `<button class="quiet-button project-activate" type="button" data-enable-project="${id}">${t('启用主对话')}</button>`;
+    // Keep settings and + outside the disclosure. + still makes an independent chat.
+    return `<div class="project-group">
+      <details class="project-folder" data-project="${id}"${expanded.has(project.id) ? ' open' : ''}>
+        <summary>${folderIcon}<span data-no-i18n title="${name}">${name}</span></summary>
+        <div class="project-children">${enable}${projectChats(project).map(sessionButton).join('')}</div>
+      </details>
+      <div class="project-row-actions">
+        <button type="button" data-edit-project="${id}" aria-label="${t('管理项目')}" title="${t('管理项目')}">${icon('more-vertical')}</button>
+        <button type="button" data-new-in="${id}" aria-label="${t('新对话')}" title="${t('新对话')}">${icon('plus')}</button>
+      </div>
+    </div>`;
+  }
+
+  function fixedTitle(id) {
+    const project = membership.get(id);
+    if (!project?.lead_id) return '';
+    return id === project.lead_id ? t('主对话') : project.threads?.find(thread => thread.id === id)?.title || '';
+  }
+
+  function context() {
+    const project = activeProject();
+    const visible = Boolean(project?.lead_id && !state.loading);
+    syncFolderCaption(visible || Boolean(!state.sessionId && selected && projects.find(item => item.id === selected)?.lead_id));
+    $('project-context').hidden = !visible;
+    $('project-context-name').textContent = $('project-context-name').title = visible ? project.name : '';
+    $('project-activity').textContent = visible ? projectActivity(project, state.sessionId) : '';
+    const thread = visible && project.threads?.find(item => item.id === state.sessionId);
+    const execution = thread && executionLabel(thread, inventory);
+    $('project-execution').hidden = !execution;
+    $('project-execution').textContent = $('project-execution').title = execution || '';
+    const isLead = visible && state.sessionId === project.lead_id;
+    $('project-return').hidden = isLead;
+    $('project-delegate').hidden = !isLead;
+    const title = fixedTitle(state.sessionId);
+    if (title) $('conversation-title').textContent = title;
+    if (!state.sessionId && selected) {
+      const name = projects.find(item => item.id === selected)?.name;
+      if (name) $('conversation-title').textContent = `${name} / ${t('新对话')}`;
+    }
+    $('message-input').placeholder = t(isLead ? '向主对话更新进展或分派任务…' : '输入研究问题…');
+  }
+
+  function render() {
+    if (state.sessionId) selected = activeProject()?.id || '';
+    // The initial session and sidebar list can arrive in either order.
+    const key = JSON.stringify([state.sessionId, selected]);
+    if (key !== revealed) {
+      if (selected) expanded.add(selected);
+      revealed = key;
+    }
+    const list = $('project-list');
+    const focus = list.contains(document.activeElement) ? document.activeElement : null;
+    const selector = focus?.matches('summary') ? `[data-project="${CSS.escape(focus.parentElement.dataset.project)}"] > summary`
+      : ['data-session','data-edit-project','data-new-in','data-enable-project'].map(attr => focus?.hasAttribute(attr)
+        ? `[${attr}="${CSS.escape(focus.getAttribute(attr))}"]` : '').join('');
+    list.innerHTML = projects.map(folder).join('');
+    if (selector) list.querySelector(selector)?.focus({preventScroll:true});
+    context();
+  }
+
   function reset() {
-    projects = []; selected = ""; editing = null; expanded.clear(); accountId = null; revealedSession = null;
-    $("project-dialog").close();
+    projects = [];
+    inventory = {};
+    membership.clear();
+    selected = '';
+    expanded.clear();
+    accountId = revealed = null;
+    dialog.reset();
     render();
   }
+
   function accept(data) {
-    const id = state.auth.user?.id || "local";
-    if (accountId !== id) { expanded.clear(); selected = ""; accountId = id; }
+    const id = state.auth.user?.id || 'local';
+    if (accountId !== id) {
+      if (accountId !== null) reset();
+      accountId = id;
+    }
+    const previous = activeProject();
     projects = data;
-    if (selected && !projects.some((p) => p.id === selected)) selected = "";
+    membership = new Map(projects.flatMap(project => projectChats(project).map(chat => [chat.id, project])));
+    if (previous?.lead_id && !activeProject()) {
+      const session = previous.sessions.find(item => item.id === state.sessionId);
+      if (session) $('conversation-title').textContent = session.title;
+    }
+    if (selected && !projects.some(item => item.id === selected)) selected = '';
+    dialog.sync(projects);
   }
-  function openEditor(id = null) {
-    editing = id;
-    $("project-dialog-title").textContent = id ? "管理项目" : "新建项目";
-    $("project-name").value = projects.find((p) => p.id === id)?.name || "";
-    $("delete-project").hidden = !id;
-    $("project-error").textContent = "";
-    $("project-dialog").showModal();
-    $("project-name").focus();
-  }
-  async function mutate(operation) {
-    const version = state.accountVersion;
-    const buttons = [...$("project-form").querySelectorAll("button")];
-    buttons.forEach((b) => { b.disabled = true; });
-    try {
-      await operation();
-      if (version !== state.accountVersion) return;
-      await refreshSessions();
-      $("project-dialog").close();
-    } catch (error) {
-      if (version === state.accountVersion) $("project-error").textContent = error.message;
-    } finally { buttons.forEach((b) => { b.disabled = false; }); }
-  }
-  $("new-project").addEventListener("click", () => openEditor());
-  $("cancel-project").addEventListener("click", () => $("project-dialog").close());
-  $("project-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const name = $("project-name").value.trim();
-    if (!name) { $("project-error").textContent = "请输入项目名称。"; return; }
-    mutate(async () => {
-      const project = await api(`/api/projects${editing ? `/${editing}` : ""}`, { method: editing ? "PATCH" : "POST", body: JSON.stringify({ name }) });
-      expanded.add(project.id);
-    });
-  });
-  $("delete-project").addEventListener("click", () => {
-    if (!confirm(t("删除文件夹会保留所有对话，并将它们移回聊天列表。"))) return;
-    mutate(async () => {
-    await api(`/api/projects/${editing}`, { method: "DELETE" });
-    if (selected === editing) selected = "";
-    toast("已删除文件夹，对话保留在聊天列表。");
-    });
-  });
-  $("project-list").addEventListener("toggle", (event) => {
+
+  $('new-project').addEventListener('click', () => dialog.open());
+  $('project-list').addEventListener('toggle', event => {
     if (!event.target.isConnected) return;
     const id = event.target.dataset.project;
     if (id) event.target.open ? expanded.add(id) : expanded.delete(id);
   }, true);
-  $("project-list").addEventListener("click", (event) => {
-    const session = event.target.closest("[data-session]");
-    if (session) selectSession(session.dataset.session);
-    const edit = event.target.closest("[data-edit-project]");
-    if (edit) openEditor(edit.dataset.editProject);
-    const create = event.target.closest("[data-new-in]");
-    if (create && !state.busy && !state.loading) {
-      newConversation(); selected = create.dataset.newIn; expanded.add(selected); render();
-      $("conversation-title").textContent = `${projects.find((p) => p.id === selected)?.name} / ${t("新对话")}`;
+  $('project-list').addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const data = button.dataset;
+    if (data.session) return navigate(data.session);
+    if (data.editProject) return dialog.open(data.editProject, 'settings');
+    if (data.enableProject) return dialog.open(data.enableProject, 'activate');
+    if (data.newIn && !navigationLocked()) {
+      newConversation();
+      selected = data.newIn;
+      expanded.add(selected);
+      render();
     }
   });
+  $('project-open').addEventListener('click', () => {
+    const project = activeProject();
+    if (project?.lead_id) dialog.open(project.id);
+  });
+  $('project-delegate').addEventListener('click', () => {
+    const project = activeProject();
+    if (project?.lead_id) dialog.open(project.id, 'task');
+  });
+  $('project-return').addEventListener('click', () => {
+    const project = activeProject();
+    if (project?.lead_id) navigate(project.lead_id);
+  });
+  $('conversation').addEventListener('click', event => {
+    const id = event.target.closest('[data-project-thread]')?.dataset.projectThread;
+    if (id) navigate(id);
+  });
   async function assign(sessionId) {
-    await api(`/api/projects/sessions/${encodeURIComponent(sessionId)}`, { method: "PUT", body: JSON.stringify({ project_id: selected || null }) });
-    if (selected) expanded.add(selected);
+    const projectId = selected;
+    const version = state.accountVersion;
+    await api(`/api/projects/sessions/${encodeURIComponent(sessionId)}`, {method:'PUT', body:JSON.stringify({project_id:projectId || null})});
+    if (projectId && version === state.accountVersion) expanded.add(projectId);
   }
-  return { accept, render, reset, assign, clearSelection() { selected = ""; },
-    includes(sessionId) { return projects.some((p) => p.sessions.some((s) => s.id === sessionId)); } };
+  return {
+    accept, render, reset, assign, fixedTitle, context,
+    get ready() { return accountId !== null; },
+    hosts(locations) {
+      inventory = state.auth.enabled ? {} : locations;
+      if (activeProject()?.lead_id) context();
+    },
+    clearSelection() { selected = ''; },
+    includes(id) { return membership.has(id); },
+  };
 }

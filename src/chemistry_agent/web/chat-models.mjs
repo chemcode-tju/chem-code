@@ -69,7 +69,7 @@ export function createChatModelPicker({api, state, toast, updateControls, refres
       $('model-label').textContent=state.health.model_configured?`${model} · ${t('已配置')}`:t('模型未配置');
     }
     locationPicker.render();
-    onLocation(selection);
+    onLocation(selection, locations);
     updateControls();
   }
   async function choose(next, {keepPickerOpen=false, keepLocationOpen=false}={}) {
