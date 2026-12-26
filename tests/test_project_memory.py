@@ -7,6 +7,7 @@ import httpx
 import pytest
 from test_project_lead import create, reply, workspace
 
+from chemistry_agent.context import SUMMARY_SYSTEM_PROMPT
 from chemistry_agent.schemas import TokenUsage
 
 
@@ -218,3 +219,86 @@ async def test_after_model_switch_use_resolved_window_for_project_reference(
             if details:
                 assert "project_overview section=memory" in brief["memory"]
             assert (await client.get(f"/api/projects/{project['id']}/overview")).json() == project
+
+
+async def test_long_lead_recovers_exact_first_turn_after_repeated_compaction_and_restart(
+    settings_factory: Callable,
+) -> None:
+    """Keep an edited reference visible while the exact input survives only in stored history."""
+    settings = settings_factory(context_window_tokens=32768)
+    original = "原始样本编号 R-CU-019，计算结构编号 8173。"
+    goal, instruction = "比较同一覆盖度的构型。", "按输入中的编号追溯。"
+    initial, corrected, extra = (
+        "用气相 CO 作参考。",
+        "采用用户纠正的 CO 参考态 B。",
+        "保留结构编号。",
+    )
+    expected_memory = ""
+    compacted = set()
+    matches = []
+    observed = []
+    turn = 0
+
+    def model(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        messages = body["messages"]
+        if messages[0]["content"] == SUMMARY_SYSTEM_PROMPT:
+            compacted.add(turn)
+            return reply("已对比早期数据，编号与参数可回查原对话。")
+        if not body.get("tools"):
+            return reply("核对 CO 参考态")
+        brief = json.loads(messages[1]["content"].split("\n", 1)[1])
+        assert brief["instructions"] == instruction
+        last = messages[-1]
+        if last["role"] == "user":
+            observed.append(turn)
+            assert brief["memory"] == expected_memory
+            if turn == 1:
+                return reply("", ("project_memory", {"text": initial, "goal": goal}))
+            assert brief["goal"] == goal
+            if turn == 85:
+                return reply("", ("project_memory", {"text": extra}))
+            if turn == 120:
+                assert "8173" not in json.dumps(messages)
+                return reply("", ("project_overview", {"query": "R-CU-019"}))
+        elif turn == 120 and last["role"] == "tool":
+            matches.extend(json.loads(last["content"])["matches"])
+        return reply(f"已登记第 {turn} 轮合成数据。")
+
+    for _ in range(4):
+        async with workspace(settings, model) as (app, client):
+            if not turn:
+                project = await create(client, goal="", instructions=instruction)
+                lead, info = project["lead_id"], f"/api/projects/{project['id']}/overview"
+            for _ in range(30):
+                turn += 1
+                if turn == 61:
+                    current = (await client.get(info)).json()
+                    update = await client.put(
+                        info,
+                        json={
+                            "name": current["name"],
+                            "revision": current["revision"],
+                            "memory": corrected,
+                        },
+                    )
+                    assert update.status_code == 200, update.text
+                    expected_memory = corrected
+                text = f"第 {turn} 轮模拟输出。" + "输入与受力待复核，单位 eV/Å。 " * 20
+                if turn == 1:
+                    text = original
+                if turn == 120:
+                    text = "请找出开始时记下的原始样本和计算结构编号。"
+                result = await client.post("/chat", json={"session_id": lead, "message": text})
+                assert result.status_code == 200, (turn, result.text)
+                if turn == 1:
+                    expected_memory = initial
+                if turn == 85:
+                    expected_memory = f"{corrected}\n{extra}"
+            state = (await client.get(info)).json()
+            assert state["lead_id"] == lead and state["memory"] == expected_memory
+            assert (await app.state.store.get_context_memory(lead)).covered_messages > 0
+            history = (await client.get(f"/sessions/{lead}")).json()["messages"]
+            assert sum(message["role"] == "user" for message in history) == turn
+    assert len(compacted) >= 4 and observed == list(range(1, 121))
+    assert len(matches) == 1 and original in matches[0]["excerpt"]
