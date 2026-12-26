@@ -1,5 +1,6 @@
 """Turn-local project identity. Never accept a project or owner ID from an agent."""
 
+import json
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Literal
@@ -35,6 +36,32 @@ def project_role() -> str:
     """Only the platform-authored first line may become a system instruction."""
     scope = current_project.get()
     return scope.prompt.partition("\n")[0] if scope else ""
+
+
+def small_project_prompt() -> str:
+    """Leave room for the next turn when the tool catalog fills most of a small model window."""
+    role, _, reference = project_prompt(compact=True).partition("\n")
+    if not reference.strip():
+        return role
+    data = json.loads(reference)
+    for key, half in (("memory", 96), ("goal", 40), ("instructions", 80)):
+        value = data.get(key, "")
+        if len(value) > half * 2:
+            data[key] = value[:half] + f"…[project_overview section={key}]…" + value[-half:]
+    if data.get("recent_threads"):
+        data["recent_threads"] = [
+            {k: thread[k] for k in ("id", "status")} for thread in data["recent_threads"]
+        ]
+    if data.get("inbox"):
+        latest = data["inbox"][0]
+        data["inbox"] = [
+            {
+                "from_session_id": latest["from_session_id"],
+                "message": latest["message"][:60],
+                "truncated": latest["truncated"] or len(latest["message"]) > 60,
+            }
+        ]
+    return role + "\n" + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
 def assign_plan_hosts(data: object) -> object:

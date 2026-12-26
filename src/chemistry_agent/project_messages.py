@@ -63,6 +63,8 @@ async def init_message_schema(db: aiosqlite.Connection) -> None:
         CREATE INDEX IF NOT EXISTS project_message_rate ON project_messages(project_id,created_at);
         CREATE INDEX IF NOT EXISTS project_messages_pending ON project_messages(to_thread_id)
             WHERE delivered=0;
+        CREATE INDEX IF NOT EXISTS project_open_receipts ON chat_requests(session_id,status)
+            WHERE status IN ('queued','running');
 
         -- Resolve both endpoints at send, read and delivery time. Ordinary
         -- conversations parked in the project never participate.
@@ -107,6 +109,18 @@ _ACTIVE = """
     JOIN project_message_members a ON a.id=m.from_session_id AND a.project_id=m.project_id
     JOIN project_message_members b ON b.id=m.to_thread_id AND b.project_id=m.project_id
     LEFT JOIN chat_requests receipt ON receipt.id=m.wake_request
+"""
+
+# Persist items in mailbox order. While a wake is being handled, a *new*
+# passive note may still surface at a tool boundary in that running turn.
+# The explicit inbox always remains available, including future queued items.
+_IN_ORDER = """
+    NOT EXISTS (
+        SELECT 1 FROM chat_requests q JOIN project_messages earlier ON earlier.wake_request=q.id
+        WHERE q.session_id=m.to_thread_id AND q.status IN ('queued','running')
+        AND earlier.rowid<m.rowid
+        AND (q.status='queued' OR m.created_at<=(SELECT started_at FROM runs WHERE id=q.run_id))
+    )
 """
 
 
@@ -287,7 +301,7 @@ async def inbox_excerpt(store: "Store", session: str, *, pending_only: bool = Fa
         "length(m.message)>180 truncated "
         + _ACTIVE
         + " WHERE m.to_thread_id=? AND m.wake_request IS NULL AND (NOT ? OR NOT m.delivered) "
-        "ORDER BY m.acknowledged_at IS NULL DESC,m.rowid DESC LIMIT 3",
+        "AND " + _IN_ORDER + "ORDER BY m.acknowledged_at IS NULL DESC,m.rowid DESC LIMIT 3",
         (session, pending_only),
     ) as cursor:
         return [dict(row, truncated=bool(row["truncated"])) for row in await cursor.fetchall()]
@@ -308,7 +322,7 @@ async def deliver_messages(
         if wake_request
         else "b.active_run_id IS NULL AND coalesce(receipt.status,'') NOT IN ('queued','running') "
         "AND NOT EXISTS (SELECT 1 FROM chat_requests q WHERE q.session_id=b.id "
-        "AND q.status='running')"
+        "AND q.status='running') AND " + _IN_ORDER
     )
     params: tuple[str, ...] = (wake_request,) if wake_request else ()
     if project_id:

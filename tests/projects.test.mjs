@@ -138,6 +138,16 @@ test('after a disconnect a non-overlapping first page cannot skip intervening ma
   assert.equal(all.next, null);
 });
 
+test('a local send receipt cannot bridge a gap in older inbox history', () => {
+  const previous = Array.from({length:24},(_,id)=>({id:`previous-${id}`}));
+  const receipt = {id:'local-receipt'};
+  const saved = {items:[receipt,...previous],serverHead:previous[0].id,next:null};
+  const items = [receipt,...Array.from({length:19},(_,id)=>({id:`new-${id}`}))];
+  const fresh = messagePage(saved,{items,next_before_id:'new-18'},{background:true});
+  assert.deepEqual(fresh.next,{before_id:'new-18'});
+  assert.deepEqual(fresh.items,items);
+});
+
 test('pending turns distinguish earlier reports and stop only a known request', () => {
   const thread = {...sample().threads[0], task:'Check <OUTCAR>', summary:'Earlier result', request_id:'r"1',
     report_status:'completed', reported_at:'2026-01-01T00:00:00Z', compute_host:'nd3', host_id:'nd2', instance_id:'Codex'};

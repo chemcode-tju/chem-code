@@ -1,7 +1,8 @@
 """Start or resume real queue-backed conversations on behalf of a project lead."""
 
 import json
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from typing import Any, Literal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -69,6 +70,22 @@ class Note(StrictModel):
     goal: str | None = Field(default=None, max_length=2000)
 
 
+def update_memory(original: str, note: Note) -> str:
+    """Match an exact correction once, or append an entire new block of lines."""
+    if note.previous:
+        first = original.find(note.previous)
+        if first < 0 or original.find(note.previous, first + 1) >= 0:
+            raise changed()
+        return original.replace(note.previous, note.text, 1).strip()
+    if not note.text:
+        return original
+    prior = original.replace("\r\n", "\n")
+    text = note.text.replace("\r\n", "\n")
+    if f"\n{text}\n" in f"\n{prior}\n":
+        return original
+    return f"{original}\n{text}".strip()
+
+
 def local_request(request: Request) -> bool:
     try:
         local_service(request)
@@ -96,7 +113,7 @@ async def create_worker(
     backend = binding["backend"] if binding else config.default_backend
     model = assignment.model if assignment else ""
     if assignment and assignment.instance_id and hosting:
-        backend, config = agent_settings(hosting, default, assignment.instance_id, model)
+        backend, config, model = agent_settings(hosting, default, assignment.instance_id, model)
     elif model and backend != "builtin":
         setattr(config, f"{backend}_model", model)
     session = await add_member(store, project, owner, title)
@@ -369,14 +386,18 @@ def project_tools(state: Callable[[], Any]) -> list[Tool]:
                 # Read only the same visible dialogue, never tool arguments, hidden
                 # reasoning or chats merely parked in the folder.
                 async with store.db.execute(
-                    "WITH history AS (SELECT seq,json_extract(payload,'$.role') role,"
+                    "WITH history AS (SELECT seq,-1 part,json_extract(payload,'$.role') role,"
                     "json_extract(payload,'$.content') body,task_event FROM messages "
                     "WHERE session_id=? AND json_extract(payload,'$.role') IN ('assistant','user') "
-                    "AND json_extract(payload,'$.tool_calls') IS NULL) SELECT seq,role,task_event,"
+                    "AND json_extract(payload,'$.tool_calls') IS NULL "
+                    "UNION ALL SELECT m.seq,g.key,'user',g.value,m.task_event "
+                    "FROM messages m,json_each(m.payload,'$.guidance') g "
+                    "WHERE m.session_id=? AND json_extract(m.payload,'$.role')='user' "
+                    "AND g.type='text') SELECT seq,role,task_event,"
                     "substr(body,max(1,instr(lower(body),lower(?))-90),320) excerpt "
-                    "FROM history WHERE instr(lower(body),lower(?))>0 ORDER BY seq DESC "
+                    "FROM history WHERE instr(lower(body),lower(?))>0 ORDER BY seq DESC,part DESC "
                     "LIMIT 6 OFFSET ?",
-                    (scope.lead_id, args.query, args.query, args.offset),
+                    (scope.lead_id, scope.lead_id, args.query, args.query, args.offset),
                 ) as cursor:
                     hits = await cursor.fetchall()
                 return {"matches": [dict(hit) for hit in hits[:5]], "more": len(hits) > 5}
@@ -420,14 +441,7 @@ def project_tools(state: Callable[[], Any]) -> list[Tool]:
             if lead["revision"] != scope.revision and lead["editor_run"] != context.run_id:
                 raise changed()
             original = lead["memory"]
-            if args.previous:
-                if original.count(args.previous) != 1:
-                    raise changed()
-                updated = original.replace(args.previous, args.text, 1).strip()
-            elif args.text and args.text not in original.splitlines():
-                updated = f"{original}\n{args.text}".strip()
-            else:
-                updated = original
+            updated = update_memory(original, args)
             if len(updated) > 6000:
                 raise AgentError("memory_full", "请先合并重复项目记忆再添加。", 409)
             goal = lead["goal"] if args.goal is None else args.goal
@@ -507,17 +521,28 @@ def brief_excerpt(lead: Any) -> dict:
     return data
 
 
+@asynccontextmanager
+async def session_project(
+    store: Store, session: str, owner: str | None, local: bool
+) -> AsyncIterator[None]:
+    """Use the same project context for non-chat operations on a conversation."""
+    token = current_project.set(await turn_scope(store, session, owner, local, False))
+    try:
+        yield
+    finally:
+        current_project.reset(token)
+
+
 async def turn_scope(
     store: Store, session: str, owner: str | None, local: bool, generated: bool
 ) -> ProjectScope | None:
     async with store.lock:
         lead = await store._one(
-            "SELECT p.name,l.*,coalesce(b.backend,'builtin') AS backend,"
+            "SELECT p.name,l.*,"
             "coalesce((SELECT compute_host FROM project_threads "
             "WHERE session_id=m.session_id),'') compute_host "
             "FROM project_sessions m JOIN project_leads l "
             "ON l.project_id=m.project_id JOIN projects p ON p.id=l.project_id "
-            "LEFT JOIN agent_bindings b ON b.session_id=m.session_id "
             "WHERE m.session_id=? AND p.owner_id IS ? AND (l.lead_id=m.session_id OR EXISTS "
             "(SELECT 1 FROM project_threads t WHERE t.project_id=p.id "
             "AND t.session_id=m.session_id))",
@@ -525,12 +550,19 @@ async def turn_scope(
         )
         if not lead:
             return None
+        # Standalone calculation stores have no backend router. Only a
+        # coordinated project needs the native session binding.
+        binding = await store._one(
+            "SELECT backend FROM agent_bindings WHERE session_id=?", (session,)
+        )
         primary = session == lead["lead_id"]
         data = brief_excerpt(lead)
         data.update(session_id=session, lead_id=lead["lead_id"], compute_host=lead["compute_host"])
         # Built-in models receive full delivered notes in their chat history.
         # Resumed native sessions receive only the new turn, so include a digest.
-        inbox = await inbox_excerpt(store, session, pending_only=lead["backend"] == "builtin")
+        inbox = await inbox_excerpt(
+            store, session, pending_only=not binding or binding["backend"] == "builtin"
+        )
         if inbox:
             data["inbox"] = inbox
         if primary:

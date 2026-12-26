@@ -9,7 +9,16 @@ if TYPE_CHECKING:
     from chemistry_agent.store import Store
 
 
-UNSTARTED_CHECKPOINT = "(c.payload IS NULL OR json_extract(c.payload,'$.group.queued')=1)"
+# CASE short-circuits JSON functions on damaged rows. Keep original bytes for
+# inspection without letting them break every receipt in the same session.
+VALID_CHECKPOINT = (
+    "(CASE WHEN c.payload IS NULL THEN 1 WHEN json_valid(c.payload) "
+    "THEN json_type(c.payload)='object' ELSE 0 END)"
+)
+UNSTARTED_CHECKPOINT = (
+    f"(CASE WHEN {VALID_CHECKPOINT} THEN c.payload IS NULL OR "
+    "json_extract(c.payload,'$.group.queued')=1 ELSE 0 END)"
+)
 
 
 @dataclass

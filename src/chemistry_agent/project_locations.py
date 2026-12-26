@@ -1,5 +1,6 @@
 """Project data roots, agent workspaces and target clusters are independent choices."""
 
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -18,10 +19,22 @@ if TYPE_CHECKING:
 def clean_directory(value: str) -> str:
     """Keep the path in its host's namespace. Never resolve an SSH path on the Mac."""
     path = validate_directory(value)
+    if path.startswith("/") and (Path(path).anchor != "/" or not Path(path).name):
+        raise ValueError("请指定具体的项目文件夹。")
     if any(part.casefold() == "archive" for part in Path(path).parts) or any(
         ord(ch) < 32 for ch in path
     ):
         raise ValueError("项目目录包含排除的文件夹或无效字符。")
+    return path
+
+
+def local_project_root(directory: str) -> Path:
+    """Normalize only macOS's system aliases before no-follow directory traversal."""
+    path = Path(directory).expanduser()
+    if sys.platform == "darwin" and len(path.parts) > 1 and path.parts[1] in {"tmp", "var"}:
+        alias = Path("/", path.parts[1])
+        if alias.is_symlink() and alias.readlink() == Path("private", path.parts[1]):
+            return Path("/private", *path.parts[1:])
     return path
 
 
@@ -31,13 +44,21 @@ def require_location(hosting: Hosting, host_id: str, directory: str, local: bool
     if host_id != "local":
         hosting.host(host_id)
     elif directory:
-        path = Path(directory).expanduser()
-        if (
-            path.is_symlink()
-            or path.is_file()
-            or any(part.casefold() == "archive" for part in path.resolve().parts)
-        ):
-            raise AgentError("project_directory_invalid", "请选择可用的项目文件夹。", 422)
+        try:
+            path = local_project_root(directory)
+            # The reader opens each component without following links. Allow a
+            # new folder, but reject impossible roots before creating the lead.
+            for part in (*reversed(path.parents), path):
+                if part.name.casefold() == "archive" or part.is_symlink():
+                    raise ValueError
+                if not part.exists():
+                    break
+                if not part.is_dir():
+                    raise ValueError
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise AgentError(
+                "project_directory_invalid", "请选择可用的项目文件夹，避免使用符号链接。", 422
+            ) from exc
 
 
 def workspace_folder(
@@ -102,7 +123,7 @@ def require_compute(hosting: Hosting, compute_host: str) -> None:
 
 def agent_settings(
     hosting: Hosting, default: BackendSettings, instance: str, model: str
-) -> tuple[str, BackendSettings]:
+) -> tuple[str, BackendSettings, str]:
     """Resolve a registered instance; never accept an executable, credential or grant."""
     item = next((a for a in hosting.agents(default) if a["id"] == instance), None)
     if not item:
@@ -110,16 +131,17 @@ def agent_settings(
     backend = item["backend"]
     choice = SessionSelection(backend=backend, instance_id=instance, permission="user")
     resolved = hosting.resolve(choice, default)
+    model = model or item["model"]
     if backend != "builtin":
-        resolved[f"{backend}_model"] = model or item["model"]
+        resolved[f"{backend}_model"] = model
         resolved[f"{backend}_effort"] = item["effort"]
-    return backend, BackendSettings.model_validate(default.model_dump() | resolved)
+    else:
+        resolved["reasoning_effort"] = item["effort"]
+    return backend, BackendSettings.model_validate(default.model_dump() | resolved), model
 
 
 def require_binding(hosting: Hosting, backend: str, config: BackendSettings) -> None:
     """Do not redirect a queued turn to an instance that moved to a different host."""
-    if not config.instance_id and config.host_id == "local":
-        return
     choice = SessionSelection(backend=backend, instance_id=config.instance_id, permission="user")
     current = hosting.resolve(choice, config)
     if current["host_id"] != config.host_id or (

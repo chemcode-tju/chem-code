@@ -3,12 +3,13 @@
 import asyncio
 import hashlib
 import json
+from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse, Response
 
 from chemistry_agent.automation.chat import (
@@ -366,9 +367,21 @@ def result_file(root: Path, files: list[str], filename: str, preview: bool) -> F
     )
 
 
-@router.post("/{session_id}/workflows")
-async def save_workflow(session_id: UUID, body: "PlanDraft", request: Request) -> dict:
+async def workflow_session(session_id: UUID, request: Request) -> AsyncIterator[CalculationChat]:
+    """Apply a worker's explicit target before FastAPI validates the draft body."""
+    from chemistry_agent.project_dispatch import session_project
+
     chat = await session_chat(request, session_id)
+    async with session_project(
+        request.app.state.store, str(session_id), request.state.user_id, True
+    ):
+        yield chat
+
+
+@router.post("/{session_id}/workflows")
+async def save_workflow(
+    session_id: UUID, body: "PlanDraft", chat: Annotated[CalculationChat, Depends(workflow_session)]
+) -> dict:
     return await chat.plans.draft(body, ToolContext(str(session_id), str(uuid4())))
 
 

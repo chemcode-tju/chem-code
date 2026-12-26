@@ -10,6 +10,7 @@ import io
 import json
 import logging
 from collections import Counter
+from contextvars import Context
 from datetime import UTC
 from functools import cached_property
 from pathlib import Path
@@ -1053,7 +1054,8 @@ class CalculationPlans:
                 and eligible(plan)
                 and key not in self.repair_tasks
             ):
-                task = asyncio.create_task(diagnose(self, session, identifier))
+                # No checkpoint or temporary grant from the trigger belongs to diagnosis.
+                task = asyncio.create_task(diagnose(self, session, identifier), context=Context())
                 self.repair_tasks[key] = task
                 task.add_done_callback(lambda _: self.repair_tasks.pop(key, None))
 

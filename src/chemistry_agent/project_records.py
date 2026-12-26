@@ -189,7 +189,9 @@ async def thread_rows(
 ) -> list[dict[str, Any]]:
     """Prefer the active receipt over a queued follow-up or an older result."""
     fields = (
-        ",q.id request_id,coalesce(json_extract(q.body,'$.message'),'') task,"
+        ",q.id request_id,coalesce(CASE WHEN json_valid(q.body) THEN "
+        "CASE WHEN json_extract(q.body,'$.session_id')=s.id "
+        "THEN json_extract(q.body,'$.message') END END,'') task,"
         "coalesce(r.summary,'') summary,r.created_at reported_at,r.status report_status"
         if detail
         else ""

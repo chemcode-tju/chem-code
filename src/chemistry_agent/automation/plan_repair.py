@@ -101,6 +101,7 @@ async def replace_node(plans, args: NodeRepair, context: ToolContext) -> dict:
             raise AgentError("repair_job_active", "原作业未明确退出，不能重复提交。", 409)
         if state.get("preview_id") and not state.get("job_id"):
             raise AgentError("repair_submit_unknown", "提交结果不确定，先核对原预览避免重复。", 409)
+        adopted = False
         if (
             state.get("generic_job_id")
             and (
@@ -111,6 +112,7 @@ async def replace_node(plans, args: NodeRepair, context: ToolContext) -> dict:
             if not record.get("terminal") and record["status"] != "rejected":
                 raise AgentError("repair_job_active", "Slurm 原作业尚未明确结束。", 409)
             if record.get("origin") == "adopted":
+                adopted = True
                 if (
                     node["job"].get("adopted")
                     or not node["job"].get("script")
@@ -126,11 +128,21 @@ async def replace_node(plans, args: NodeRepair, context: ToolContext) -> dict:
                     or node["job"]["resources"]["queue"] != plan["auto_queue"]
                 ):
                     raise AgentError("repair_resources", "新尝试须使用原服务器和已授权队列。", 422)
-            elif (
+        # A staging failure may have no scheduler record. The approved job
+        # still sets the destination and resource budget for its retry.
+        if (
+            node["kind"] == "job"
+            and not adopted
+            and (
                 node["job"]["host"] != old["job"]["host"]
                 or node["job"]["resources"] != old["job"]["resources"]
-            ):
-                raise AgentError("repair_resources", "修复沿用已授权服务器与资源。", 422)
+            )
+        ):
+            raise AgentError("repair_resources", "修复沿用已授权服务器与资源。", 422)
+        if node["kind"] == "task" and old.get("execution_host"):
+            if node.get("execution_host") not in (None, old["execution_host"]):
+                raise AgentError("repair_resources", "修复沿用原研究步骤的服务器。", 422)
+            node["execution_host"] = old["execution_host"]
         if args.restart_from_last_structure:
             from chemistry_agent.automation.chat import JobInput
 
@@ -217,6 +229,8 @@ async def replace_node(plans, args: NodeRepair, context: ToolContext) -> dict:
 
 async def diagnose(plans, session: str, identifier: str) -> None:
     """Use real chat model/tools; the synthetic event is not a user message in history."""
+    from chemistry_agent.project_dispatch import session_project
+
     run_id = None
     progress = RunProgress()
     scope = current_model_scope.set(ModelScope(None))
@@ -295,7 +309,11 @@ async def diagnose(plans, session: str, identifier: str) -> None:
                 ensure_ascii=False,
             )
         )
-        async with asyncio.timeout(plans.chat.service.settings.run_timeout_seconds):
+        settings = plans.chat.service.settings
+        async with (
+            asyncio.timeout(settings.run_timeout_seconds),
+            session_project(plans.store, session, None, not settings.auth_enabled),
+        ):
             result = await plans.agent.run(
                 [{"role": "user", "content": message}],
                 progress,

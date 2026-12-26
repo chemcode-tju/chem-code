@@ -41,6 +41,8 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
   const locations = createProjectLocations({api, state});
   const mail = createProjectMail({api, state, save, feedback});
   let current = null;
+  let edits = 0;
+  dialog.addEventListener('input', () => { edits++; });
   const valid = view => current === view && state.accountVersion === view.account;
   const active = () => current && !current.saving && valid(current);
 
@@ -53,6 +55,7 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
   function show(mode, title) {
     if (current.mode === 'mail') mail.reset();
     current.mode = mode;
+    current.refreshNeeded = false;
     current.sequence++;
     feedback();
     $('project-dialog-title').textContent = t(title);
@@ -157,15 +160,17 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
   }
 
   async function read(mode = 'overview', {refresh = false} = {}) {
-    const view = current, request = ++view.sequence;
+    const view = current, request = ++view.sequence, before = edits;
     view.reading = request;
+    view.refreshNeeded = false;
     if (!view.project) $('project-loading').hidden = false;
     feedback();
     dialog.setAttribute('aria-busy', 'true');
     try {
       const project = await api(overviewPath(view.id));
       if (!valid(view) || request !== view.sequence) return;
-      // Recheck after the request in case typing began while the agent was updating the brief.
+      // A reload confirmation covers only the edits made before the request.
+      if (['settings','memory'].includes(mode) && edits !== before) return feedback(changed,true);
       if (refresh && mode === 'memory' && editingMemory()) return feedback(changed,true);
       view.project = project;
       view.snapshot = snapshot(project);
@@ -175,10 +180,14 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
       else overview();
     } catch (error) {
       if (!valid(view) || request !== view.sequence) return;
+      if (refresh) view.refreshNeeded = true;
       $('project-loading').hidden = true;
       feedback(error.message, true);
     } finally {
-      if (valid(view) && view.reading === request && !view.saving) dialog.removeAttribute('aria-busy');
+      if (valid(view) && view.reading === request) {
+        view.reading = null;
+        if (!view.saving) dialog.removeAttribute('aria-busy');
+      }
     }
   }
 
@@ -245,11 +254,16 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
     if (!active()) return;
     const name = $('project-name').value.trim();
     if (!name) return feedback('请输入项目名称。');
-    const {id, project} = current;
+    const {id, project} = current, navigation = state.navigation;
     const folderOnly = $('project-fields').hidden;
     const fields = {name, ...locations.fields()};
     const url = !id ? '/api/projects' : folderOnly ? projectPath(id) : overviewPath(id);
     const body = !id ? {...fields, coordinated:true} : folderOnly ? {name} : {...fields, revision:project.revision};
+    if (!id) {
+      const key = JSON.stringify(body);
+      if (current.attempt?.key !== key) current.attempt = {key, id:crypto.randomUUID()};
+      body.request_id = current.attempt.id;
+    }
     if (project?.lead_id) {
       body.auto_review = $('project-review').checked;
       body.instructions = $('project-instructions').value.trim();
@@ -258,7 +272,8 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
       updated => {
         reset();
         const moved = project?.lead_id && (project.host_id !== updated.host_id || project.directory !== updated.directory);
-        onSaved(updated.id, !project?.lead_id ? updated.lead_id : null, moved ? project.lead_id : null);
+        const opened = !project?.lead_id && navigation === state.navigation && updated.lead_id;
+        onSaved(updated.id, opened ? updated : null, moved ? project.lead_id : null);
       });
   }
 
@@ -373,9 +388,23 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
   });
   return {
     open, reset,
+    poll() {
+      if (!active() || current.reading) return;
+      // A cached sidebar can be older than the open dialog. Poll delivery
+      // without replacing the contact list, and retry interrupted refreshes.
+      if (current.mode === 'mail') return void mail.read(false, true);
+      if (!current.refreshNeeded || !['overview','memory'].includes(current.mode)) return;
+      if (current.mode === 'memory' && editingMemory()) return feedback(changed,true);
+      void read(current.mode, {refresh:true});
+    },
     sync(projects) {
       if (!active() || !['overview','mail','memory'].includes(current.mode)) return;
+      if (current.reading === current.sequence) {
+        current.refreshNeeded = true;
+        return;
+      }
       const project = projects.find(item => item.id === current.id);
+      if (project && project.revision < current.project.revision) return;
       if (!project) {
         if (current.mode === 'memory' && editingMemory()) return feedback('项目不存在。');
         reset(); toast(t('项目不存在。'));
@@ -386,7 +415,7 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
         if (project.revision === current.project.revision) return;
         if (editingMemory()) return feedback(changed,true);
         void read('memory', {refresh:true});
-      } else if (current.snapshot !== snapshot(project)) void read();
+      } else if (current.snapshot !== snapshot(project)) void read('overview', {refresh:true});
     },
   };
 }

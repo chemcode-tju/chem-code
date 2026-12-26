@@ -60,7 +60,12 @@ from chemistry_agent.model_routes import router as model_router
 from chemistry_agent.model_runtime import ProviderRouter
 from chemistry_agent.platform.lease import RuntimeLease
 from chemistry_agent.platform.routes import router as platform_router
-from chemistry_agent.project_dispatch import local_request, project_tools, turn_scope
+from chemistry_agent.project_dispatch import (
+    local_request,
+    project_tools,
+    session_project,
+    turn_scope,
+)
 from chemistry_agent.project_dispatch import router as project_router
 from chemistry_agent.project_files import project_files_tool
 from chemistry_agent.project_library import library_tool
@@ -519,11 +524,15 @@ def create_app(
         )
         provider.select_model(model)
         budget = await manager.window() - settings.deepseek_max_tokens
-        wire, compacted = manager._wire(session["messages"], [], memory)
+        async with session_project(
+            store, str(session_id), request.state.user_id, local_request(request)
+        ):
+            wire, compacted = manager._wire(session["messages"], [], memory, input_budget=budget)
+            estimated = manager.counter.request_tokens(wire, manager.tools)
         return {
             **memory.model_dump(),
             "original_messages": len(session["messages"]),
-            "estimated_input_tokens": manager.counter.request_tokens(wire, manager.tools),
+            "estimated_input_tokens": estimated,
             "input_budget_tokens": budget,
             "trigger_tokens": int(budget * settings.context_trigger_ratio),
             "recent_turns": settings.context_recent_turns,
@@ -567,7 +576,12 @@ def create_app(
         progress = RunProgress()
         progress.context.manual_compaction = True
         try:
-            async with asyncio.timeout(settings.run_timeout_seconds):
+            async with (
+                asyncio.timeout(settings.run_timeout_seconds),
+                session_project(
+                    store, str(session_id), request.state.user_id, local_request(request)
+                ),
+            ):
                 await request.app.state.context_manager.prepare(
                     history, len(history), str(session_id), run_id, progress, force=True
                 )

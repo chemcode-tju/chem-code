@@ -22,14 +22,21 @@ export function createProjectNavigation({api, state, selectSession, newConversat
     void selectSession(id);
   }
 
-  async function onSaved(id, lead, moved) {
-    const version = state.accountVersion, navigation = state.navigation;
+  async function onSaved(id, opened, moved) {
+    const version = state.accountVersion;
     if (id) expanded.add(id);
+    if (opened) {
+      // The mutation already returned an authoritative lead. Never leave the
+      // old composer editable while waiting for a potentially slow sidebar.
+      const {name,lead_id,revision,sessions,threads} = opened;
+      const summary = {id,name,lead_id,revision,sessions,threads};
+      accept([...projects.filter(item => item.id !== id), summary]);
+      navigate(lead_id);
+    }
     try {
       await Promise.all([refreshSessions(), moved && moved === state.sessionId && refreshLocation(moved)]);
     }
     catch (error) { if (version === state.accountVersion) toast(t(error.message)); }
-    if (lead && version === state.accountVersion && navigation === state.navigation && !$('project-dialog').open) navigate(lead);
   }
 
   function folder(project) {
@@ -79,7 +86,7 @@ export function createProjectNavigation({api, state, selectSession, newConversat
   }
 
   function render() {
-    if (state.sessionId) selected = activeProject()?.id || '';
+    selected = state.sessionId ? activeProject()?.id || '' : state.draftProject || '';
     // The initial session and sidebar list can arrive in either order.
     const key = JSON.stringify([state.sessionId, selected]);
     if (key !== revealed) {
@@ -120,7 +127,6 @@ export function createProjectNavigation({api, state, selectSession, newConversat
       const session = previous.sessions.find(item => item.id === state.sessionId);
       if (session) $('conversation-title').textContent = session.title;
     }
-    if (selected && !projects.some(item => item.id === selected)) selected = '';
     dialog.sync(projects);
   }
 
@@ -138,10 +144,8 @@ export function createProjectNavigation({api, state, selectSession, newConversat
     if (data.editProject) return dialog.open(data.editProject, 'settings');
     if (data.enableProject) return dialog.open(data.enableProject, 'activate');
     if (data.newIn && !navigationLocked()) {
-      newConversation();
-      selected = data.newIn;
-      expanded.add(selected);
-      render();
+      expanded.add(data.newIn);
+      newConversation({projectId:data.newIn, restoreSavedDraft:true});
     }
   });
   $('project-open').addEventListener('click', () => {
@@ -160,20 +164,18 @@ export function createProjectNavigation({api, state, selectSession, newConversat
     const id = event.target.closest('[data-project-thread]')?.dataset.projectThread;
     if (id) navigate(id);
   });
-  async function assign(sessionId) {
-    const projectId = selected;
+  async function assign(sessionId, projectId) {
     const version = state.accountVersion;
     await api(`/api/projects/sessions/${encodeURIComponent(sessionId)}`, {method:'PUT', body:JSON.stringify({project_id:projectId || null})});
     if (projectId && version === state.accountVersion) expanded.add(projectId);
   }
   return {
-    accept, render, reset, assign, fixedTitle, context,
+    accept, render, reset, assign, fixedTitle, context, poll:dialog.poll,
     get ready() { return accountId !== null; },
     hosts(locations) {
       inventory = state.auth.enabled ? {} : locations;
       if (activeProject()?.lead_id) context();
     },
-    clearSelection() { selected = ''; },
     includes(id) { return membership.has(id); },
   };
 }

@@ -16,6 +16,7 @@ from chemistry_agent.model_runtime import ModelScope, ProviderRouter, current_mo
 from chemistry_agent.runtime.checkpoint import (
     UNCERTAIN,
     UNSTARTED_CHECKPOINT,
+    VALID_CHECKPOINT,
     Checkpoint,
     current_checkpoint,
 )
@@ -32,6 +33,7 @@ class ChatQueue:
         self.execute = execute
         self.provider = provider
         self.live: dict[str, LiveAnswer] = {}
+        self.closing = False
         self.claimed: set[str] = set()
         self.tasks: set[asyncio.Task] = set()
         self.request_tasks: dict[str, asyncio.Task] = {}
@@ -83,6 +85,14 @@ class ChatQueue:
     @staticmethod
     def encode(body: ChatRequest) -> str:
         return json.dumps(body.model_dump(mode="json", exclude_unset=True), sort_keys=True)
+
+    @staticmethod
+    def decode(row: aiosqlite.Row) -> ChatRequest:
+        """Never route a persisted payload to a different conversation."""
+        body = ChatRequest.model_validate_json(row["body"])
+        if str(body.session_id) != row["session_id"]:
+            raise ValueError("Mismatched request session")
+        return body
 
     async def enqueue(
         self,
@@ -211,7 +221,16 @@ class ChatQueue:
             ):
                 await self.fail(row["id"], "定时唤醒已停用。")
                 continue
-            config = self.provider.store.load(owner)
+            try:
+                body = self.decode(row)
+            except ValueError:
+                await self.fail(row["id"], "已保存的消息格式或归属异常，请核对后重新发送。")
+                continue
+            try:
+                config = self.provider.store.load(owner)
+            except AgentError as exc:
+                await self.fail(row["id"], exc.message)
+                continue
             if row["provider"] and (row["provider"], row["destination"]) != (
                 config.provider,
                 config.base_url,
@@ -232,7 +251,6 @@ class ChatQueue:
                     "state": {"user_id": owner, "chat_request_id": row["id"]},
                 }
             )
-            body = ChatRequest.model_validate_json(row["body"])
             if row["provider"] is None:
                 async with self.store.transaction():
                     await self.store.db.execute(
@@ -244,7 +262,13 @@ class ChatQueue:
 
     @staticmethod
     def public(row: aiosqlite.Row) -> dict:
-        return {**dict(row), "body": json.loads(row["body"]) if row["body"] else None}
+        if row["body"] is None:
+            return dict(row)
+        try:
+            body = ChatQueue.decode(row).model_dump(mode="json", exclude_unset=True)
+        except ValueError:
+            return {**dict(row), "body": {"message": ""}, "retryable": False, "editable": False}
+        return {**dict(row), "body": body}
 
     async def list(self, session: str, owner: str | None, *, compact: bool = False) -> dict:
         async with self.store.lock:
@@ -262,21 +286,25 @@ class ChatQueue:
                 "'member_id',json_extract(value,'$.member_id'),"
                 "'name',json_extract(value,'$.name'),'answer',json_extract(value,'$.answer'),"
                 "'handoff',json_extract(value,'$.handoff'))) "
-                "FROM json_each(c.payload,'$.group.completed')) END AS partial_group,"
+                "FROM json_each(c.payload,'$.group.completed') WHERE type='object') "
+                "END AS partial_group,"
                 "json_type(c.payload,'$.group') IS NOT NULL AS grouped,"
-                f"CASE WHEN q.status='queued' AND {UNSTARTED_CHECKPOINT} "
-                "AND NOT EXISTS (SELECT 1 FROM project_messages p WHERE p.wake_request=q.id) "
+                "CASE WHEN q.status='queued' AND c.request_id IS NOT NULL "
+                f"AND {UNSTARTED_CHECKPOINT} "
+                "AND NOT EXISTS (SELECT 1 FROM project_dispatches d WHERE d.request_id=q.id) "
                 "THEN NOT EXISTS(SELECT 1 FROM messages m WHERE m.session_id=q.session_id "
                 "AND json_extract(m.payload,'$.role')='tool' AND instr(m.payload,q.id)>0) "
                 "ELSE 0 END AS editable,"
-                "CASE WHEN q.status!='completed' THEN json_extract(c.payload,'$.steps') "
+                "CASE WHEN q.status!='completed' AND json_type(c.payload,'$.steps')='array' "
+                "THEN json_extract(c.payload,'$.steps') "
                 "END AS steps,"
                 "(SELECT json_group_array(json_object('name', json_extract(value,'$.name'), "
                 "'success',json_extract(value,'$.success'))) FROM json_each("
-                "CASE WHEN q.status='running' THEN c.payload END,'$.calls')) AS activity,"
+                "CASE WHEN q.status='running' THEN c.payload END,'$.calls') "
+                "WHERE type='object') AS activity,"
                 "CASE WHEN q.status='completed' AND ? THEN NULL ELSE q.body END AS body "
                 "FROM chat_requests q LEFT JOIN runs r ON r.id=q.run_id "
-                "LEFT JOIN chat_checkpoints c ON c.request_id=q.id "
+                f"LEFT JOIN chat_checkpoints c ON c.request_id=q.id AND {VALID_CHECKPOINT} "
                 "WHERE q.session_id=? AND (q.status IN ('queued','running') OR "
                 "q.rowid IN (SELECT rowid FROM chat_requests WHERE session_id=? "
                 "ORDER BY rowid DESC LIMIT 100)) "
@@ -368,12 +396,13 @@ class ChatQueue:
                 async with capacity, slot:
                     async with self.store.lock:
                         row = await self.store._one(
-                            "SELECT status,body FROM chat_requests WHERE id=?", (identifier,)
+                            "SELECT status,body,session_id FROM chat_requests WHERE id=?",
+                            (identifier,),
                         )
                         if not row or row["status"] != "queued":
                             return
                         self.claimed.add(identifier)
-                        body = ChatRequest.model_validate_json(row["body"])
+                        body = self.decode(row)
                     while True:
                         try:
                             await self.execute(body, request)
@@ -384,7 +413,11 @@ class ChatQueue:
                             # Legacy chat/submission can own this session temporarily.
                             await asyncio.sleep(0.5)
         except asyncio.CancelledError:
-            # Leave the receipt for startup recovery.
+            # Only server shutdown has a startup pass to reclaim this lease.
+            # An individual cancelled task must not block later turns forever.
+            # fail() preserves explicit stops and uncertain tool outcomes.
+            if not self.closing:
+                await self.fail(identifier, "本轮意外中断，消息已保存，可重试。")
             raise
         except AgentError as exc:
             await self.fail(identifier, exc.message)
@@ -415,6 +448,7 @@ class ChatQueue:
             )
 
     async def close(self) -> None:
+        self.closing = True
         for task in list(self.tasks):
             task.cancel()
         await asyncio.gather(*self.tasks, return_exceptions=True)

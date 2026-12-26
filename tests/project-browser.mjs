@@ -4,10 +4,14 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {existsSync,readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {projectRaceTests} from './project-browser-races.mjs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 const web = new URL('../src/chemistry_agent/web/',import.meta.url);
 const origin = 'https://chem-project.test';
+const screenshots = process.env.PROJECT_BROWSER_SCREENSHOTS;
+const capture = (page,name)=>screenshots && page.screenshot({path:join(screenshots,name+'.png')});
 const lead = randomUUID(), worker = randomUUID(), project = randomUUID();
 const thread = {
   id:worker, title:'CO · 0.046 eV/Å', task:'核对电子和离子收敛。最后一步 Fmax 为 0.031 eV/Å，保留证据与构型编号。', status:'waiting',
@@ -65,7 +69,7 @@ async function serve(route) {
     const directory = url.searchParams.get('path') || '~/';
     return reply({path:directory,parent:'~/',exists:true,directories:[{name:'Cu slab',path:'/fixture/Cu slab'}]});
   }
-  if (path.endsWith('/approvals')) return reply({approvals:[]});
+  if (path.endsWith('/approvals')) return reply({items:[]});
   if (path.startsWith('/api/agents/')) return reply(instance);
   if (path === '/api/chat/activity') return reply({version:info.revision,running:[]});
   if (path === '/api/chat/attention') return reply({items:[]});
@@ -124,6 +128,7 @@ async function serve(route) {
 
 const browser = await chromium.launch({channel:'chrome',headless:true});
 try {
+  await projectRaceTests({browser,serve,origin,info,added,capture});
   const context = await browser.newContext({serviceWorkers:'block',viewport:{width:1440,height:900}});
   context.setDefaultTimeout(7000);
   const errors = [];
@@ -165,7 +170,16 @@ try {
   await click('#folder-dialog [data-folder-select]');
   await click('#project-save');
   await visible('#project-error');
-  assert.deepEqual(creation,{name:'Cu reference',coordinated:true,host_id:'nd2',directory:'/fixture/Cu slab'});
+  const {request_id, ...created} = creation;
+  assert.match(request_id,/^[a-f0-9-]{36}$/);
+  assert.deepEqual(created,{name:'Cu reference',coordinated:true,host_id:'nd2',directory:'/fixture/Cu slab'});
+  await click('#project-save');
+  await visible('#project-error');
+  assert.equal(creation.request_id,request_id);
+  await el('#project-name').fill('Edited after a lost response');
+  await click('#project-save');
+  await visible('#project-error');
+  assert.notEqual(creation.request_id,request_id);
   await click('#project-close');
 
   // A slow refresh after creation must respect a newer manual navigation.
@@ -283,6 +297,7 @@ try {
   assert.equal(await el('#project-context-name').textContent(),'已排队');
   for (const width of [1440,768,390,320]) {
     await page.setViewportSize({width,height:800});
+    await capture(page,`overview-${width}`);
     assert.ok(await el('#project-dialog').evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth+1));
     assert.ok(await el('#project-context').evaluate(bar=>bar.scrollWidth<=bar.clientWidth+1));
     if (width === 390) assert.ok(await el('.project-thread summary span').evaluate(item=>

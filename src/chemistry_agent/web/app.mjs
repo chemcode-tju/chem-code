@@ -33,9 +33,11 @@ const markdown = globalThis.markdownit ? createMarkdownRenderer(globalThis.markd
   render: (text) => `<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>`,
 };
 const state = {
-  sessions: [], sessionId: null, turns: [], runs: [], pending: null, health: null,
+  sessions: [], sessionId: null, draftProject: null, startingSession: null,
+  turns: [], runs: [], pending: null, health: null,
   outbox: [], chatSignature: "",
-  busy: false, loading: false, metadataLoading: false, hasMore: false, navigation: 0,
+  busy: false, loading: false, recovering: false, metadataLoading: false, retryMetadata: false,
+  hasMore: false, navigation: 0,
   auth: { enabled: false, user: null }, accountVersion: 0,
 };
 const splitWorkspace = matchMedia("(min-width:688px)");
@@ -225,17 +227,23 @@ class ApiError extends Error {
 }
 
 async function api(path, options = {}) {
+  const account = state.accountVersion;
   let response;
   try {
     response = await fetch(path, { ...options, headers: { "Content-Type": "application/json", ...options.headers } });
   } catch {
     throw new ApiError("暂时无法连接本地服务，请检查服务是否正在运行。", null, 0);
   }
-  const data = await response.json().catch(() => null);
+  const data = await response.json().catch(() => {
+    if (response.ok && response.status !== 204 && response.headers.get("content-type")?.includes("application/json")) {
+      throw new ApiError(t("响应不完整，请重试。"), null, 0);
+    }
+    return null;
+  });
   if (!response.ok) {
     const message = data?.error?.message || data?.result?.message ||
       (response.status === 422 ? "输入格式有误，请检查后再试。" : "请求未能完成，请稍后重试。");
-    if (response.status === 401 && data?.error?.code === "authentication_required") {
+    if (response.status === 401 && data?.error?.code === "authentication_required" && account === state.accountVersion) {
       showLogin("登录已过期，请重新登录。");
     }
     throw new ApiError(message, data, response.status);
@@ -482,9 +490,17 @@ function navigationLocked() {
 }
 
 function updateSendButton(locked = navigationLocked()) {
+  const input = $("message-input");
+  input.disabled = state.loading || $("project-dialog").open;
   const ready = state.health && (chatModels?.grouped || state.health.model_configured);
-  $("send-button").disabled = locked || state.metadataLoading || uploads.uploading || !ready || !$("message-input").value.trim();
+  $("send-button").disabled = input.disabled || locked || state.recovering || state.metadataLoading || uploads.uploading || !ready || !input.value.trim();
 }
+
+// A modal makes the old composer inert, but browsers may still expose it as
+// editable. Keep it locked continuously through the change of conversation.
+new MutationObserver(() => updateSendButton()).observe($("project-dialog"), {
+  attributes:true, attributeFilter:["open"],
+});
 
 function updateControls() {
   const locked = navigationLocked();
@@ -496,7 +512,6 @@ function updateControls() {
   $("agent-picker").disabled = Boolean(locked || state.metadataLoading);
   $("permission-picker").disabled = Boolean(locked || state.metadataLoading);
   for (const id of ['host-picker','folder-picker','folder-clear','monitor-picker']) $(id).disabled = Boolean(locked || state.metadataLoading);
-  $("message-input").disabled = state.loading;
   updateMentions($("conversation"));
   updateSendButton(locked);
   $("composer-add").disabled = locked || uploads.uploading;
@@ -509,13 +524,14 @@ function updateControls() {
   $("new-project").disabled = locked;
   document.querySelectorAll("[data-new-in],[data-enable-project],#project-return,#project-delegate,#conversation [data-project-thread]").forEach((button) => { button.disabled = locked; });
   document.querySelectorAll(".session-button,.suggestion-card").forEach((button) => { button.disabled = locked; });
+  document.querySelectorAll("[data-retry-request]").forEach(button => { button.disabled = locked || state.metadataLoading; });
   $("chat-form").setAttribute("aria-busy", String(state.busy));
 }
 
 async function refreshHealth() {
   const healthSession = state.sessionId;
   try {
-    const health = await api("/health" + (healthSession ? `?session_id=${healthSession}` : ""));
+    const health = await readChat("/health" + (healthSession ? `?session_id=${healthSession}` : ""));
     if (healthSession !== state.sessionId) return;
     state.health = chatModels?.adaptHealth(health) || health;
     $("shell-options").replaceChildren(...(state.health.ssh_hosts || []).map(host => {
@@ -566,14 +582,22 @@ async function updateSessionTitle(id, session, turns) {
 }
 
 let runningSessions = new Set();
-let sidebarVersion = null, activityRequest = 0, sessionRequest = 0, sidebarLoading = false;
+let sidebarVersion = null, pollingAccount = null, sessionRequest = 0, sidebarLoading = false;
+// An unresponsive read must eventually yield to a later poll. Mutations have
+// their own receipt and retry handling and do not go through this helper.
+function readChat(path) {
+  return api(path, {signal:AbortSignal.timeout?.(30000)});
+}
+
 async function syncSidebar() {
   if (document.hidden || (state.auth.enabled && !state.auth.user) || state.loading || sidebarLoading) return;
-  const account = state.accountVersion, request = ++activityRequest;
+  const account = state.accountVersion;
+  if (pollingAccount === account) return;
+  pollingAccount = account;
   try {
-    const data = await api("/api/chat/activity");
-    if (request !== activityRequest || account !== state.accountVersion || state.loading || sidebarLoading) return;
-    if (sidebarVersion === data.version && projectNavigation.ready) return;
+    const data = await readChat("/api/chat/activity");
+    if (account !== state.accountVersion || state.loading || sidebarLoading) return;
+    if (sidebarVersion === data.version && projectNavigation.ready) return projectNavigation.poll();
     runningSessions = new Set(data.running);
     // A restart may restore the chat before the first project list is available.
     if (sidebarVersion === null && projectNavigation.ready) {
@@ -581,6 +605,7 @@ async function syncSidebar() {
     } else if (!await refreshSessions(false, true)) return;
     sidebarVersion = data.version;
   } catch { /* Preserve the last known list while the local service is restarting. */ }
+  finally { if (pollingAccount === account) pollingAccount = null; }
 }
 setInterval(syncSidebar, 3000);
 window.addEventListener("focus", syncSidebar);
@@ -592,7 +617,8 @@ function sessionButton(session) {
 }
 
 const projectNavigation = createProjectNavigation({
-  api, state, selectSession, newConversation, refreshSessions, toast, sessionButton, navigationLocked,
+  api:(path,options)=>options ? api(path,options) : readChat(path),
+  state, selectSession, newConversation, refreshSessions, toast, sessionButton, navigationLocked,
   refreshLocation:id=>chatModels.loadSession(id),
 });
 chatModels = createChatModelPicker({
@@ -621,8 +647,8 @@ async function refreshSessions(append = false, background = false) {
   const pages = background ? Math.max(1, Math.ceil(state.sessions.length / 50)) : 1;
   sidebarLoading = true;
   const [parts, projects] = await Promise.all([
-    Promise.all(Array.from({length:pages}, (_, i) => api(`/sessions?limit=50&offset=${offset+i*50}`))),
-    api("/api/projects"),
+    Promise.all(Array.from({length:pages}, (_, i) => readChat(`/sessions?limit=50&offset=${offset+i*50}`))),
+    readChat("/api/projects"),
   ]).finally(() => { if (request === sessionRequest) sidebarLoading = false; });
   if (accountVersion !== state.accountVersion || request !== sessionRequest) return false;
   const sessions = parts.flat();
@@ -705,18 +731,27 @@ function eventAnswer(turn, index) {
   </div></div></article>`;
 }
 
+function retryableReceipt(item) {
+  return item?.status === 'failed' && item.retryable !== false &&
+    typeof item.body?.message === 'string' && Boolean(item.body.message.trim()) &&
+    (!item.session_id || item.session_id === state.sessionId) &&
+    item.body.session_id === state.sessionId;
+}
+
 function renderConversation(scroll = true) {
   const viewport=$("chat-scroll");
   const previousTop=viewport.scrollTop;
   const pinned=viewport.scrollHeight-viewport.clientHeight-previousTop<48;
   const expanded = new Map([...$("conversation").querySelectorAll("[data-activity]")].map(el=>[el.dataset.activity,{open:el.open,running:el.dataset.running==='true'}]));
-  const hasConversation = state.turns.length > 0 || state.pending !== null || state.outbox.length > 0;
+  const hasConversation = state.recovering || state.turns.length > 0 || state.pending !== null || state.outbox.length > 0;
   $("welcome").hidden = hasConversation || state.loading;
   viewport.closest(".main-panel").classList.toggle("new-session", !$("welcome").hidden);
   $("conversation").hidden = !hasConversation && !state.loading;
-  if (state.loading) {
+  if (state.loading || state.recovering) {
     streamed.close();
-    $("conversation").innerHTML = '<div class="thinking-indicator">正在打开这段研究对话…</div>';
+    const label = state.recovering ? '正在重新连接这段对话…' : '正在打开这段研究对话…';
+    $("conversation").innerHTML = `<div class="thinking-indicator">${t(label)}</div>`;
+    updateControls();
     return;
   }
   progressFeed.setHistory(state.sessionId,state.turns.filter(turn=>!isProjectEvent(turn.event)));
@@ -736,8 +771,9 @@ function renderConversation(scroll = true) {
     article.dataset.receipt=item.id;
     const failed = ["failed","uncertain"].includes(item.status);
     const label = failed ? item.error || "处理失败" : item.status==="queued" ? "等待上一条回复" : "";
-    article.innerHTML = renderUser(item.body.message, item.body.context || "") + guidanceRows(item) +
-      `<div class="assistant-message"><div class="assistant-body">${activity({id:item.run_id || item.id,start:item.started_at || (item.status==='running'?item.created_at:null),end:item.finished_at,calls:item.tools || [],steps:item.steps || [],running:item.status==='running',draftRequest:item.id})}<div data-live-group></div>${item.partial_group?.length ? groupMessages(item.partial_group, markdown) : item.partial_answer ? answerBox(markdown.render(item.partial_answer)) : ''}${label?`<div class="${failed?'message-error':'thinking-indicator'}">${escapeHtml(label)}</div>`:''}${item.status === "failed" ? `<button class="retry-button" data-retry-request="${escapeHtml(item.id)}">重试这条消息</button>` : ""}${item.editable?`<div class="queue-actions"><button type="button" data-queue-edit="${escapeHtml(item.id)}">修改</button><button type="button" data-queue-withdraw="${escapeHtml(item.id)}">撤回</button></div>`:''}${liveAnswerFooter(item.id)}</div></div>`;
+    const prompt = item.body?.message ? renderUser(item.body.message, item.body.context || "") : "";
+    article.innerHTML = prompt + guidanceRows(item) +
+      `<div class="assistant-message"><div class="assistant-body">${activity({id:item.run_id || item.id,start:item.started_at || (item.status==='running'?item.created_at:null),end:item.finished_at,calls:item.tools || [],steps:item.steps || [],running:item.status==='running',draftRequest:item.id})}<div data-live-group></div>${item.partial_group?.length ? groupMessages(item.partial_group, markdown) : item.partial_answer ? answerBox(markdown.render(item.partial_answer)) : ''}${label?`<div class="${failed?'message-error':'thinking-indicator'}">${escapeHtml(label)}</div>`:''}${retryableReceipt(item) ? `<button class="retry-button" data-retry-request="${escapeHtml(item.id)}">重试这条消息</button>` : ""}${item.editable?`<div class="queue-actions"><button type="button" data-queue-edit="${escapeHtml(item.id)}">修改</button><button type="button" data-queue-withdraw="${escapeHtml(item.id)}">撤回</button></div>`:''}${liveAnswerFooter(item.id)}</div></div>`;
     $("conversation").append(article);
   }
   for (const el of $("conversation").querySelectorAll("[data-activity]")) el.open=activityOpen(el.dataset.running==='true',expanded.get(el.dataset.activity));
@@ -785,12 +821,37 @@ function renderConversation(scroll = true) {
   updateControls();
 }
 
+function transientReadFailure(error) {
+  return [0,408,429].includes(error.status) || error.status >= 500;
+}
+
+function loadChatMetadata(id, navigation, plan, openedAt = performance.now()) {
+  state.retryMetadata = false;
+  const health = refreshHealth();
+  void Promise.allSettled([chatModels.loadSession(id), health]).then(([binding]) => {
+    if (navigation !== state.navigation || state.sessionId !== id) return;
+    if (binding.status === 'rejected' && transientReadFailure(binding.reason)) {
+      // The composer must not inherit the last thread's model during an outage.
+      state.retryMetadata = true;
+      $("composer-model").textContent = t("正在连接…");
+      return;
+    }
+    state.metadataLoading = false;
+    $("conversation").dataset.metadataLoadedMs = String(Math.round(performance.now() - openedAt));
+    updateControls();
+    if (!plan && !state.loading) void calculations.refresh().catch(() => {});
+    void chatModels.refresh(false);
+  });
+  return health;
+}
+
 async function selectSession(id, quiet = false, plan = null) {
   const openedAt = performance.now();
   if (state.busy) return;
   if(state.sessionId && !state.loading) chatPositions.set(state.sessionId,$("chat-scroll").scrollTop);
   restorePosition=true;
-  saveDraft();
+  state.draftProject = state.startingSession = null;
+  $("message-input").value = "";
   if (id !== state.sessionId) { resetContextMeter("正在读取上下文…"); progressFeed.reset(id); clearRevision(); state.sessionId = null; state.turns = []; state.runs = []; state.outbox = []; state.chatSignature = ""; viewer.reset(); structureDocuments.reset(); calculations.reset(id); }
   workspaceFiles.reset();
   uploads.select(id);
@@ -801,26 +862,19 @@ async function selectSession(id, quiet = false, plan = null) {
   state.health = null;
   state.metadataLoading = true;
   state.loading = true;
+  state.recovering = false;
   state.pending = null;
   projectNavigation.context();
   renderConversation(false);
   setSidebarDrawer(false);
   if (inspectorSession !== id) restoreInspector(id);
   // Loading model catalogs must never gate reading a saved conversation.
-  const health = refreshHealth();
-  void Promise.allSettled([chatModels.loadSession(id), health]).then(() => {
-    if (navigation !== state.navigation || state.sessionId !== id) return;
-    state.metadataLoading = false;
-    $("conversation").dataset.metadataLoadedMs = String(Math.round(performance.now() - openedAt));
-    updateControls();
-    if (!plan && !state.loading) void calculations.refresh().catch(() => {});
-    void chatModels.refresh(false);
-  });
+  const health = loadChatMetadata(id, navigation, plan, openedAt);
   try {
     // Message history is authoritative. All tool details can be reconstructed from it.
     const [session, runs] = await Promise.all([
-      api(`/sessions/${encodeURIComponent(id)}`),
-      api(`/sessions/${encodeURIComponent(id)}/runs?limit=100&compact=true`).catch(() => []),
+      readChat(`/sessions/${encodeURIComponent(id)}`),
+      readChat(`/sessions/${encodeURIComponent(id)}/runs?limit=100&compact=true`).catch(() => []),
     ]);
     if (navigation !== state.navigation) return;
     $("conversation").dataset.historyLoadedMs = String(Math.round(performance.now() - openedAt));
@@ -834,10 +888,19 @@ async function selectSession(id, quiet = false, plan = null) {
     renderResult(lastCall || null);
   } catch (error) {
     if (navigation !== state.navigation) return;
+    if (transientReadFailure(error)) {
+      // Preserve the requested thread and its draft while the service restarts.
+      state.recovering = true;
+      rememberSession(id);
+      $("conversation-title").textContent = projectNavigation.fixedTitle(id) ||
+        state.sessions.find(item => item.id === id)?.title || t("正在重新连接这段对话…");
+      return;
+    }
     if (!quiet) toast(error.message);
     viewer.reset(); structureDocuments.reset(); calculations.reset();
     state.sessionId = null;
     state.metadataLoading = false;
+    state.retryMetadata = false;
     chatModels.newConversation();
     state.turns = [];
     state.runs = [];
@@ -870,15 +933,18 @@ function clearRevision() {
 }
 $("revision-chip").addEventListener("click",clearRevision);
 
-function newConversation({restoreSavedDraft = false} = {}) {
+function newConversation({restoreSavedDraft = false, projectId = null} = {}) {
   if(state.sessionId) chatPositions.set(state.sessionId,$("chat-scroll").scrollTop);
   if (state.busy || state.loading || chatModels.saving) return;
-  saveDraft();
   chatModels.newConversation();
   state.navigation += 1;
-  clearRevision(); projectNavigation.clearSelection();
+  clearRevision();
+  state.draftProject = projectId;
+  state.startingSession = null;
   state.sessionId = null;
+  state.recovering = false;
   state.metadataLoading = false;
+  state.retryMetadata = false;
   void refreshHealth();
   state.turns = [];
   state.runs = [];
@@ -891,7 +957,7 @@ function newConversation({restoreSavedDraft = false} = {}) {
   $("message-input").value = "";
   if (restoreSavedDraft) restoreDraft();
   else resizeDraft();
-  uploads.select(null);
+  uploads.select(draftTarget());
   renderConversation(false);
   renderSessions();
   renderResult(null);
@@ -899,11 +965,18 @@ function newConversation({restoreSavedDraft = false} = {}) {
   $("message-input").focus();
 }
 
-function draftKey() {
-  return `chemistry.draft.${state.auth.user?.id || "local"}.${state.sessionId || "new"}`;
+function draftTarget() {
+  return state.sessionId || (state.draftProject ? `new.${state.draftProject}` : "new");
 }
 
+function draftKey() {
+  return `chemistry.draft.${state.auth.user?.id || "local"}.${draftTarget()}`;
+}
+
+// Persist changes at their source. Writing unchanged fields on navigation or
+// pagehide can overwrite another window's draft or a chat still being loaded.
 function saveDraft(pending = state.pending?.request || null) {
+  if (state.loading) return;
   try {
     localStorage.setItem(draftKey(), JSON.stringify({text:$("message-input").value, pending, delivery:delivery.snapshot()}));
   } catch { /* The server receipt still persists every accepted message. */ }
@@ -915,7 +988,7 @@ function restoreDraft() {
     const draft = JSON.parse(localStorage.getItem(draftKey()) || "{}");
     $("message-input").value = draft.text || "";
     delivery.restore(draft.delivery);
-    state.pending = draft.pending ? {
+    state.pending = draft.pending && draft.pending.session_id === state.sessionId ? {
       message:draft.pending.message, context:draft.pending.context || "",
       files:[], structures:[], request:draft.pending,
       error:"发送状态未确认，可重试。",
@@ -962,17 +1035,21 @@ const streamed = liveAnswer({
   },
   settle: () => void syncChat(),
 });
-let syncingChat = false;
+let syncingChat = null;
 async function syncChat() {
   const id = state.sessionId, generation = state.navigation;
-  if (!id || state.loading || state.busy || syncingChat || document.hidden) return;
-  syncingChat = true;
+  if (!id || state.loading || state.busy || syncingChat?.generation === generation || document.hidden) return;
+  const request = syncingChat = {generation};
+  const stale = () => syncingChat !== request || id !== state.sessionId || generation !== state.navigation || state.busy;
   try {
-    const receipt = await api(`/sessions/${id}/chat-requests?compact=true`);
-    if (id !== state.sessionId || generation !== state.navigation || state.busy) return;
+    const receipt = await readChat(`/sessions/${id}/chat-requests?compact=true`);
+    if (stale()) return;
+    if (state.retryMetadata) void loadChatMetadata(id, generation);
     const signature = JSON.stringify([receipt.updated_at, receipt.active_run_id,
-      receipt.requests.map(item=>[item.id,item.status,item.error,item.tools,item.steps,item.guidance,item.native_steer,item.editable,item.status==="queued"?item.body?.message:null])]);
+      receipt.requests.map(item=>[item.id,item.status,item.error,item.tools,item.steps,item.guidance,item.native_steer,item.editable,item.retryable,item.status==="queued"?item.body?.message:null])]);
     if (state.pending?.request && receipt.requests.some(item=>item.id===state.pending.request.request_id)) {
+      const accepted = state.pending.request.file_ids;
+      if (accepted?.length) uploads.clear(accepted);
       if ($("message-input").value.trim() === state.pending.message) {
         $("message-input").value = "";
         resizeDraft();
@@ -985,17 +1062,22 @@ async function syncChat() {
     if (runningSessions.has(id) !== Boolean(receipt.active_run_id)) void syncSidebar();
     let runs = state.runs;
 
-    if (receipt.updated_at !== state.loadedAt ||
+    if (state.recovering || receipt.updated_at !== state.loadedAt ||
         state.runs.some(run=>run.status==='running' && run.id!==receipt.active_run_id)) {
       const [session, latest] = await Promise.all([
-        api(`/sessions/${id}`), api(`/sessions/${id}/runs?limit=100&compact=true`),
+        readChat(`/sessions/${id}`), readChat(`/sessions/${id}/runs?limit=100&compact=true`),
       ]);
-      if (id !== state.sessionId || generation !== state.navigation || state.busy) return;
+      if (stale()) return;
 
       runs = latest;
       state.runs = runs;
       state.turns = buildTurns(session.messages, runs);
       state.loadedAt = session.updated_at;
+      if (state.recovering) {
+        state.recovering = false;
+        $("conversation-title").textContent = projectNavigation.fixedTitle(id) || session.title;
+        if (!state.health) void refreshHealth();
+      }
       void updateSessionTitle(id,session,state.turns);
       void calculations.refresh().catch(() => {});
       void workspaceFiles.refresh();
@@ -1009,7 +1091,7 @@ async function syncChat() {
     renderConversation(false);
     updateControls();
   } catch { /* Keep saved messages and drafts visible while disconnected. */ }
-  finally { syncingChat = false; }
+  finally { if (syncingChat === request) syncingChat = null; }
 }
 setInterval(syncChat, 2000);
 window.addEventListener("focus", syncChat);
@@ -1019,30 +1101,73 @@ document.addEventListener("visibilitychange", () => {
     void refreshHealth();
   }
 });
-window.addEventListener("pagehide", () => saveDraft());
 
-async function sendChat(message, context = "", files = uploads.files, retryRequest = null) {
-  if (state.busy || state.loading || state.metadataLoading || chatModels.saving || uploads.uploading || !message.trim()) return;
+function acceptReceipt(receipt, body) {
+  if (receipt && ["queued","running"].includes(receipt.status)) {
+    // An immediate repeat failure can have exactly the last poll's signature.
+    state.chatSignature = "";
+    state.outbox = [...state.outbox.filter(item => item.id !== receipt.id), {...receipt, body}];
+  }
+}
+
+async function retryReceipt(item) {
+  if (!retryableReceipt(item) || navigationLocked() || state.recovering || state.metadataLoading) return;
+  // Omitted fields are significant to the queue. A historical retry must
+  // neither synthesize a new request nor read or change the current draft.
+  const body = {...item.body,request_id:item.id};
+  const account = state.accountVersion;
+  state.busy = true;
+  syncingChat = null;
+  updateControls();
+  try {
+    const receipt = await api("/chat/requests?retry=true", {method:"POST", body:JSON.stringify(body)});
+    if (account !== state.accountVersion) return;
+    acceptReceipt(receipt, body);
+    void refreshSessions().catch(()=>{});
+  } catch (error) {
+    if (account === state.accountVersion) toast(t(error.message));
+  } finally {
+    if (account === state.accountVersion) {
+      state.busy = false;
+      renderConversation(false);
+      void syncChat();
+    }
+  }
+}
+
+async function sendChat(message, context = "", files = uploads.files) {
+  if (state.busy || state.loading || state.recovering || state.metadataLoading || chatModels.saving || uploads.uploading || !message.trim()) return;
   const selectedModel = chatModels.value;
   if (!(state.health && (chatModels.grouped || state.health.model_configured))) { toast("请先连接并配置模型。"); return; }
   state.busy = true;
+  // An older receipt snapshot must never roll back the queue after a send.
+  syncingChat = null;
   const accountVersion = state.accountVersion;
   const structures = calculations.selection();
-  let outbound = retryRequest || state.pending?.request;
+  let outbound = state.pending?.request;
   state.pending = { message:message.trim(), context:context.trim(), files, structures };
   renderConversation();
   try {
     if (!state.sessionId) {
-      const session = await api("/sessions", { method:"POST", body:JSON.stringify({}) });
+      const session = state.startingSession || await api("/sessions", { method:"POST", body:JSON.stringify({}) });
       if (accountVersion !== state.accountVersion) return;
+      state.startingSession = session;
       await chatModels.saveNewSession(session.id, selectedModel);
       if (accountVersion !== state.accountVersion) return;
+      // Retry a failed project assignment on the same session before sending.
+      await projectNavigation.assign(session.id, state.draftProject);
+      if (accountVersion !== state.accountVersion) return;
+      try {
+        const key = draftKey();
+        if (JSON.parse(localStorage.getItem(key) || "{}").text === $("message-input").value) localStorage.removeItem(key);
+      } catch { /* Storage is optional. */ }
       state.sessionId = session.id;
+      state.draftProject = state.startingSession = null;
+      uploads.adopt(session.id);
       fileBrowser.syncSession();
       $("conversation-title").textContent = session.title;
       rememberSession(session.id);
       adoptInspector(session.id);
-      await projectNavigation.assign(session.id);
     }
     if (!outbound || outbound.message !== message.trim() || outbound.context !== (context.trim() || null)) {
       outbound = {
@@ -1054,25 +1179,22 @@ async function sendChat(message, context = "", files = uploads.files, retryReque
     }
     state.pending.request = outbound;
     saveDraft(outbound);
-    const receipt = await api("/chat/requests" + (retryRequest ? "?retry=true" : ""), {
+    const receipt = await api("/chat/requests", {
       method:"POST", body:JSON.stringify(outbound),
     });
     if (accountVersion !== state.accountVersion) return;
     state.pending = null;
-    if (receipt && ["queued","running"].includes(receipt.status)) {
-      state.outbox = [...state.outbox.filter(item => item.id !== receipt.id), {...receipt, body:outbound}];
-      renderConversation(false);
-    }
+    acceptReceipt(receipt, outbound);
     calculations.clearSelection();
     clearRevision();
     if ($("message-input").value.trim() === message.trim()) {
       $("message-input").value = "";
       $("message-input").style.height = "";
     }
-    uploads.clear();
+    uploads.clear(outbound.file_ids || []);
     uploads.select(state.sessionId);
     saveDraft();
-    await refreshSessions().catch(()=>{});
+    void refreshSessions().catch(()=>{});
   } catch (error) {
     if (accountVersion !== state.accountVersion) return;
     state.pending = { message:message.trim(), context:context.trim(), files, structures, request:outbound, error:error.message };
@@ -1080,9 +1202,9 @@ async function sendChat(message, context = "", files = uploads.files, retryReque
   } finally {
     if (accountVersion === state.accountVersion) {
       state.busy = false;
-      await syncChat();
       renderConversation();
       $("message-input").focus();
+      void syncChat();
     }
   }
 }
@@ -1202,7 +1324,7 @@ $("conversation").addEventListener("click", async (event) => {
   const retry = event.target.closest("[data-retry-request]");
   if (retry && !state.busy) {
     const item = state.outbox.find(item=>item.id===retry.dataset.retryRequest);
-    if (item) sendChat(item.body.message,item.body.context || "",[],{...item.body,request_id:item.id});
+    void retryReceipt(item);
   }
   if (event.target.closest("#retry-message") && state.pending && !state.busy) {
     sendChat(state.pending.message, state.pending.context, state.pending.files);
@@ -1250,7 +1372,7 @@ document.addEventListener("keydown", (event) => {
 
 
 function showLogin(message = "") {
-  runningSessions.clear(); sidebarVersion = null; sidebarLoading = false; activityRequest++; sessionRequest++;
+  runningSessions.clear(); sidebarVersion = null; sidebarLoading = false; sessionRequest++;
   sideChat.reset(); attention.reset(); targetMenu.clear(); research.reset(); state.receipts=[];
   $("workspace-settings").close();
   memoryWorkspace.reset();
@@ -1264,6 +1386,7 @@ function showLogin(message = "") {
   inspectorTabs.restore();
   setInspectorOpen(false, {focus:false, persist:false});
   state.sessionId = null;
+  state.draftProject = state.startingSession = null;
   state.sessions = [];
   fileBrowser.reset();
   state.turns = [];
@@ -1275,6 +1398,8 @@ function showLogin(message = "") {
 
   state.busy = false;
   state.loading = false;
+  state.recovering = false;
+  state.metadataLoading = state.retryMetadata = false;
   $("conversation").replaceChildren();
   $("session-list").replaceChildren();
   $("conversation-title").textContent = t("新对话");

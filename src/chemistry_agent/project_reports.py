@@ -28,6 +28,21 @@ REVIEW_PROMPT = (
 )
 
 
+def _user_excerpt(question: str, guidance: str | None) -> str:
+    """Reserve space for the user's latest correction, even on a wake-only turn."""
+    if not guidance:
+        return question[:1600]
+    latest = f"用户最新补充\n{guidance}"
+    if len(latest) > 1600:
+        return latest[:799] + "…" + latest[-800:]
+    remaining = 1600 - len(latest) - 2
+    if not question or remaining <= 0:
+        return latest
+    if len(question) > remaining:
+        question = question[: remaining - 1] + "…"
+    return f"{question}\n\n{latest}"
+
+
 async def append_event(store: Store, lead: str, key: str, content: str) -> None:
     """Caller holds a transaction and has established the lead is idle."""
     cursor = await store.db.execute(
@@ -36,6 +51,39 @@ async def append_event(store: Store, lead: str, key: str, content: str) -> None:
     )
     if cursor.rowcount:
         await store.db.execute("UPDATE sessions SET updated_at=? WHERE id=?", (utc_now(), lead))
+
+
+async def deliver_reports(
+    store: Store, *, project_id: str | None = None, lead_id: str | None = None
+) -> None:
+    """Flush committed returns before a lead takes its history. Caller holds a transaction."""
+    async with store.db.execute(
+        "SELECT r.*,s.title,l.lead_id,l.auto_review FROM project_reports r "
+        "JOIN project_threads t ON t.session_id=r.session_id "
+        "JOIN project_leads l ON l.project_id=t.project_id "
+        "JOIN sessions s ON s.id=t.session_id JOIN sessions main ON main.id=l.lead_id "
+        "WHERE main.owner_id IS s.owner_id AND main.active_run_id IS NULL "
+        "AND r.delivered=0 AND (? IS NULL OR t.project_id=?) "
+        "AND (? IS NULL OR l.lead_id=?) ORDER BY r.rowid",
+        (project_id, project_id, lead_id, lead_id),
+    ) as cursor:
+        rows = await cursor.fetchall()
+    for row in rows:
+        summary = row["summary"]
+        if len(summary) > 1200:
+            summary = summary[:1200] + "…（完整回报见任务线程）"
+        key = f"project:{row['session_id']}:{row['event']}"
+        await append_event(
+            store,
+            row["lead_id"],
+            key,
+            f"**{row['title']}** · {LABELS[row['status']]}\n\n{summary}",
+        )
+        needs_review = row["auto_review"] and row["status"] == "completed" and summary
+        await store.db.execute(
+            "UPDATE project_reports SET delivered=1,review=? WHERE event=?",
+            (None if needs_review else "skipped", row["event"]),
+        )
 
 
 class ProjectService:
@@ -81,7 +129,8 @@ class ProjectService:
         store, queue = self.store, self.state.chat_queue
         async with store.lock:
             async with store.db.execute(
-                "SELECT q.id FROM chat_requests q JOIN project_dispatches d ON d.request_id=q.id "
+                "SELECT q.id FROM chat_requests q JOIN project_message_members m "
+                "ON m.id=q.session_id "
                 "WHERE q.status='queued' ORDER BY q.rowid"
             ) as cursor:
                 keys = [row[0] for row in await cursor.fetchall() if row[0] not in queue.live]
@@ -128,32 +177,7 @@ class ProjectService:
                 )
 
     async def deliver_reports(self, *, project_id: str | None = None) -> None:
-        async with self.store.db.execute(
-            "SELECT r.*,s.title,l.lead_id,l.auto_review FROM project_reports r "
-            "JOIN project_threads t ON t.session_id=r.session_id "
-            "JOIN project_leads l ON l.project_id=t.project_id "
-            "JOIN sessions s ON s.id=t.session_id JOIN sessions main ON main.id=l.lead_id "
-            "WHERE main.owner_id IS s.owner_id AND main.active_run_id IS NULL "
-            "AND r.delivered=0 AND (? IS NULL OR t.project_id=?) ORDER BY r.rowid",
-            (project_id, project_id),
-        ) as cursor:
-            rows = await cursor.fetchall()
-        for row in rows:
-            summary = row["summary"]
-            if len(summary) > 1200:
-                summary = summary[:1200] + "…（完整回报见任务线程）"
-            key = f"project:{row['session_id']}:{row['event']}"
-            await append_event(
-                self.store,
-                row["lead_id"],
-                key,
-                f"**{row['title']}** · {LABELS[row['status']]}\n\n{summary}",
-            )
-            needs_review = row["auto_review"] and row["status"] == "completed" and summary
-            await self.store.db.execute(
-                "UPDATE project_reports SET delivered=1,review=? WHERE event=?",
-                (None if needs_review else "skipped", row["event"]),
-            )
+        await deliver_reports(self.store, project_id=project_id)
 
     async def review(self, project: str) -> None:
         """Coalesce near-simultaneous returns. Never run tools or block the lead."""
@@ -182,7 +206,8 @@ class ProjectService:
                 ) as cursor:
                     rows = [dict(r) for r in await cursor.fetchall()]
                 last_user = await self.store._one(
-                    "SELECT substr(json_extract(payload,'$.content'),1,1600) question "
+                    "SELECT substr(json_extract(payload,'$.content'),1,1600) question, "
+                    "json_extract(payload,'$.guidance[#-1]') guidance "
                     "FROM messages "
                     "WHERE session_id=? AND json_extract(payload,'$.role')='user' "
                     "ORDER BY seq DESC LIMIT 1",
@@ -190,19 +215,15 @@ class ProjectService:
                 )
             if not rows:
                 return
+            # Only consume one destination per batch. A standalone platform event
+            # or a changed provider must not suppress other eligible returns.
+            fields = ("provider", "destination", "local", "backend", "native_config")
+            groups = [(tuple(row.pop(k) for k in fields), row) for row in rows]
+            boundary = groups[0][0]
+            rows = [row for key, row in groups if key == boundary]
             events = [row.pop("event") for row in rows]
-            # Only allow an automatic review with a known, unchanged destination.
-            # Standalone platform events still reach the lead without inference.
-            boundaries = {
-                tuple(
-                    row.pop(k)
-                    for k in ("provider", "destination", "local", "backend", "native_config")
-                )
-                for row in rows
-            }
-            if len(boundaries) != 1:
+            if boundary[0] is None:
                 return
-            boundary = boundaries.pop()
             if not lead["auto_review"] or self.state.settings.auth_enabled != (
                 lead["owner_id"] is not None
             ):
@@ -212,7 +233,9 @@ class ProjectService:
                 "instructions": lead["instructions"],
                 "goal": lead["goal"],
                 "memory": lead["memory"],
-                "latest_user_excerpt": last_user["question"] if last_user else "",
+                "latest_user_excerpt": _user_excerpt(last_user["question"], last_user["guidance"])
+                if last_user
+                else "",
                 "reports": [
                     {**row, "summary": row["summary"][: max(500, 6000 // len(rows))]}
                     for row in rows
@@ -291,8 +314,9 @@ class ProjectService:
                 {"role": "system", "content": REVIEW_PROMPT},
                 {"role": "user", "content": content},
             ]
-            counter = self.state.context_manager.counter
-            if counter.request_tokens(messages, []) > self.state.settings.context_input_budget:
+            manager = self.state.context_manager
+            budget = await manager.window() - self.state.settings.deepseek_max_tokens
+            if manager.counter.request_tokens(messages, []) > budget:
                 return None
             response = await provider.complete(messages, [], allow_tools=False)
             return response.message.content if not response.message.tool_calls else None

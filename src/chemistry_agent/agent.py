@@ -8,7 +8,7 @@ from langgraph.graph import END, START, StateGraph
 
 from chemistry_agent.context import ContextManager
 from chemistry_agent.errors import AgentError
-from chemistry_agent.project_scope import current_project
+from chemistry_agent.project_scope import ProjectScope, current_project
 from chemistry_agent.provider import Completion, DeepSeekClient, ToolCall
 from chemistry_agent.runtime.checkpoint import Checkpoint, current_checkpoint
 from chemistry_agent.runtime.live import LiveAnswer, current_answer, public_steps
@@ -99,6 +99,7 @@ class AgentState(TypedDict):
     session_id: str
     run_id: str
     history_count: int
+    project_snapshot: ProjectScope | None
 
 
 @dataclass
@@ -220,6 +221,7 @@ class ChemistryAgent:
         return {
             "messages": [completion.message.to_wire()],
             "usage": progress.usage,
+            "project_snapshot": current_project.get(),
         }
 
     async def _complete(
@@ -303,7 +305,13 @@ class ChemistryAgent:
                 for call in calls
             ]
         else:
-            executions = await asyncio.gather(*(execute(call) for call in calls))
+            # Graph nodes run with separate context copies. Use the revision
+            # shown to this model call, never a later edit made while it ran.
+            token = current_project.set(state["project_snapshot"])
+            try:
+                executions = await asyncio.gather(*(execute(call) for call in calls))
+            finally:
+                current_project.reset(token)
         if progress.preview:
             progress.preview.set_steps(
                 public_steps(

@@ -39,6 +39,7 @@ class BackendSettings(BaseModel):
 
 class SessionSelection(BaseModel):
     instance_id: str = ""
+    refresh_instance: bool = False
     directory: str | None = Field(default=None, max_length=2048)
     monitor_host: str = ""
     backend: Literal["builtin", "codex", "antigravity"]
@@ -315,6 +316,11 @@ class BackendRouter:
             and resolved["instance_id"] == (previous.instance_id or f"local-{binding['backend']}")
             and resolved["host_id"] == previous.host_id
         )
+        if same_agent and choice.refresh_instance and choice.backend != "builtin":
+            # Only an explicit choice in the model picker accepts a replacement
+            # executable. Changing monitors or permissions keeps the old binding.
+            key = f"{choice.backend}_executable"
+            same_agent = resolved[key] == getattr(previous, key)
         previous_directory = chosen_directory(previous, session)
         directory = choice.directory
         if directory is None:

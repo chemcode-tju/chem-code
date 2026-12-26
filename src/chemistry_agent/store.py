@@ -15,7 +15,7 @@ from chemistry_agent.auth import init_auth_schema
 from chemistry_agent.errors import AgentError
 from chemistry_agent.memory.service import init_memory_schema
 from chemistry_agent.projects import init_project_schema
-from chemistry_agent.runtime.checkpoint import UNCERTAIN
+from chemistry_agent.runtime.checkpoint import UNCERTAIN, VALID_CHECKPOINT
 from chemistry_agent.schemas import ContextMemory, ContextUsage, TokenUsage, ToolExecution
 from chemistry_agent.session_titles import init_title_schema
 
@@ -164,6 +164,21 @@ class Store:
             await init_wait_schema(db)
             await init_task_agents(db)
             await init_slurm_bridge(db)
+            # Reconcile fully recorded native replies before treating crashed
+            # tool phases as uncertain. No providers are started during recovery.
+            from chemistry_agent.backends.delivery import BackendDeliveries
+
+            store = cls(db, process_lock, path)
+            await BackendDeliveries(store).restore_completed()
+            # A damaged or unknown boundary is not evidence that replay is safe.
+            # Keep its original data and let other turns in the same chat proceed.
+            await db.execute(
+                "UPDATE chat_requests SET status='uncertain',error=? "
+                "WHERE status IN ('queued','running','failed') AND id IN ("
+                "SELECT c.request_id FROM chat_checkpoints c WHERE "
+                f"c.phase NOT IN ('model','tools') OR NOT {VALID_CHECKPOINT})",
+                ("原消息的恢复记录异常，请先核对结果。该消息不会自动重发。",),
+            )
             # End old run leases but preserve replayable request checkpoints.
             await db.execute(
                 "UPDATE runs SET status='interrupted', error_code='service_restarted', "
@@ -182,9 +197,11 @@ class Store:
                 "(SELECT 1 FROM runs WHERE id=run_id AND status='running')"
             )
             await db.execute(
-                "UPDATE chat_requests SET status='uncertain',error=? WHERE status='running' AND "
-                "NOT EXISTS(SELECT 1 FROM chat_checkpoints c WHERE c.request_id=chat_requests.id "
-                "AND c.phase='model')",
+                "UPDATE chat_requests SET status='uncertain',error=? WHERE "
+                "(status='running' AND NOT EXISTS(SELECT 1 FROM chat_checkpoints c "
+                "WHERE c.request_id=chat_requests.id AND c.phase='model')) OR "
+                "(status IN ('queued','failed') AND id IN (SELECT request_id FROM "
+                "chat_checkpoints WHERE phase='tools'))",
                 (UNCERTAIN,),
             )
             await db.execute(
@@ -203,7 +220,7 @@ class Store:
             await db.close()
             process_lock.release()
             raise
-        return cls(db, process_lock, path)
+        return store
 
     async def close(self) -> None:
         try:
@@ -370,13 +387,19 @@ class Store:
         model: str | None,
     ) -> None:
         async with self.transaction():
-            if (
-                await self._one(
-                    "SELECT id FROM sessions WHERE id=? AND owner_id IS ?", (session_id, owner_id)
-                )
-                is None
-            ):
+            row = await self._one(
+                "SELECT active_run_id FROM sessions WHERE id=? AND owner_id IS ?",
+                (session_id, owner_id),
+            )
+            if row is None:
                 raise AgentError("session_not_found", "会话不存在。", 404)
+            if await self._one(
+                "SELECT 1 FROM project_message_members WHERE id=? AND "
+                "(active_run_id IS NOT NULL OR EXISTS (SELECT 1 FROM chat_requests "
+                "WHERE session_id=? AND status IN ('queued','running')))",
+                (session_id, session_id),
+            ):
+                raise AgentError("agent_selection_busy", "本轮结束后可以切换模型。", 409)
             await self.db.execute(
                 "INSERT INTO session_models VALUES (?,?,?,?) "
                 "ON CONFLICT(session_id) DO UPDATE SET "
@@ -395,6 +418,7 @@ class Store:
         event_session_id: str | None = None,
     ) -> tuple[str, list[dict[str, Any]]]:
         from chemistry_agent.project_messages import deliver_messages
+        from chemistry_agent.project_reports import deliver_reports
 
         run_id = str(uuid4())
         async with self.transaction():
@@ -456,6 +480,10 @@ class Store:
                 (session_id,),
             ):
                 await deliver_messages(self, recipient=session_id)
+            # The user can return before the outbox wakes. Include committed
+            # worker results in this turn, even those outside the brief's tail.
+            if await self._one("SELECT 1 FROM project_leads WHERE lead_id=?", (session_id,)):
+                await deliver_reports(self, lead_id=session_id)
             await self.db.execute(
                 "INSERT INTO runs(id, session_id, status, started_at) VALUES (?, ?, 'running', ?)",
                 (run_id, session_id, utc_now()),
@@ -492,9 +520,24 @@ class Store:
         context: ContextUsage | None = None,
         *,
         touch_session: bool = True,
+        recovered_native: bool = False,
     ) -> None:
         now = utc_now()
         async with self.transaction():
+            run = await self._one(
+                "SELECT r.status,s.active_run_id FROM runs r JOIN sessions s ON s.id=r.session_id "
+                "WHERE r.id=? AND r.session_id=?",
+                (run_id, session_id),
+            )
+            if not run:
+                raise AgentError("run_not_found", "找不到当前会话的运行记录。", 404)
+            if recovered_native:
+                # Shutdown can mark the run cancelled while a completed native
+                # receipt and the original queue lease are both already durable.
+                if run["status"] not in {"running", "cancelled", "failed"}:
+                    return
+            elif run["status"] != "running" or run["active_run_id"] != run_id:
+                return
             # A provider may flush buffered output after cancellation. Stop and
             # completion compete in one transaction. Never revive a terminal turn.
             if await self._one(
@@ -537,8 +580,8 @@ class Store:
                 [(session_id, json.dumps(message, ensure_ascii=False)) for message in messages],
             )
             await self.db.execute(
-                "UPDATE runs SET status='completed', finished_at=?, answer=?, tool_calls=?, "
-                "usage=?, context_info=? WHERE id=?",
+                "UPDATE runs SET status='completed',error_code=NULL,finished_at=?,answer=?,"
+                "tool_calls=?,usage=?,context_info=? WHERE id=?",
                 (
                     now,
                     answer,

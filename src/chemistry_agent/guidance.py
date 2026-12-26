@@ -1,6 +1,5 @@
 """Durable guidance addressed to one chat request and its exact active run."""
 
-import json
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -47,7 +46,8 @@ async def put_guidance(
     store = state.store
     async with store.transaction():
         row = await store._one(
-            "SELECT r.status,r.run_id,c.local,json_type(c.payload,'$.group') AS grouped "
+            "SELECT r.status,r.run_id,c.local,CASE WHEN json_valid(c.payload) "
+            "THEN json_type(c.payload,'$.group') END AS grouped "
             "FROM chat_requests r LEFT JOIN "
             "chat_checkpoints c ON c.request_id=r.id JOIN sessions s ON s.id=r.session_id "
             "WHERE s.owner_id IS ? AND s.id=? AND r.id=?",
@@ -131,7 +131,8 @@ async def edit_queued(
     key = str(request_id)
     async with state.store.transaction():
         row = await state.store._one(
-            f"SELECT q.body,q.status,c.local,{UNSTARTED_CHECKPOINT} AS unstarted FROM sessions s "
+            f"SELECT q.body,q.session_id,q.status,c.local,{UNSTARTED_CHECKPOINT} AS unstarted "
+            "FROM sessions s "
             "JOIN chat_requests q ON q.session_id=s.id JOIN chat_checkpoints c ON "
             "c.request_id=q.id "
             "WHERE s.owner_id IS ? AND s.id=? AND q.id=?",
@@ -144,23 +145,26 @@ async def edit_queued(
         interactive = await state.store._one(
             "SELECT 1 FROM messages WHERE session_id=? AND json_extract(payload,'$.role')='tool' "
             "AND instr(payload,?)>0 UNION ALL "
-            "SELECT 1 FROM project_messages WHERE wake_request=? LIMIT 1",
+            "SELECT 1 FROM project_dispatches WHERE request_id=? LIMIT 1",
             (str(session_id), key, key),
         )
-        payload = json.loads(row["body"])
+        try:
+            payload = state.chat_queue.decode(row)
+        except ValueError as exc:
+            raise AgentError("queue_changed", "消息已更改或格式异常，请刷新核对。", 409) from exc
         if (
             interactive
             or key in state.chat_queue.claimed
             or row["status"] != "queued"
             or not row["unstarted"]
-            or payload["message"] != body.previous
+            or payload.message != body.previous
         ):
             raise AgentError("queue_changed", "消息已开始处理或已更改。", 409)
         status = "withdrawn" if body.message is None else "queued"
         if body.message is not None:
-            payload["message"] = body.message
+            payload.message = body.message
         await state.store.db.execute(
             "UPDATE chat_requests SET body=?,status=? WHERE id=?",
-            (json.dumps(payload, sort_keys=True), status, key),
+            (state.chat_queue.encode(payload), status, key),
         )
     return {"status": status}

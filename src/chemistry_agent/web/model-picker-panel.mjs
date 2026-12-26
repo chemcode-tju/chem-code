@@ -96,7 +96,7 @@ export function createModelPickerPanel(anchor, {getAgents, getSelection, agentCh
     const next = !model && !browsingCurrentAgent() ? base : {
       ...base, model:model?.id || '', effort:model?.efforts?.includes(base.effort) ? base.effort : '',
     };
-    void apply(next, models, next.model || '');
+    void apply({...next, refresh_instance:true}, models, next.model || '');
   }
 
   async function apply(next, list, value) {

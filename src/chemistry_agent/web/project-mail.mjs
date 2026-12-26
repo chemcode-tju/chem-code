@@ -8,8 +8,9 @@ const pageSize = 20;
 export function messagePage(view, data, {more, background}) {
   // A full new page can arrive while offline. Without overlap, restart at
   // the new cursor rather than jumping straight past the unseen messages.
+  const serverHead = 'serverHead' in view ? view.serverHead : view.items[0]?.id;
   const preserve = background && view.items.length > pageSize &&
-    data.items.some(item => item.id === view.items[0].id);
+    data.items.some(item => item.id === serverHead);
   const items = new Map();
   if (more) for (const item of view.items) items.set(item.id, item);
   for (const item of data.items) items.set(item.id, item);
@@ -31,16 +32,34 @@ export function createProjectMail({api, state, save, feedback}) {
 
   function draw() {
     const {items, sender, contacts} = current;
-    list.innerHTML = items.map(message => messageRow(message, contacts, sender)).join('') ||
+    const html = items.map(message => messageRow(message, contacts, sender)).join('') ||
       `<p class="project-hint">${t('暂无线程消息。')}</p>`;
+    if (current.html !== html) list.innerHTML = current.html = html;
     $('project-mail-more').hidden = !current.next;
+  }
+
+  function selectRecipient() {
+    const view = current, to = recipients.value;
+    if (!view || !valid(view) || view.recipient === to) return;
+    // A reply cannot take a different thread's draft or wake request with it.
+    if (view.recipient || (!input.value && view.drafts.has(to))) {
+      if (view.recipient && input.value) view.drafts.set(view.recipient, {text:input.value, wake:wake.checked, attempt:view.attempt});
+      else if (view.recipient) view.drafts.delete(view.recipient);
+      const draft = view.drafts.get(to);
+      input.value = draft?.text || '';
+      wake.checked = Boolean(draft?.wake);
+      view.attempt = draft?.attempt;
+    }
+    view.recipient = to;
   }
 
   function contacts(project) {
     if (!current || !valid(current)) return;
     const previous = recipients.value;
     current.project = project;
-    current.contacts = projectContacts(project);
+    const updated = projectContacts(project);
+    if (current.contacts && JSON.stringify([...current.contacts]) === JSON.stringify([...updated])) return;
+    current.contacts = updated;
     const sender = current.sender;
     $('project-sender').textContent = current.contacts.get(sender) || '';
     recipients.replaceChildren();
@@ -59,6 +78,7 @@ export function createProjectMail({api, state, save, feedback}) {
     if (previous) recipients.value = previous;
     else if (sender !== project.lead_id) recipients.value = project.lead_id;
     else if (current.contacts.size > 2) recipients.value = '';
+    selectRecipient();
     form.hidden = !recipients.length || !current.contacts.has(sender);
     $('project-mail-empty').hidden = !form.hidden;
   }
@@ -75,10 +95,16 @@ export function createProjectMail({api, state, save, feedback}) {
     try {
       const data = await api(path(view) + '?' + query);
       if (!valid(view) || request !== view.generation) return;
-      Object.assign(view, messagePage(view, data, {more,background}));
+      Object.assign(view, messagePage(view, data, {more,background:!more}));
+      if (!more) view.serverHead = data.items[0]?.id;
+      if (view.readError) feedback();
+      view.readError = false;
       draw();
     } catch (error) {
-      if (valid(view) && request === view.generation && !background) feedback(error.message,true);
+      if (valid(view) && request === view.generation && !background) {
+        view.readError = true;
+        feedback(error.message,true);
+      }
     } finally {
       if (valid(view) && request === view.generation) list.removeAttribute('aria-busy');
     }
@@ -90,26 +116,33 @@ export function createProjectMail({api, state, save, feedback}) {
     if (!view || !valid(view)) return;
     const message = input.value.trim(), to = recipients.value;
     if (!message) return feedback('请填写消息。');
-    if (to === view.sender || !view.contacts.has(to)) return feedback('请选择其他项目线程。');
+    if (to !== view.recipient || to === view.sender || !view.contacts.has(to)) return feedback('请选择其他项目线程。');
     const body = {from_session_id:view.sender, to_thread_id:to, message, wake:wake.checked};
     const key = JSON.stringify(body);
     if (view.attempt?.key !== key) view.attempt = {key, id:crypto.randomUUID()};
     body.request_id = view.attempt.id;
-    void save(() => api(path(view), {method:'POST', body:JSON.stringify(body)}), () => {
+    view.readError = false;
+    void save(() => api(path(view), {method:'POST', body:JSON.stringify(body)}), receipt => {
       if (!valid(view)) return;
       view.attempt = null;
+      view.drafts.delete(to);
       input.value = '';
       wake.checked = false;
       input.focus();
+      // A successful POST is authoritative even if the following GET fails.
+      if (receipt?.from_session_id === view.sender && receipt.to_thread_id === to) {
+        view.items = [receipt,...view.items.filter(item=>item.id !== receipt.id)];
+        draw();
+      }
       void read();
     });
   });
-  recipients.addEventListener('change', () => { wake.checked = false; });
+  recipients.addEventListener('change', selectRecipient);
   list.addEventListener('click', event => {
     const reply = event.target.closest('[data-reply-thread]');
     if (!reply || !current?.contacts.has(reply.dataset.replyThread)) return;
     recipients.value = reply.dataset.replyThread;
-    wake.checked = false;
+    selectRecipient();
     input.focus();
   });
   $('project-mail-more').addEventListener('click', () => read(true));
@@ -125,7 +158,7 @@ export function createProjectMail({api, state, save, feedback}) {
       $('project-mail-more').hidden = true;
     },
     open(project) {
-      current = {project, sender:state.sessionId, account:state.accountVersion, items:[], generation:0};
+      current = {project, sender:state.sessionId, account:state.accountVersion, items:[], serverHead:null, drafts:new Map(), generation:0};
       contacts(project);
       void read();
       if (!form.hidden) recipients.focus();

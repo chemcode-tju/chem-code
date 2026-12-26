@@ -1,5 +1,6 @@
 """Account-owned folders with opt-in, durable project conversations."""
 
+import hashlib
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
@@ -31,6 +32,11 @@ async def init_project_schema(db: aiosqlite.Connection) -> None:
             id TEXT PRIMARY KEY, owner_id TEXT REFERENCES users(id), name TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS projects_owner ON projects(owner_id);
+        CREATE TABLE IF NOT EXISTS project_creations (
+            request_key TEXT PRIMARY KEY, body_hash TEXT NOT NULL,
+            project_id TEXT REFERENCES projects(id) ON DELETE SET NULL
+        );
+        CREATE INDEX IF NOT EXISTS project_creation_id ON project_creations(project_id);
         CREATE TABLE IF NOT EXISTS project_sessions (
             session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
             project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE
@@ -83,6 +89,7 @@ class ProjectBrief(ProjectName):
 
 class CreateProject(ProjectBrief):
     coordinated: bool = False
+    request_id: UUID | None = None
 
 
 class UpdateProject(ProjectBrief):
@@ -134,12 +141,31 @@ async def list_projects(request: Request) -> list[dict]:
 async def create_project(body: CreateProject, request: Request) -> dict:
     store = request.app.state.store
     project_id = str(uuid4())
-    body.validate_location(request)
+    owner = request.state.user_id
     async with store.transaction():
+        if body.request_id:
+            # A lost response must not create a second lead. Keep no duplicate
+            # copy of user memory and do not resurrect deleted projects.
+            request_key = f"{owner or ''}:{body.request_id}"
+            signature = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
+            receipt = await store._one(
+                "SELECT project_id,body_hash FROM project_creations WHERE request_key=?",
+                (request_key,),
+            )
+            if receipt:
+                if not receipt["project_id"] or receipt["body_hash"] != signature:
+                    raise AgentError("request_id_conflict", "该创建请求编号已使用。", 409)
+                return await overview(store, receipt["project_id"], owner)
+        body.validate_location(request)
         await store.db.execute(
             "INSERT INTO projects(id, owner_id, name) VALUES(?,?,?)",
-            (project_id, request.state.user_id, body.name),
+            (project_id, owner, body.name),
         )
+        if body.request_id:
+            await store.db.execute(
+                "INSERT INTO project_creations(request_key,body_hash,project_id) VALUES(?,?,?)",
+                (request_key, signature, project_id),
+            )
         if (
             body.coordinated
             or body.goal

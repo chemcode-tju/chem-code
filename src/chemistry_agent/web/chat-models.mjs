@@ -81,9 +81,13 @@ export function createChatModelPicker({api, state, toast, updateControls, refres
     if (!keepLocationOpen) locationPicker.close();
     render();
     try {
-      const result = id ? await api(`/api/agents/sessions/${id}`, {method:'PUT', body:JSON.stringify(next)}) : next;
+      // Refreshing an executable is a single explicit model-picker action.
+      const {refresh_instance, ...binding} = next;
+      const body = keepPickerOpen && refresh_instance ? next : binding;
+      const result = id ? await api(`/api/agents/sessions/${id}`, {method:'PUT', body:JSON.stringify(body)}) : binding;
       if (version !== generation) return false;
-      selection = result;
+      selection = {...result};
+      delete selection.refresh_instance;
       if (id) await refreshHealth();
       else {
         const catalog = catalogs[instanceKey(next)];
@@ -150,16 +154,19 @@ export function createChatModelPicker({api, state, toast, updateControls, refres
       render();
     } catch { /* Catalog failure is shown when opened, not on every health tick. */ }
   }
-  let approvalSession, approvalBusy = false, approvalSignature = '';
+  let approvalBusy = null, approvalSignature = '';
+  function clearApprovals() {
+    approvalSignature = '';
+    $('agent-approvals').replaceChildren();
+    $('agent-approvals').hidden = true;
+  }
   async function approvals() {
-    if (approvalBusy) return;
-    const id = state.sessionId, container = $('agent-approvals');
-    if (approvalSession !== id) { approvalSession=id; approvalSignature=''; container.replaceChildren(); container.hidden=true; }
-    if (!id || document.hidden) return;
-    approvalBusy=true;
+    const id = state.sessionId, navigation = state.navigation, container = $('agent-approvals');
+    if (!id || document.hidden || approvalBusy === navigation) return;
+    approvalBusy = navigation;
     try {
-      const data=await api(`/api/agents/sessions/${id}/approvals`);
-      if (state.sessionId!==id) return;
+      const data=await api(`/api/agents/sessions/${id}/approvals`, {signal:AbortSignal.timeout?.(30000)});
+      if (state.sessionId !== id || state.navigation !== navigation) return;
       const signature=JSON.stringify(data.items); if(signature===approvalSignature) return; approvalSignature=signature;
       container.replaceChildren(); container.hidden=!data.items.length;
       for(const item of data.items) {
@@ -168,6 +175,7 @@ export function createChatModelPicker({api, state, toast, updateControls, refres
         const details=document.createElement('details'), summary=document.createElement('summary'), pre=document.createElement('pre');summary.textContent='查看操作';pre.textContent=JSON.stringify(item.details,null,2);details.append(summary,pre);
         const actions=document.createElement('div');actions.className='approval-actions';
         for(const [label,approved] of [['拒绝',false],['批准',true]]) {const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=async()=>{
+          if (state.sessionId !== id || state.navigation !== navigation) return;
           actions.querySelectorAll('button').forEach(node=>node.disabled=true);
           try {await api(`/api/agents/sessions/${id}/approvals/${item.id}`,{method:'POST',body:JSON.stringify({approved})});approvalSignature='';await approvals();}
           catch(error){toast(error.message);actions.querySelectorAll('button').forEach(node=>node.disabled=false);}
@@ -175,7 +183,7 @@ export function createChatModelPicker({api, state, toast, updateControls, refres
         card.append(title,details,actions);container.append(card);
       }
     } catch { /* Ordinary run polling reports connection errors. */ }
-    finally { approvalBusy=false; }
+    finally { if (approvalBusy === navigation) approvalBusy = null; }
   }
   setInterval(approvals,2000);
   window.addEventListener('languagechange',render);
@@ -189,9 +197,25 @@ export function createChatModelPicker({api, state, toast, updateControls, refres
         provider:selection.backend!=='builtin'?selection.backend:data?.provider || (matchesDefault?health.provider:'chatgpt'),
         model_configured:configured ?? (matchesDefault && health.model_configured)};
     },
-    reset(){group=[];groupMenu.close();generation++;selection=null;defaultInstance=null;catalogs={};catalogRequests.clear();menu.close();permissions.close();locationPicker.close();render();},
-    newConversation(){group=[];groupMenu.close();selection=null;defaultInstance=null;menu.close();permissions.close();locationPicker.close();void defaults();},
-    async loadSession(id){group=[];groupMenu.close();const version=++generation;menu.close();permissions.close();locationPicker.close();const [data]=await Promise.all([api(`/api/agents/sessions/${id}`),loadLocations()]);if(version===generation){selection=data;group=data.group || [];render();}},
+    reset(){clearApprovals();group=[];groupMenu.close();generation++;selection=null;defaultInstance=null;catalogs={};catalogRequests.clear();menu.close();permissions.close();locationPicker.close();render();},
+    newConversation(){clearApprovals();group=[];groupMenu.close();selection=null;defaultInstance=null;menu.close();permissions.close();locationPicker.close();void defaults();},
+    async loadSession(id) {
+      const version = ++generation;
+      group = [];
+      groupMenu.close(); menu.close(); permissions.close(); locationPicker.close();
+      if (state.metadataLoading) {
+        clearApprovals();
+        selection = null;
+        render();
+      }
+      const signal = AbortSignal.timeout?.(30000);
+      const [data,inventory] = await Promise.all([api(`/api/agents/sessions/${id}`,{signal}),api('/api/hosting',{signal})]);
+      if (version !== generation || id !== state.sessionId) return;
+      locations = inventory;
+      selection = data;
+      group = data.group || [];
+      render();
+    },
     async saveNewSession(id){if(selection) await api(`/api/agents/sessions/${id}`,{method:'PUT',body:JSON.stringify(selection)});if(group.length) await api(`/api/agents/sessions/${id}/group`, {method:'PUT',body:groupBody(group)});},
   };
 }

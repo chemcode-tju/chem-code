@@ -8,8 +8,9 @@ export function createFileUploads({ state, toast, updateControls, onChange, onUn
   const $ = (id) => document.getElementById(id);
   const drafts=new Map();
   let active;
+  const draftKey = session=>'chemistry.files.'+(state.auth.user?.id || 'local')+'.'+(session || 'new');
   function select(session) {
-    const key='chemistry.files.'+(state.auth.user?.id || 'local')+'.'+(session || 'new');
+    const key=draftKey(session);
     if (!drafts.has(key)) {
       let files=[];
       try {files=JSON.parse(sessionStorage.getItem(key) || '[]');} catch {}
@@ -17,10 +18,11 @@ export function createFileUploads({ state, toast, updateControls, onChange, onUn
     }
     active=drafts.get(key);closeMenu();
   }
-  function persist(draft) {
+  function persist(draft, previousKey = null) {
     try {
       if(draft.files.length) sessionStorage.setItem(draft.key,JSON.stringify(draft.files));
       else sessionStorage.removeItem(draft.key);
+      if(previousKey) sessionStorage.removeItem(previousKey);
     } catch {}
   }
   const menu = $("composer-upload-menu"), trigger = $("composer-add");
@@ -77,11 +79,29 @@ export function createFileUploads({ state, toast, updateControls, onChange, onUn
     closeMenu,
     get files() { return [...(active?.files || [])]; }, get uploading() { return Boolean(active?.loading); },
     select(session) { select(session);render(); },
+    // Move attachments to the newly bound chat before the first delivery.
+    // A lost response must not leave files attached to the next blank draft.
+    adopt(session) {
+      const key = draftKey(session);
+      if (!active || active.key === key) return;
+      const previous = active.key;
+      drafts.delete(previous);
+      active.key = key;
+      drafts.set(key,active);
+      persist(active,previous);
+    },
     add(file) { if(!active) select(state.sessionId); if(!active.files.some(item=>item.id===file.id)) {
       active.files.push({id:file.id,name:file.name,size:file.size,text_available:file.text_available});
       persist(active);render();
     } },
-    clear() { if(active) {active.files=[];persist(active);} closeMenu();render(); },
+    clear(accepted) {
+      if (active) {
+        active.files = accepted ? active.files.filter(file=>!accepted.includes(file.id)) : [];
+        persist(active);
+      }
+      closeMenu();
+      render();
+    },
     reset() { for(const draft of drafts.values()) draft.controller?.abort();drafts.clear();active=null;closeMenu();render(); },
     render,
   };

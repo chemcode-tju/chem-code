@@ -8,7 +8,7 @@ from chemistry_agent.config import Settings
 from chemistry_agent.errors import AgentError
 from chemistry_agent.memory.models import MemorySearch
 from chemistry_agent.memory.service import ResearchMemory
-from chemistry_agent.project_scope import project_prompt
+from chemistry_agent.project_scope import project_prompt, small_project_prompt
 from chemistry_agent.provider import DeepSeekClient
 from chemistry_agent.runtime.live import current_answer
 from chemistry_agent.runtime.turn_memory import fold_tool_rounds
@@ -220,11 +220,19 @@ class ContextManager:
         memory: ContextMemory,
         *,
         active_limit: int | None = None,
+        input_budget: int | None = None,
     ) -> tuple[list[dict[str, Any]], int]:
         messages = [{"role": "system", "content": self.system_prompt}]
         if brief := project_prompt():
-            if self.counter.text_tokens(brief) > self.settings.context_input_budget // 5:
+            budget = input_budget or self.settings.context_input_budget
+            # A model switch can leave far less than 20% after tool schemas.
+            # Always retain the latest edit and the retrieval path for long fields.
+            available = budget - self.counter.request_tokens([], self.tools)
+            allowance = min(budget // 5, available // 2)
+            if self.counter.text_tokens(brief) > allowance:
                 brief = project_prompt(compact=True)
+                if self.counter.text_tokens(brief) > allowance:
+                    brief = small_project_prompt()
             # Only the short platform-owned role line is trusted. Mutable
             # project text and peer messages belong to the reference data.
             role, _, reference = brief.partition("\n")
@@ -459,7 +467,7 @@ class ContextManager:
         # Large ongoing plans can exceed a window in a single user turn. Fold only
         # completed older tool groups in the model view; durable originals stay intact.
         folded = 0
-        active, _ = self._wire([], current, ContextMemory())
+        active, _ = self._wire([], current, ContextMemory(), input_budget=info.input_budget_tokens)
         if self.counter.request_tokens(active, self.tools) > info.trigger_tokens:
             current, folded = fold_tool_rounds(
                 current,
@@ -475,7 +483,13 @@ class ContextManager:
         def fit(
             history: list[dict], current: list[dict], memory: ContextMemory
         ) -> tuple[list, int]:
-            return self._wire(history, current, memory, active_limit=active_limit)
+            return self._wire(
+                history,
+                current,
+                memory,
+                active_limit=active_limit,
+                input_budget=info.input_budget_tokens,
+            )
 
         wire, compacted = fit(history, current, memory)
         tokens = self.counter.request_tokens(wire, self.tools)

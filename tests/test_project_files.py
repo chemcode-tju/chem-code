@@ -8,6 +8,7 @@ import sys
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from io import BufferedReader
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -53,6 +54,28 @@ async def _call(state: State, scope: ProjectScope, **kwargs: object) -> dict:
         )
     finally:
         current_project.reset(token)
+
+
+async def test_project_root_must_be_a_usable_directory(
+    settings_factory: Callable, tmp_path: Path
+) -> None:
+    root = await asyncio.to_thread(tmp_path.resolve)
+    (root / "POSCAR").write_text("Cu")
+    (root / "alias").symlink_to(root, target_is_directory=True)
+    os.mkfifo(root / "pipe")
+    async with workspace(settings_factory(), lambda _: reply("unused")) as (_, client):
+        for invalid in (Path("/"), root / "POSCAR/new", root / "pipe", root / "alias/child"):
+            response = await client.post(
+                "/api/projects",
+                json={"name": "Cu", "coordinated": True, "directory": str(invalid)},
+            )
+            assert response.status_code == 422, invalid
+        assert (await client.get("/api/projects")).json() == []
+        folder = root / "Cu111/new"
+        response = await client.post(
+            "/api/projects", json={"name": "Cu", "coordinated": True, "directory": str(folder)}
+        )
+        assert response.status_code == 201 and not folder.exists()
 
 
 async def test_default_project_root_is_lead_workspace_not_worker(folder: State) -> None:
@@ -173,6 +196,69 @@ async def test_paths_never_leave_selected_root(folder: State, tmp_path: Path) ->
     assert source.read_text() == "private"
 
 
+async def test_page_version_is_optional_and_detects_replaced_output(
+    folder: State, tmp_path: Path
+) -> None:
+    root = await asyncio.to_thread((tmp_path / "label").resolve)
+    root.mkdir()
+    path = root / "OUTCAR"
+    path.write_bytes(b"step1\n-1.53 eV\n")
+    await _bind(folder, str(root))
+    first = await _call(folder, folder.worker, action="read", path=path.name, length=6)
+    assert first["text"] == "step1\n" and first["next_offset"] == 6
+    request = {"path": path.name, "action": "read", "offset": first["next_offset"]}
+    second = await _call(folder, folder.worker, **request, version=first["version"])
+    assert second["text"] == "-1.53 eV\n"
+    newer = root / "next"
+    newer.write_bytes(b"step2\n-1.42 eV\n")
+    newer.replace(path)
+    with pytest.raises(AgentError) as error:
+        await _call(folder, folder.worker, **request, version=first["version"])
+    assert error.value.code == "project_changed"
+    fresh = await _call(folder, folder.lead, **request)
+    assert fresh["text"] == "-1.42 eV\n" and fresh["version"] != first["version"]
+
+
+async def test_replacing_output_while_open_does_not_return_mixed_result(
+    folder: State, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = await asyncio.to_thread((tmp_path / "label").resolve)
+    root.mkdir()
+    path = root / "OUTCAR"
+    fresh = root / "updated"
+    path.write_bytes(b"initial")
+    fresh.write_bytes(b"changed")
+    await _bind(folder, str(root))
+    original = os.fdopen
+
+    def replace_after_open(descriptor: int, mode: str) -> BufferedReader:
+        reader = original(descriptor, mode)
+        fresh.replace(path)
+        return reader
+
+    with monkeypatch.context() as active:
+        active.setattr(project_files.os, "fdopen", replace_after_open)
+        with pytest.raises(AgentError) as error:
+            await _call(folder, folder.lead, action="read", path=path.name)
+    assert error.value.code == "project_changed"
+    assert path.read_bytes() == b"changed"
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"name": "OUTCAR", "kind": "file", "size": True},
+        {"name": "OUTCAR", "kind": "file", "size": -1},
+        {"name": "OUTCAR", "kind": "file"},
+        {"name": "labels", "kind": "directory", "size": 45},
+    ],
+)
+def test_bad_remote_file_metadata_is_not_scientific_input(item: dict) -> None:
+    with pytest.raises(AgentError) as error:
+        project_files._page({"entries": [item]}, ProjectFiles())
+    assert error.value.code == "project_changed"
+
+
 async def test_recheck_identity_and_require_local_origin(folder: State) -> None:
     lead, worker = folder.lead, folder.worker
     async with folder.store.transaction():
@@ -257,6 +343,12 @@ async def test_remote_uses_only_selected_host_and_safe_helper(
     with pytest.raises(AgentError, match="安全打开"):
         await _call(folder, folder.worker, action="read", path="link")
     assert len(calls) == 3 and len(set(calls)) == 1 and hosts == ["project-ssh"] * 3
+    changed = root / "next"
+    changed.write_text("ΔE = 0.033 eV")
+    changed.replace(root / name)
+    with pytest.raises(AgentError) as error:
+        await _call(folder, folder.worker, action="read", path=name, version=preview["version"])
+    assert error.value.code == "project_changed"
 
 
 async def test_change_during_remote_read_discards_data_and_filters_bad_response(
