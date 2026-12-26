@@ -53,7 +53,7 @@
     constructor(blob){
       if(typeof DecompressionStream!=='function'||typeof blob.stream!=='function')
         throw Error('当前浏览器不支持流式解压，请先解压轨迹。');
-      this.name=blob.name;this.blob=blob;
+      this.name=blob.name;this.blob=blob;this.frozen=blob.frozen===true;
       this.size=Number.MAX_SAFE_INTEGER; // discovered on the first forward pass
       this.scan=new WindowReader(this);this.playback=new WindowReader(this);
       this.pending=Promise.resolve();this.closed=false;

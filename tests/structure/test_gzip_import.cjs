@@ -44,6 +44,12 @@ async function main(){
   await assert.rejects(open(new File([raw],'a.csv.gz')),/gzip/);
   await assert.rejects(open(new File(['plain text'],'a.xyz.gz')),/gzip/);
   await assert.rejects(open(drop,{format:'gromacs'}),/gzip/);
+  const ending=Object.assign(new File([gzipSync(xyz(0)+'2\nunfinished\n')],'x.xyz.gz'),{frozen:true});
+  const {store}=await open(ending);
+  await store.scan(()=>{});
+  assert.equal(store.count,1);assert.equal(store.source.incompleteTail,true);
+  const damaged=gzipSync(xyz(0));damaged[damaged.length-8]^=1;
+  await assert.rejects(open(Object.assign(new File([damaged],'damaged.xyz.gz'),{frozen:true})),/gzip/);
   const plain=Buffer.alloc(10*1024*1024);
   for(let i=0;i<plain.length;i++)plain[i]=(i*47+(i>>15))%251;
   const cursor=new GzipFile(new File([gzipSync(plain)],'large.xyz.gz'));

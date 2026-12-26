@@ -15,7 +15,7 @@
   }
   window.addEventListener('structure-frame-change',event=>{
     if(activeGeneration!==null && event.detail.generation===activeGeneration)
-      reply('chem:viewer-position',{requestId:activeRequest,...event.detail});
+      reply('chem:viewer-position',{requestId:activeRequest,...event.detail,...StructureTrajectory.frameCounts(doc)});
   });
   window.addEventListener('message',async event=>{
     if(event.source!==parentWindow || event.origin!==origin)return;
@@ -63,11 +63,11 @@
           loadingRequest=pending=null;
         }
         activeGeneration=opened.generation;
-        reply('chem:viewer-loaded',{requestId,...opened});
+        reply('chem:viewer-loaded',{requestId,...opened,...StructureTrajectory.frameCounts(doc)});
       } else {
         if(requestId!==activeRequest || activeGeneration===null)return;
         const position=await seekStructure(selection,activeGeneration);
-        if(position && ticket===operation)reply('chem:viewer-frame',{requestId,navigationId,...position});
+        if(position && ticket===operation)reply('chem:viewer-frame',{requestId,navigationId,...position,...StructureTrajectory.frameCounts(doc)});
       }
     } catch(error) {
       if(ticket===operation)reply('chem:viewer-error',{requestId,navigationId,message:error.message});

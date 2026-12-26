@@ -2,7 +2,6 @@
 const StructureSnapshot = (() => {
   const encoder=new TextEncoder();
   const concat=parts=>{const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let offset=0;for(const p of parts){out.set(p,offset);offset+=p.length;}return out;};
-  const bytesFromURL=url=>Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0));
   function crc32(bytes){let crc=0xffffffff;for(const b of bytes){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (crc^0xffffffff)>>>0;}
   function pngDpi(bytes,dpi){
     const chunk=new Uint8Array(21),view=new DataView(chunk.buffer);view.setUint32(0,9);chunk.set(encoder.encode('pHYs'),4);
@@ -65,18 +64,36 @@ const StructureSnapshot = (() => {
     }
     return pixels;
   }
+  function dimensions(views,dpi,scene) {
+    const width=Math.round(scene.width*dpi/96),height=Math.round(scene.height*dpi/96);
+    if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||
+       !Number.isFinite(scene.pixelRatio)||scene.pixelRatio<=0)throw Error('视图尺寸无效，请展开查看器。');
+    const gl=views.panes[views.active].viewer.getRenderer().getContext();
+    const dims=gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+    if(!dims)throw Error('无法创建快照画布，请降低 DPI 或缩小视图。');
+    const [x,y]=dims;
+    const limit=Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),gl.getParameter(gl.MAX_TEXTURE_SIZE));
+    if(width>Math.min(x,limit)||height>Math.min(y,limit))throw Error('快照尺寸超出显卡限制，请降低 DPI 或缩小视图。');
+    return {width,height};
+  }
   async function capture(views,{dpi,crop,transparent,format,legend=false,encodeOnly=false},scene=views.captureScene()) {
     if(legend&&!hasScale(scene.scene))throw Error('当前视图没有数值色标');
     const pixelRatio=scene.pixelRatio,scale=dpi/96;
-    const width=Math.round(scene.width*scale),height=Math.round(scene.height*scale);
+    const {width,height}=dimensions(views,dpi,scene);
     const exported=views.exportPane(width/pixelRatio,height/pixelRatio,scene);
     const gl=exported.viewer.getRenderer().getContext();
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
     if(!w||!h||Math.abs(w-width)>Math.ceil(pixelRatio)||Math.abs(h-height)>Math.ceil(pixelRatio))throw Error(`显卡未能创建 ${width}×${height} 的画布（实际 ${w}×${h}）`);
     const pixels=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    // WebGL records failed readbacks as errors without throwing. Encoding the
+    // untouched zeroed array would silently produce a blank scientific figure.
+    if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)
+      throw Error('显卡未能读取快照，请降低 DPI 或重新打开结构。');
     if(gl.getContextAttributes()?.premultipliedAlpha)straightAlpha(pixels);
     const raw=document.createElement('canvas');raw.width=w;raw.height=h;
-    const ctx=raw.getContext('2d',{willReadFrequently:true}),image=ctx.createImageData(w,h);
+    const ctx=raw.getContext('2d',{willReadFrequently:true});
+    if(!ctx)throw Error('无法创建快照画布，请降低 DPI 或缩小视图。');
+    const image=ctx.createImageData(w,h);
     // WebGL readPixels is bottom-up; write explicitly top-down without browser canvas readback ambiguity.
     for(let y=0;y<h;y++)image.data.set(pixels.subarray((h-y-1)*w*4,(h-y)*w*4),y*w*4);
     ctx.putImageData(image,0,0);
@@ -85,22 +102,25 @@ const StructureSnapshot = (() => {
     const output=document.createElement('canvas');
     output.width=rect.width;output.height=rect.height+(crop?band:0);
     const painter=output.getContext('2d');
+    if(!painter)throw Error('无法创建快照画布，请降低 DPI 或缩小视图。');
     if(!transparent||format!=='png'){painter.fillStyle='#fff';painter.fillRect(0,0,output.width,output.height);}
     // Preserve the aspect ratio and output dimensions of every movie frame.
     const available=output.height-band,drawWidth=rect.width*available/rect.height;
     painter.drawImage(raw,rect.x,rect.y,rect.width,rect.height,(output.width-drawWidth)/2,0,drawWidth,available);
+    raw.width=raw.height=0;
     if(band)scaleBar(painter,scene.scene,output.width,available,band);
-    let bytes,mime;
-    const preview=encodeOnly?null:output.toDataURL('image/png');
-    if(format==='png'){
-      // A movie does not need a second base64 copy of each full-size frame.
-      const encoded=encodeOnly?new Uint8Array(await (await new Promise((resolve,reject)=>
-        output.toBlob(blob=>blob?resolve(blob):reject(Error('编码失败')),'image/png'))).arrayBuffer()):bytesFromURL(preview);
-      bytes=pngDpi(encoded,dpi);mime='image/png';
-    }
-    else {const jpeg=bytesFromURL(output.toDataURL('image/jpeg',0.97));bytes=format==='pdf'?pdf(jpeg,output.width,output.height,dpi):jpegDpi(jpeg,dpi);mime=format==='pdf'?'application/pdf':'image/jpeg';}
-    return {bytes,mime,width:output.width,height:output.height,preview};
+    // Encode once, sharing the blob with the preview. Keep image dimensions
+    // independent of the temporary canvas so its backing store can be released.
+    const type=format==='png'?'image/png':'image/jpeg',wOut=output.width,hOut=output.height;
+    let imageBlob;
+    try {
+      imageBlob=await new Promise(resolve=>output.toBlob(resolve,type,.97));
+    } finally {output.width=output.height=0;}
+    if(!imageBlob?.size||imageBlob.type!==type)throw Error('无法编码快照，请降低 DPI 或缩小视图。');
+    const encoded=new Uint8Array(await imageBlob.arrayBuffer());
+    const bytes=format==='png'?pngDpi(encoded,dpi):format==='pdf'?pdf(encoded,wOut,hOut,dpi):jpegDpi(encoded,dpi);
+    return {bytes,mime:format==='pdf'?'application/pdf':type,width:wOut,height:hOut,preview:encodeOnly?null:imageBlob};
   }
-  return {capture,straightAlpha,cropBounds,pngDpi,jpegDpi,pdf,hasScale,crc32};
+  return {dimensions,capture,straightAlpha,cropBounds,pngDpi,jpegDpi,pdf,hasScale,crc32};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=StructureSnapshot;

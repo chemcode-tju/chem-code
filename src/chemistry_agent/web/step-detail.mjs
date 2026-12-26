@@ -41,14 +41,14 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
       if(scroll)viewerShell.scrollIntoView({block:'nearest',behavior:'smooth'});
       return;
     }
-    bridge.reset();bridge.open(sequence?`NEB 路径 · 优化步 ${sequence.step}`:name,async()=>{
+    bridge.reset();bridge.open(sequence?`NEB 路径 · 优化步 ${sequence.step}`:name,async({signal})=>{
       if(sequence){
-        const data=await api(sequence.url);
+        const data=await api(sequence.url,{signal});
         if(data.stale && !results.isStale() && registeredSelection?.sequence?.id===sequence.id)$('step-note').textContent=`缓存路径 · ${resultTimestamp(data.observed_at)}`;
         if(data.kind!=='neb_sequence'||!data.files?.length)throw Error('尚无完整路径结构');
         return data.files.map(item=>new File([item.content],item.name));
       }
-      const response=await fetch(url,{cache:'no-store'});
+      const response=await fetch(url,{cache:'no-store',signal});
       if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error?.message || '结构读取失败');}
       return new File([await response.blob()],name);
     },sequence?{sequence:true,selection:{frameIndex:sequence.frameIndex}}:{});
@@ -260,9 +260,9 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
     if (name === 'POSCAR' && source === '方案预览' && ['surface','top','bridge','hollow'].includes(view.key)) caption='示意结构（确认后按收敛结果生成）';
     $('step-file-source').textContent=caption;
     bridge.reset();
-    bridge.open(name,async () => {
+    bridge.open(name,async ({signal}) => {
       if (name==='POSCAR' && source==='方案预览' && view.preview) return new Blob([view.preview]);
-      const response=await fetch(view.base+'/'+encodeURIComponent(name)+jobQuery(view),{cache:'no-store'});
+      const response=await fetch(view.base+'/'+encodeURIComponent(name)+jobQuery(view),{cache:'no-store',signal});
       if (!response.ok) {
         const error=await response.json().catch(()=>({}));
         throw new Error(error.error?.message || '结构读取失败，请刷新重试。');

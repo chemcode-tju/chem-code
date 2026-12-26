@@ -26,21 +26,26 @@
       const atomName=line.slice(10,15).trim(), expected=topology?.[i];
       if(expected && (expected.name.slice(0,5)!==atomName || expected.residue.slice(0,5)!==line.slice(5,10).trim()))
         throw Error("GRO/TOP atom order or name mismatch at atom "+(i+1));
-      const velocity=decimals.length>=6?[3,4,5].map(j=>number(line.slice(20+j*width,20+(j+1)*width))):null;
-      return {...expected,elem:expected?expected.symbol:groElement(atomName,line.slice(5,10).trim()),id:i+1,sourceId:line.slice(15,20).trim(),name:expected?.name||atomName,residue:expected?.residue||line.slice(5,10).trim(),resid:expected?.resid??line.slice(0,5).trim(),velocity,position:[0,1,2].map(i=>number(line.slice(20+i*width,20+(i+1)*width))*10)};
+      if(![3,6].includes(decimals.length)||line.slice(20+decimals.length*width).trim())throw Error('GRO 速度列不完整或列宽不一致');
+      const velocity=decimals.length===6?[3,4,5].map(j=>number(line.slice(20+j*width,20+(j+1)*width))):null;
+      const residue=expected?.residue||line.slice(5,10).trim();
+      return {...expected,elem:expected?expected.symbol:groElement(atomName,residue),id:i+1,
+        sourceId:line.slice(15,20).trim(),name:expected?.name||atomName,residue,
+        resid:line.slice(0,5).trim()||expected?.resid,velocity,
+        position:[0,1,2].map(j=>number(line.slice(20+j*width,20+(j+1)*width))*10)};
     });
     const box=lines[n+2].trim().split(/\s+/).map(number);
     if(![3,9].includes(box.length))throw Error('GRO 晶胞必须包含 3 或 9 个数值');
     const cell=[[box[0],box[3]||0,box[4]||0],[box[5]||0,box[1],box[6]||0],[box[7]||0,box[8]||0,box[2]]].map(row=>row.map(v=>v*10));
     const periodic=box.some(v=>v!==0);
-    const info={source_format:'GROMACS GRO'},time=lines[0].match(/\bt\s*=\s*([\d.eE+-]+)/);
-    if(time)info.time=time[1];
+    const info={source_format:topology?'GROMACS GRO + TOP':'GROMACS GRO'},time=lines[0].match(/\bt\s*=\s*([\d.eE+-]+)/);
+    if(time){info.time=number(time[1]);info.time_unit='ps';}
     const extra=[];
     if(atoms.some(a=>a.velocity)){
       extra.push({name:'velocity',width:3,read:(a,i,k)=>a.velocity?.[k]??NaN});
       info.velocity_unit='nm/ps';
     }
-    return StructureParser.serializeFrame(atoms,cell,[periodic,periodic,periodic],info,extra);
+    return StructureParser.serializeFrame(atoms,periodic?cell:null,[periodic,periodic,periodic],info,extra);
   }
   function dumpHeader(text) {
     const lines=text.replace(/\r/g,'').trimEnd().split('\n');
@@ -179,7 +184,11 @@
         if(this.format==='gromacs') {
           n=count((await this.required()).text);
           await this.lines.skipRows(n,false);
-          await this.required();
+          const box=await this.required();
+          if(this.file.frozen && this.lines.offset===this.file.size){
+            const width=box.text.trim().split(/\s+/,10).length;
+            if(width<3 || (width>3&&width<9))throw new StructureTrajectory.IncompleteStructureFrame('轨迹末尾存在不完整帧');
+          }
         } else {
           while(row.text==='ITEM: TIME'||row.text==='ITEM: UNITS'){await this.required();row=await this.required();}
           if(row.text!=='ITEM: TIMESTEP')throw Error('仅支持 LAMMPS atom/custom 文本 dump');
@@ -191,8 +200,9 @@
           n=count((await this.required()).text);
           if(!(await this.required()).text.startsWith('ITEM: BOX BOUNDS'))throw Error('dump 缺少 BOX BOUNDS');
           for(let j=0;j<3;j++)await this.required();
-          if(!(await this.required()).text.startsWith('ITEM: ATOMS '))throw Error('dump 缺少 ATOMS 列');
-          await this.lines.skipRows(n,false);
+          const header=(await this.required()).text;
+          if(!header.startsWith('ITEM: ATOMS '))throw Error('dump 缺少 ATOMS 列');
+          await this.lines.skipRows(n,false,this.file.frozen?header.trim().split(/\s+/).length-2:0);
         }
         if(this.simulationSteps)StructureTrajectory.addSimulationStep(this,simulationStep);
         this.offsets.push(start);this.ends.push(this.lines.offset);this.count++;
@@ -200,8 +210,9 @@
         if(this.lines.offset-initial>=1048576)break;
       }
       } catch (error) {
-        if (!(error instanceof StructureTrajectory.IncompleteStructureFrame) || !this.file.frozen || !this.count) throw error;
-        this.complete = true;
+        if (!(error instanceof StructureTrajectory.IncompleteStructureFrame) || !this.file.frozen ||
+            !this.count || this.lines.offset!==this.file.size) throw error;
+        this.complete = true;this.incompleteTail = true;
       }
     }
     async raw(index){return this.file.slice(this.offsets[index],this.ends[index]).text();}

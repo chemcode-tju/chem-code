@@ -103,11 +103,13 @@
     return {name,store,note:`NEB 路径 · ${files.length} 个实际像 · 非时间轨迹`};
   }
   async function open(input, options = {}) {
+    options.signal?.throwIfAborted();
     const files=input && typeof input.slice==='function' && typeof input.name==='string' ? [input] : Array.from(input||[]);
     if(options.sequence)return openSequence(files,options.name||'NEB 路径');
     if(!files.length || files.length>32)throw Error('请选择 1–32 个结构及配套文件');
     for (const [i,entry] of files.entries()) {
       if (entry.initialize) files[i] = await entry.initialize();
+      options.signal?.throwIfAborted();
     }
     const compressed=files.filter(file=>/\.gz$/i.test(file.name));
     if(!compressed.length)return importFiles(files,options);
@@ -125,11 +127,12 @@
       return result;
     }catch(error){stream.close();throw error;}
   }
-  async function importFiles(files,{format='auto',progress,companions:remoteCompanions}) {
+  async function importFiles(files,{format='auto',progress,companions:remoteCompanions,signal}) {
     if (files.length === 1 && files[0].openIndexed) {
       return {name:files[0].name, store:await files[0].openIndexed(), note:''};
     }
     const entries=await Promise.all(files.map(async file=>({file,format:await classify(file)})));
+    signal?.throwIfAborted();
     if(format!=='auto') {
       if(files.length===1)entries[0].format=format;
       else if(!entries.some(entry=>entry.format===format)){
@@ -184,12 +187,15 @@
     const atomStyle=['bond','angle'].includes(metadata?.atomStyle)?'molecular':metadata?.atomStyle||'auto';
     const query=new URLSearchParams({filename:file.name,format:selectedFormat,type_map:typeMap,units:metadata?.units||'metal',atom_style:atomStyle});
     const content=file instanceof Blob?file:file.slice(0,file.size);
-    const response=await fetch(`/structures/convert?${query}`,{method:'POST',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/octet-stream'},body:content instanceof Blob?content:await content.blob()});
+    const body=content instanceof Blob?content:await content.blob();
+    signal?.throwIfAborted();
+    const response=await fetch(`/structures/convert?${query}`,{method:'POST',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/octet-stream'},body,signal});
     if(!response.ok) {
       const result=await response.json().catch(()=>({}));
       throw Error(response.status===401?'登录已过期，请返回 Chem Code 重新登录。':result.error?.message||`读取失败（HTTP ${response.status}）`);
     }
     let blob=await response.blob();
+    signal?.throwIfAborted();
     let note='当前服务转换 · 坐标单位 Å';
     if(metadata) {
       if(metadata.pbc)blob=new Blob([(await blob.text()).replace(/pbc="[TF ]+"/g,`pbc="${metadata.pbc.map(value=>value?'T':'F').join(' ')}"`)]);

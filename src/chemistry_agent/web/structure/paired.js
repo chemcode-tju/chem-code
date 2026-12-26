@@ -59,11 +59,17 @@ const StructurePaired = (() => {
     }
     parse(main.name);
     const atoms=[];
+    let moleculeId=0;
     for(const [name,count] of counts){
       const molecule=molecules.get(name);
       if(!molecule?.length||!Number.isSafeInteger(count)||count<0||atoms.length+count*molecule.length>1000000)
         throw Error('TOP 分子类型或数量无效。');
-      for(let i=0;i<count;i++)for(const atom of molecule)atoms.push(atom);
+      // Residue numbers in a TOP are local to a molecule template. Distinguish
+      // its copies while retaining the residue numbering of the GRO coordinates.
+      for(let i=0;i<count;i++){
+        moleculeId++;
+        for(const atom of molecule)atoms.push({...atom,molecule:moleculeId,symbol:element(atom)});
+      }
     }
     if(!atoms.length)throw Error('TOP 缺少 [ molecules ] 中的原子顺序。');
     return {atoms};
@@ -104,7 +110,7 @@ const StructurePaired = (() => {
         this.block={start:pos,bytes};
       }
       const view=new DataView(this.block.bytes,pos-this.block.start);
-      if(this.file.frozen && view.byteLength<84){this.complete=true;this.offset=this.file.size;return;}
+      if(this.file.frozen && view.byteLength<84){this.complete=true;this.incompleteTail=true;this.offset=this.file.size;return;}
       if(view.byteLength<84 || view.getInt32(0)!==1993 || view.getInt32(4)!==13 || view.getInt32(8)!==12 ||
          String.fromCharCode(...new Uint8Array(view.buffer,view.byteOffset+12,12))!=='GMX_trn_file')throw Error('Invalid TRR header at byte '+pos);
       const sizes=Array.from({length:10},(_,i)=>view.getInt32(24+i*4));
@@ -116,7 +122,10 @@ const StructurePaired = (() => {
          [box,vir,pres].some(s=>s && s!==9*width) || [x,v,f].some(s=>s && s!==n*3*width))throw Error('Unsupported TRR block layout');
       const start=pos+76+2*width;
       this.offset=start+sizes.reduce((a,b)=>a+b,0);
-      if(this.offset>this.file.size){if(this.file.frozen){this.complete=true;this.offset=this.file.size;return;}throw Error('Truncated TRR frame at step '+step);}
+      if(this.offset>this.file.size){
+        if(this.file.frozen){this.complete=true;this.incompleteTail=true;this.offset=this.file.size;return;}
+        throw Error('Truncated TRR frame at step '+step);
+      }
       this.complete=this.offset===this.file.size;
       if(x){
         StructureTrajectory.addSimulationStep(this,step);
@@ -177,7 +186,7 @@ const StructurePaired = (() => {
       const tops=bySuffix('.top'),includes=bySuffix('.itp');
       if(tops.length!==1 || companions.length!==1+includes.length)throw Error('Select one GRO, one TOP, and its local ITP includes');
       const {atoms}=await topology(tops[0],includes);
-      return gro(file,atoms.map(a=>({...a,symbol:element(a)})));
+      return gro(file,atoms);
     }
     async function readBinaryTopology(label) {
       let symbols,particleMetadata,pdbTemplate,note,sourceFormat;
@@ -197,7 +206,7 @@ const StructurePaired = (() => {
         const groSource=companion.openMD?await companion.openMD('gromacs'):new StructureMD.MDSource(companion,'gromacs');
         if(!companion.openMD)await groSource.advance(1);
         const atoms=bySuffix('.top').length?(await topology(bySuffix('.top')[0],bySuffix('.itp'))).atoms:null;
-        const text=StructureMD.parseGro(await groSource.raw(0),atoms?.map(atom=>({...atom,symbol:element(atom)})));
+        const text=StructureMD.parseGro(await groSource.raw(0),atoms);
         particleMetadata=new StructureParser.StructureDocument('preview.extxyz',text).frame(0).atoms;
         symbols=particleMetadata.map(atom=>atom.elem);
         note=atoms?`${label} + GRO + TOP`:`${label} + GRO · 元素按 GRO 原子名识别`;
@@ -208,13 +217,14 @@ const StructurePaired = (() => {
     if(primary.format==='trr'){
       const topo=await readBinaryTopology('TRR');
       const source=new TrrSource(file,{atoms:topo.particleMetadata,symbols:topo.symbols,pbc:topo.pbc},topo.sourceFormat);
+      source.pdbTemplate=topo.pdbTemplate;
       while(!source.complete&&!source.count)await source.advance(1);
       if(!source.count)throw Error('No coordinate frames in TRR');
       return storeFor(source,topo.note+' · 二进制轨迹需与拓扑原子顺序一致');
     }
     if(primary.format==='xtc'){
       const topo=await readBinaryTopology('XTC');
-      const source=new StructureXtc.Source(file,topo.symbols,topo.pbc,topo.particleMetadata);
+      const source=new StructureXtc.Source(file,topo.symbols,topo.pbc,topo.particleMetadata,topo.sourceFormat);
       source.pdbTemplate=topo.pdbTemplate;
       await source.advance(1);
       if(!source.count)throw Error('No complete coordinate frames in XTC');

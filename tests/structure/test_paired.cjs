@@ -68,6 +68,7 @@ function trrFrame(step,width,{coords=true,n=1}={}){
     const growing=trr(trrFrame(1,4),tail);growing.frozen=true;
     const opened=await open([topology,top,growing]);await opened.store.scan(()=>{});
     assert.equal(opened.store.count,1);assert.equal(opened.store.complete,true);
+    assert.equal(opened.store.source.incompleteTail,true);
     assert.equal((await opened.store.get(0)).frame.atoms[0].x,10);
   }
   const gro=new File(['water\n1\n    1SOL     OW    1   0.100   0.200   0.300\n   2.0   3.0   4.0\n'],'conf.gro');

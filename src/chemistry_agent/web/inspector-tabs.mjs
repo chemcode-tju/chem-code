@@ -10,7 +10,7 @@ export function restoreDockSelection(saved, available) {
 }
 
 /** Collapsing the dock preserves its tabs. Closing a tab removes that surface. */
-export function initInspectorTabs(setVisible) {
+export function initInspectorTabs(setVisible, closeStructure = () => {}) {
   const tabs = new Map([...document.querySelectorAll("[data-inspector-tab]")].map(tab => [tab.dataset.inspectorTab, tab]));
   const permanent = new Map(tabs);
   const documents = new Map();
@@ -73,6 +73,7 @@ export function initInspectorTabs(setVisible) {
     const index = opened.indexOf(name);
     if (index < 0) return;
     opened.splice(index, 1);
+    if(name==="structure")closeStructure();
     discardDocument(name);
     if (active === name) active = opened[Math.min(index, opened.length - 1)] || null;
     render();

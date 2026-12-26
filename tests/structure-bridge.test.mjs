@@ -14,6 +14,41 @@ function fixture() {
   return {bridge,sent,frames,errors,emit};
 }
 
+test('a late ready message after a timeout cannot consume a stale file or trap the next seek',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=fixture();
+  await f.bridge.open('slow.xyz',async()=>new Blob(['stale']));
+  t.mock.timers.tick(15001);
+  assert.equal(f.errors.length,1);
+  f.emit({type:'chem:viewer-ready'});
+  assert.equal(f.sent.length,0);
+  assert.equal(f.bridge.seek({frameIndex:1}),false);
+  await f.bridge.open('retry.xyz',async()=>new Blob(['fresh']));
+  assert.equal(f.sent.length,1);assert.equal(f.sent[0].data.file.name,'retry.xyz');
+  f.bridge.dispose();
+});
+
+test('reset and replacement cancel the outstanding file read, including in-flight host requests',async()=>{
+  const f=fixture(),signals=[];
+  f.emit({type:'chem:viewer-ready'});
+  const fetchBlob=({signal})=>new Promise(resolve=>{
+    signals.push(signal);
+    signal?.addEventListener('abort',()=>resolve(new Blob(['cancelled'])),{once:true});
+  });
+  const first=f.bridge.open('first.xyz',fetchBlob);
+  const second=f.bridge.open('second.xyz',fetchBlob);
+  assert.equal(signals[0]?.aborted,true);
+  f.bridge.reset();
+  assert.equal(signals[1]?.aborted,true);
+  await Promise.all([first,second]);
+  assert.deepEqual(f.sent,[]);assert.deepEqual(f.errors,[]);
+  const controller=new AbortController();
+  controller.abort();
+  await f.bridge.open('closed.xyz',async()=>new Blob(['closed']),{signal:controller.signal});
+  f.emit({type:'chem:viewer-ready'});
+  assert.deepEqual(f.sent,[]);
+});
+
 test('file and ionic selection travel together after viewer readiness',async()=>{
   const f=fixture();
   await f.bridge.open('XDATCAR',async()=>new Blob(['trajectory']),{selection:{ionicStep:98,stride:1}});

@@ -17,7 +17,8 @@ const StructureXtc = (() => {
     return {offset,end:offset+length,n,step,time};
   }
   class Source {
-    constructor(file,symbols,pbc=null,atoms=null){
+    constructor(file,symbols,pbc=null,atoms=null,sourceFormat='GROMACS XTC'){
+      this.sourceFormat=sourceFormat;
       this.file=file;this.symbols=symbols;this.atoms=atoms;this.pbc=pbc;this.frames=[];this.offset=0;this.complete=false;
     }
     get count(){return this.frames.length;}
@@ -40,7 +41,9 @@ const StructureXtc = (() => {
           if(frame.end>this.file.size)throw Error('Truncated XTC frame');
           this.accept(frame);this.offset=frame.end;this.complete=this.offset===this.file.size;
         }catch(error){
-          if(this.file.frozen&&/^Truncated XTC/.test(error.message)){this.offset=this.file.size;this.complete=true;return;}
+          if(this.file.frozen&&/^Truncated XTC/.test(error.message)){
+            this.offset=this.file.size;this.complete=true;this.incompleteTail=true;return;
+          }
           throw error;
         }
       }
@@ -53,15 +56,17 @@ const StructureXtc = (() => {
       const result=await StructureXtcDecoder.decode(new Uint8Array(bytes));
       if(result.frames.length!==1)throw Error('Invalid XTC frame');
       const coordinates=result.frames[0],lattice=Array.from(result.boxes[0]);
-      const pbc=this.pbc || [0,1,2].map(()=>lattice.some(x=>x!==0));
-      if(lattice.some(x=>!Number.isFinite(x))||pbc.some(Boolean)&&!lattice.some(x=>x!==0))throw Error('Invalid XTC cell');
+      const hasCell=lattice.some(x=>x!==0);
+      const pbc=this.pbc || [hasCell,hasCell,hasCell];
+      if(lattice.some(x=>!Number.isFinite(x))||pbc.some(Boolean)&&!hasCell)throw Error('Invalid XTC cell');
       const atoms=[];
       for(let i=0;i<frame.n;i++){
         const x=coordinates.x[i],y=coordinates.y[i],z=coordinates.z[i];
         if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z))throw Error('Invalid XTC coordinate');
         atoms.push({...this.atoms?.[i],elem:this.symbols[i],id:i+1,position:[x,y,z]});
       }
-      return StructureParser.serializeFrame(atoms,[lattice.slice(0,3),lattice.slice(3,6),lattice.slice(6,9)],pbc,{source_format:'GROMACS XTC',step:frame.step,time:frame.time,time_unit:'ps'});
+      const cell=hasCell?[lattice.slice(0,3),lattice.slice(3,6),lattice.slice(6,9)]:null;
+      return StructureParser.serializeFrame(atoms,cell,pbc,{source_format:this.sourceFormat,step:frame.step,time:frame.time,time_unit:'ps'});
     }
   }
   return {Source,header};

@@ -15,7 +15,7 @@ async function serve(route){
  if(target.origin!==new URL(url).origin)return route.abort();
  if(target.pathname==='/')return route.fulfill({contentType:'text/html',body:'<iframe style="width:100%;height:92vh" src="/structures?embed=1"></iframe>'});
  const asset=target.pathname==='/structures'?'structure/index.html':target.pathname.replace('/assets/','');
- if(!/^[a-zA-Z0-9_/.-]+$/.test(asset)||asset.includes('..'))return route.abort();
+ if(!/^[a-zA-Z0-9_/.-]+$/.test(asset)||asset.includes('..')||asset.toLowerCase().split('/').includes('archive'))return route.abort();
  const file=new URL(asset,web);
  if(!file.href.startsWith(web.href)||!fs.existsSync(file))return route.abort();
  const contentType=/\.m?js$/.test(asset)?'application/javascript':undefined;
@@ -113,6 +113,25 @@ async function local(page){
   assert(exported.bytes.toString('hex').startsWith(prefix));
  }
  await click('#snapshot-close');
+ const afterSnapshot=await page.evaluate(()=>({
+   memory:!!snapshotData,preview:document.querySelector('#snapshot-preview').hasAttribute('src'),
+   canvas:!!document.querySelector('.export-canvas'),
+ }));
+ // Deliberately fail a browser encoder once and ensure retry uses a fresh canvas.
+ await page.evaluate(()=>{
+   const encode=HTMLCanvasElement.prototype.toBlob;
+   HTMLCanvasElement.prototype.toBlob=function(callback){
+     HTMLCanvasElement.prototype.toBlob=encode;
+     queueMicrotask(()=>callback(null));
+   };
+ });
+ await click('#export-menu>summary');await click('#snapshot');
+ await page.waitForFunction(()=>document.querySelector('#snapshot-result').textContent.includes('无法编码快照'));
+ assert.equal(await page.locator('#snapshot-save').isDisabled(),true);
+ assert.equal(await page.locator('.export-canvas').count(),0);
+ await page.selectOption('#snapshot-format','png');
+ await page.waitForFunction(()=>!document.querySelector('#snapshot-save').disabled);
+ await click('#snapshot-close');
  console.log('pass analysis, source, extxyz, png, jpeg, pdf download');
  await click('#export-menu>summary');await click('#animation-export');
  await page.locator('#animation-end').fill('999');await click('#animation-save');
@@ -130,7 +149,16 @@ async function local(page){
  assert.equal(animation.bytes.readUint32BE(animation.bytes.indexOf('acTL')+4),3);
  assert.equal(await page.inputValue('#frame-number'),'1');await click('#animation-close');
  console.log('pass animation invalid range, cancel, stride, frozen mappings, APNG download');
+ await click('#file-menu>summary');await click('#source-toggle');
+ assert((await page.inputValue('#source')).includes('charge:R:1'));
  await open('POSCAR',poscar);
+ const afterReplacement=await page.evaluate(()=>({
+   sourceBytes:document.querySelector('#source').value.length,
+   canvas:!!document.querySelector('.export-canvas'),
+ }));
+ assert.deepEqual({afterSnapshot,afterReplacement},{
+    afterSnapshot:{memory:false,preview:false,canvas:false},afterReplacement:{sourceBytes:0,canvas:false},
+ });
  await click('#export-menu>summary');await click('#structure-export');await page.selectOption('#structure-format','vasp');
  exported=await download(page,'#structure-save');assert.match(exported.bytes.toString(),/T T F/);
  await open('CHGCAR',grid);assert.equal(await page.evaluate(()=>frameData.volume.blocks[0].integral),42);
@@ -263,6 +291,77 @@ async function embedded(page){
  const [afterError]=await Promise.all([page.waitForEvent('download'),frame.click('#source-download')]);
  assert.deepEqual(fs.readFileSync(await afterError.path()),samples['sim/run.dump.gz']);
  console.log('pass embedded XTC + topology, gzip, exact source bytes, grid, dump, auth and origin');
+
+ const frames=Array.from({length:7},(_,i)=>'1\nstep '+i+'\nC '+i+' 0 0\n');
+ const blob=Buffer.from(frames.join('')+'1\npartial\nC ');
+ let offset=0,release;
+ const spans=frames.map(text=>[offset,offset+=text.length]);
+ const held=new Promise(resolve=>{release=resolve;});
+ const reads=[];
+ await page.route('**/api/file-browser/trajectory?*',async route=>{
+   const query=new URL(route.request().url()).searchParams;
+   assert.equal(query.get('path'),'sim/seek.xyz');
+   const start=Number(query.get('offset')),length=Number(query.get('length'));
+   if(query.has('index')){
+     const first=query.get('first')==='true';
+     return route.fulfill({json:{snapshot,size:blob.length,spans:first?[spans[0]]:spans.slice(1),
+       nextOffset:first?spans[0][1]:blob.length,text:first?frames[0]:null,incompleteTail:!first}});
+   }
+   assert.equal(query.get('snapshot'),snapshot);
+   reads.push(start);
+   if(start===spans[1][0]){
+     await held;
+     return route.fulfill({status:409,json:{error:{message:'obsolete frame failure'}}});
+   }
+   return route.fulfill({body:blob.subarray(start,start+length),headers:{
+      'X-Trajectory-Snapshot':snapshot,'X-Trajectory-Size':String(blob.length),
+   }});
+ });
+ await remote(11,'seek.xyz');loaded=await receive('chem:viewer-loaded',11);await checkStructure(frame,'seek.xyz');
+ assert.equal(loaded.framesIndexed,1);assert.equal(loaded.totalFrames,null);
+ assert.equal(loaded.indexComplete,false);assert.equal(loaded.indexWarning,undefined);
+ assert.equal(await frame.textContent('#frame-total'),'7*');
+ assert.match(await frame.getAttribute('#frame-total','title'),/不完整/);
+ assert.equal(await frame.locator('#trajectory-warning').evaluate(node=>node.hidden),false);
+ assert.deepEqual(reads,[],'building the index must not fetch unrequested coordinates');
+ try{
+   const started=page.waitForRequest(request=>request.url().includes('trajectory?')&&!new URL(request.url()).searchParams.has('index'));
+   await frame.click('#next');await started;
+   await frame.click('#last');
+ }finally{release();}
+ await frame.waitForFunction(()=>frameIndex===6&&navigationTask===null);
+ const position=await receive('chem:viewer-position',11);
+ assert.equal(position.indexComplete,true);assert.equal(position.totalFrames,7);
+ assert.match(position.indexWarning,/incomplete/i);
+ assert.deepEqual(reads,[spans[1][0],spans[6][0]]);
+ assert.equal(await frame.evaluate(()=>frameData.atoms[0].x),6);
+ assert.equal(await frame.textContent('#status'),'');
+
+ let finishConversion;
+ const blocked=new Promise(resolve=>{finishConversion=resolve;});
+ await page.route('**/structures/convert?*',async route=>{
+   await blocked;return route.fulfill({status:500,json:{error:{message:'obsolete conversion failure'}}});
+ });
+ await frame.evaluate(()=>{
+   const original=window.fetch;
+   window.fetch=(path,options)=>{
+     if(String(path).startsWith('/structures/convert?'))window.convertSignal=options.signal;
+     return original(path,options);
+   };
+   window.priorStore=doc;
+ });
+ try{
+   const started=page.waitForRequest('**/structures/convert?*');
+   await open(12,{file:{name:'slow.cif',text:'data_crystal\n_cell_length_a 3\n'}});
+   await started;
+   await open(13,{file:{name:'fresh.xyz',text:trajectory}});
+   await receive('chem:viewer-loaded',13);await checkStructure(frame,'fresh.xyz');
+   assert.equal(await frame.getAttribute('#frame-total','title'),'');
+   assert.equal(await frame.locator('#trajectory-warning').evaluate(node=>node.hidden),true);
+   assert.deepEqual(await frame.evaluate(()=>[window.convertSignal?.aborted,window.priorStore.disposed,window.priorStore.bytes]),[true,true,0]);
+ }finally{finishConversion();}
+ assert.equal(await page.evaluate(()=>window.messages.some(m=>m.requestId===12)),false);
+ console.log('pass delayed 409 during rapid frame clicks, bounded seeks, conversion abort and old store disposal');
 }
 
 
@@ -321,9 +420,91 @@ async function jobMonitor(page) {
  console.log('pass job monitor nested topology confirmation, job-scoped reads, gzip dump metadata and tail eligibility');
 }
 
+async function chat(page) {
+ const base=new URL(url).origin,session='cccccccc-cccc-4ccc-accc-cccccccccccc';
+ const first='11111111-1111-4111-a111-111111111111',second='22222222-2222-4222-a222-222222222222';
+ const instance={id:'local-builtin',instance_id:'local-builtin',backend:'builtin',model:'test',host_id:'local',enabled:true,name:'Chem Agent'};
+ const messages=[{role:'user',content:'Synthetic structures'},{
+    role:'assistant',content:'[first.xyz](/api/files/'+first+')\n\n[second.xyz](/api/files/'+second+')',
+ }];
+ let finish;
+ const hold=new Promise(done=>{finish=done;});
+ await page.addInitScript(id=>{
+   localStorage.setItem('chemistry.session',id);
+   const fetch=window.fetch;
+   window.fixtureReads=[];
+   window.fetch=function(path,options){
+     if(/^\/api\/files\//.test(path)||path.endsWith?.('/structure.extxyz'))
+       window.fixtureReads.push({path,signal:options?.signal});
+     return fetch.call(window,path,options);
+   };
+ },session);
+ await page.route('**/*',async route=>{
+   const target=new URL(route.request().url()),path=target.pathname;
+   if(target.origin!==base)return route.abort();
+   if(path.startsWith('/assets/')||path==='/structures')return route.fallback();
+   if(path==='/')return route.fulfill({contentType:'text/html',body:fs.readFileSync(new URL('index.html',web))});
+   if(path==='/api/files/'+first){await hold;return route.fulfill({body:'1\nold\nH 0 0 0\n'});}
+   if(path==='/api/files/'+second||path.endsWith('/structure.extxyz'))return route.fulfill({body:trajectory});
+   const reply=json=>route.fulfill({json});
+   if(path==='/auth/status')return reply({enabled:false,user:null});
+   if(path==='/health')return reply({model_configured:true,model:'test',agent_backend:'builtin'});
+   if(path==='/api/hosting')return reply({hosts:[{id:'local',name:'local',transport:'local',enabled:true}],agents:[instance]});
+   if(path.endsWith('/models'))return reply({models:[{id:'test'}],configured:true});
+   if(path.endsWith('/approvals'))return reply({approvals:[]});
+   if(path.startsWith('/api/agents/'))return reply(instance);
+   if(path==='/api/chat/activity')return reply({version:1,running:[]});
+   if(path==='/api/chat/attention')return reply({items:[]});
+   if(path.startsWith('/api/workspaces/'))return reply({files:[]});
+   if(path==='/sessions')return reply([{id:session,title:'Offline fixtures'}]);
+   if(path.endsWith('/runs')||path==='/api/projects')return reply([]);
+   if(path.endsWith('/chat-requests'))return reply({requests:[],updated_at:'1'});
+   if(path.startsWith('/sessions/'))return reply({messages,title:'Offline fixtures',updated_at:'1'});
+   return reply({});
+ });
+ try {
+   await page.goto(base);
+   const button=name=>page.locator('#conversation a').filter({hasText:name}).locator('xpath=following-sibling::button[1]');
+   const firstRequest=page.waitForRequest(base+'/api/files/'+first);
+   await button('first.xyz').click();await firstRequest;
+   await button('second.xyz').click();
+   await page.frameLocator('#structure-viewer-frame').locator('#filename').filter({hasText:'second.xyz'}).waitFor();
+   assert.equal(await page.evaluate(()=>window.fixtureReads[0].signal.aborted),true);
+   finish();
+   const frame=page.frames().find(item=>item.url().includes('embed=1'));
+   await checkStructure(frame,'second.xyz');
+   await frame.click('#play');
+   await frame.waitForFunction(()=>timer!==null);
+   await page.click('#inspector-close');
+   await page.locator('#structure-viewer-frame').waitFor({state:'hidden'});
+   const paused=await frame.waitForFunction(()=>!viewVisible&&timer===null&&!doc.active,null,{timeout:1500,polling:50})
+      .then(()=>true,()=>false);
+   await page.click('#tools-toggle');
+   await frame.waitForFunction(()=>viewVisible&&timer!==null&&doc.active);
+   await page.click('[data-close-tab="structure"]');
+   const source=await page.locator('#structure-viewer-frame').getAttribute('src');
+   assert.deepEqual({paused,source},{paused:true,source:null});
+   for(const [data,name] of [
+     [{openKind:'job',openId:first,openName:'result.extxyz'},'result.extxyz'],
+     [{stepOutput:'relax',parentJob:first},'optimized-step.extxyz'],
+   ]){
+     await page.evaluate(data=>{
+       const control=document.createElement('button');
+       Object.assign(control.dataset,data);document.querySelector('#calculation-cards').append(control);
+       control.click();control.remove();
+     },data);
+     await page.frameLocator('#structure-viewer-frame').locator('#filename').filter({hasText:name}).waitFor();
+     assert.equal(await page.evaluate(()=>window.fixtureReads.at(-1).signal?.aborted),false);
+     await page.click('[data-close-tab="structure"]');
+     assert.equal(await page.evaluate(()=>window.fixtureReads.at(-1).signal.aborted),true);
+   }
+   console.log('pass chat rapid replacement, dock pause/resume and release on tab close');
+ } finally { finish(); }
+}
+
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
 try {
- for(const run of [jobMonitor,local,embedded,touch]){
+ for(const run of [local,embedded,chat,jobMonitor,touch]){
    const page=await browser.newPage({viewport:{width:1160,height:800},locale:'zh-CN',isMobile:run===touch,hasTouch:run===touch});
    const errors=[];
    page.on('pageerror',error=>errors.push(error.stack));

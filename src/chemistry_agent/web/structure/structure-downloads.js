@@ -25,7 +25,7 @@
     setTimeout(()=>URL.revokeObjectURL(url),60000);
     return {path:name};
   }
-  function cancel(){if(active)active.cancelled=true;}
+  function cancel(){active?.abort();}
   async function saveOriginal(progress) {
     if(active)throw Error('已有文件正在保存');
     const file=originalPick;
@@ -35,17 +35,20 @@
     const {size,read}=file.original;
     if(!Number.isSafeInteger(size)||size<1)throw Error('无效的导出分块');
     if(size>256*1024*1024)throw Error('文件过大，请使用文件面板下载。');
-    const task=active={};
+    const task=active=new AbortController();
     try{
       const chunks=[];
       for(let offset=0;offset<size;){
         const length=Math.min(4*1024*1024,size-offset);
-        const blob=await read(offset,length);
-        if(task.cancelled||originalPick!==file)return {cancelled:true};
+        const blob=await read(offset,length,task.signal);
+        if(task.signal.aborted||originalPick!==file)return {cancelled:true};
         if(blob.size!==length)throw Error('轨迹数据块不完整。');
         chunks.push(blob);offset+=length;progress?.(offset,size);
       }
       return download(name,new Blob(chunks,{type:'application/octet-stream'}));
+    }catch(error){
+      if(task.signal.aborted||originalPick!==file)return {cancelled:true};
+      throw error;
     }finally{if(active===task)active=null;}
   }
   function saveStructure(name,text) {

@@ -1,6 +1,8 @@
 """Live file reads must preserve account, directory and SSH selection boundaries."""
 
+import json
 from contextlib import asynccontextmanager
+from io import StringIO
 from pathlib import Path
 
 import httpx
@@ -10,6 +12,7 @@ from fastapi.testclient import TestClient
 from chemistry_agent.api import create_app
 from chemistry_agent.auth import create_user_account
 from chemistry_agent.file_browser import PREVIEW_BYTES, LocalFilesystem, RemoteFilesystem
+from chemistry_agent.trajectory_index import index_xyz, remote_index
 
 
 def test_local_files_are_listed_and_previewed_without_publishing(settings_factory, tmp_path):
@@ -167,6 +170,14 @@ def test_preview_media_range_and_utf16(settings_factory, tmp_path):
         assert client.get(f"{base}/preview", params=text).json()["text"] == "编号,能量\n001,-0.25\n"
 
 
+def test_xyz_index_helper_retains_its_spans_and_cursor_contract() -> None:
+    frame = b"1\nframe\nCu 0 0 0\n"
+    data = frame + b"2\nwriting\n"
+    spans, cursor = index_xyz(data, 0, len(data), first=False)
+    assert spans == [(0, len(frame))]
+    assert cursor == len(data)
+
+
 def test_xyz_trajectory_indexes_complete_frames_and_freezes_append_boundary(
     settings_factory, tmp_path
 ):
@@ -187,6 +198,7 @@ def test_xyz_trajectory_indexes_complete_frames_and_freezes_append_boundary(
         assert first["text"].encode() == frame
         size = path.stat().st_size
         assert first["size"] == size
+        assert "incompleteTail" not in first
 
         with path.open("ab") as writer:
             writer.write(b" 0 1.9\n" + frame)
@@ -195,10 +207,12 @@ def test_xyz_trajectory_indexes_complete_frames_and_freezes_append_boundary(
         rest = client.get(endpoint, params=frozen | {"index": True}).json()
         assert rest["spans"] == [[len(frame), len(frame) * 2]]
         assert rest["nextOffset"] == size
+        assert rest["incompleteTail"] is True
         second = client.get(endpoint, params=frozen | {"length": len(frame)})
         assert second.content == frame
         reopened = client.get(endpoint, params=params | {"index": True}).json()
         assert len(reopened["spans"]) == 4
+        assert "incompleteTail" not in reopened
 
         replacement = tmp_path / "replacement.extxyz"
         replacement.write_bytes(path.read_bytes())
@@ -254,6 +268,7 @@ def test_xdatcar_index_restarts_and_keeps_its_opening_snapshot(
             [len(first_header), len(first_header + first), 0, len(first_header), 2]
         ]
         assert opening["text"].encode() == first_header + first
+        assert "incompleteTail" not in opening
         with path.open("ab") as output:
             output.write(b"0 0 0\r\n")
         after_first = params | {"snapshot": opening["snapshot"], "offset": opening["nextOffset"]}
@@ -265,6 +280,7 @@ def test_xdatcar_index_restarts_and_keeps_its_opening_snapshot(
         assert len(batch["spans"]) == 1 and ionic_step == 1
         assert batch["headerOffset"] == header_start == new_start
         assert batch["nextOffset"] == original_size
+        assert batch["incompleteTail"] is True
         assert (
             client.get(
                 endpoint,
@@ -280,10 +296,49 @@ def test_xdatcar_index_restarts_and_keeps_its_opening_snapshot(
         )
         reopened = client.get(endpoint, params=params | {"index": True}).json()
         assert len(reopened["spans"]) == 3
+        assert "incompleteTail" not in reopened
         path.write_bytes(first_header)
         assert client.get(endpoint, params=after_first | {"index": True}).status_code == 409
         if source.startswith("ssh:"):
             assert attempted and all(attempted)
+
+
+@pytest.mark.parametrize("vasp", [False, True])
+def test_snapshot_index_distinguishes_batch_boundaries_from_incomplete_eof(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], vasp: bool
+) -> None:
+    """Exercise the standalone SSH indexer locally with a synthetic, frozen snapshot."""
+    path = tmp_path.resolve() / ("XDATCAR" if vasp else "frames.xyz")
+    header = b"Cu\n1\n2 0 0\n0 2 0\n0 0 2\nCu\n1\n" if vasp else b""
+    mode = b"Direct configuration= 2\n" if vasp else b"1\nCu\n"
+    frame = mode + (b"0 0 0\n" if vasp else b"Cu 0 0 0\n")
+    complete = header + frame
+    partial = complete + mode + b"0 0"
+    path.write_bytes(complete + frame.rstrip(b"\n"))
+
+    def index(size: int, length: int) -> dict:
+        params = [str(path), 0, length, size, False, vasp, 0]
+        monkeypatch.setattr("sys.stdin", StringIO(json.dumps(params)))
+        remote_index()
+        return json.loads(capsys.readouterr().out)
+
+    size = path.stat().st_size
+    batch = index(size, len(partial))
+    assert batch["nextOffset"] == len(complete)
+    assert "incompleteTail" not in batch
+    final = index(size, size)
+    assert len(final["spans"]) == 2
+    assert "incompleteTail" not in final
+    frozen = index(len(partial), size)
+    assert frozen["nextOffset"] == len(partial)
+    assert len(frozen["spans"]) == 1
+    assert frozen["incompleteTail"] is True
+    if not vasp:
+        ending = complete + mode + b"Cu 0 0\n"
+        path.write_bytes(ending)
+        frozen = index(len(ending), len(ending))
+        assert len(frozen["spans"]) == 1
+        assert frozen["incompleteTail"] is True
 
 
 def test_xdatcar_index_leaves_oversized_frame_available_as_ranges(settings_factory, tmp_path):

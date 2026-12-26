@@ -57,6 +57,18 @@ const gro=(step,precision=3)=>`time ${step}\n1\n${'1'.padStart(5)}${'SOL'.padEnd
   assert.ok(Math.abs((await groStore.get(499)).frame.atoms[0].x-49.9)<1e-10);
   const broken=(await md.open(new File([gro(0),'broken\n2\n'],'x.gro'),'gromacs')).store;
   await assert.rejects(broken.scan(()=>{}),/不完整/);
+  for(const [name,format,start,tail] of [
+    ['x.gro','gromacs',gro(0),'unfinished\n2\n'],
+    ['x.gro','gromacs',gro(0),gro(1).slice(0,-3)],
+    ['x.dump','lammps-dump-text',explicit,'ITEM: TIMESTEP\n5\n'],
+    ['x.dump','lammps-dump-text',explicit,explicit.slice(0,-3)],
+  ]){
+    const frozen=Object.assign(new File([start,tail],name),{frozen:true});
+    const store=(await md.open(frozen,format)).store;
+    assert.equal(store.source.incompleteTail,undefined);
+    await store.scan(()=>{});
+    assert.equal(store.count,1);assert.equal(store.source.incompleteTail,true);
+  }
   await assert.rejects(md.open(new File(['ITEM: UNITS\nlj\n',dump()],'x.dump'),'lammps-dump-text',[{name:'in',text:'dump_modify v element Cu O'}]),/units lj/);
   console.log('MD streams: 500+ frames, bounded cache, units, precision, box origins/tilts, IDs and truncation passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

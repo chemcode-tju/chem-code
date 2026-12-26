@@ -88,7 +88,7 @@ const memoryWorkspace = createMemoryWorkspace({api, markdown, updateLocation:rem
 const inspectorTabs = initInspectorTabs(open => {
   if (open) setSidebarDrawer(false);
   setInspectorOpen(open, {focus:false});
-});
+}, () => viewer.reset());
 const selectInspectorTab = inspectorTabs.select;
 const viewer = createStructureBridge({selectTab:selectInspectorTab, toast});
 const structureDocuments = createStructureDocuments({inspector:inspectorTabs, toast});
@@ -772,7 +772,7 @@ function renderConversation(scroll = true) {
     if (!(isFile && isStructureName(filename)) && !isArtifact && !isOutput) continue;
     const button = document.createElement("button");
     button.className = "view-result"; button.textContent = "查看结构";
-    button.onclick = () => viewer.open(isFile ? filename : "structure.extxyz", () => getFileBlob(path));
+    button.onclick = () => viewer.open(isFile ? filename : "structure.extxyz", options => getFileBlob(path, options));
     link.after(button);
   }
   calculations.drawStructures();

@@ -3,14 +3,20 @@
 Chem Code synchronized the local working tree of
 [liyang-tju/extxyz-extension](https://github.com/liyang-tju/extxyz-extension)
 on 2026-12-26. The plugin reports **0.13.7**. Its base commit is
-`16af037a431c261b1059883b13373fe1ae9ff9fd`. Three files under `plugin/web/`
-differed from that commit when checked. Their source SHA-256 values are below.
+`16af037a431c261b1059883b13373fe1ae9ff9fd`. The original import and the follow-up
+review on 2026-12-26 at 17:05 UTC used the local checkout, including uncommitted
+changes. Source SHA-256 values for the reviewed changes are below. Paths are
+relative to `plugin/web/`.
 
 | Source file | SHA-256 | Adaptation |
 | --- | --- | --- |
 | `app.js` | `a7971453a8632a3aad82dca86d066e7ae3d14f9b62796c6ba2187b6b06d79b34` | The uncommitted Antigravity resource bridge is host-specific. Chem Code uses its authenticated file bridge. |
 | `index.html` | `7ba8a18eb786e16f2b099fd697c98d50e33e3d2ce4958cfdbc5b0c468f0584ab` | Desktop plugin management and About controls are omitted. |
-| `locales.json` | `5e8e4e54faa63cb94ea25c1eb7e1e5a824e834357e6a19d01e93ea26e0149df9` | Viewer strings are merged with Chem Code translations and embedded in `i18n.js`. Standalone SFTP, diagnostics and plugin management additions are excluded. |
+| `locales.json` | `2aae094dd52584942ed5a914587c2879cc81325e70edde24aa64198c160c8893` | Viewer strings are merged with Chem Code translations and embedded in `i18n.js`. Standalone SFTP, diagnostics and plugin management additions are excluded. |
+| `trajectory-store.js` | `47433cc1b82bafa4b16e798c8e87765a5729452ee47840383bb2453d2603399e` | Retain a confirmed incomplete tail only at the end of the opening snapshot. |
+| `structure-query.js` | `aa69fe85599175fc1477aad7e66797464d80553d7c4d587143070962e27cf9a8` | Share frame-count metadata with the browser bridge. The final count stays unknown during a partial scan. |
+| `viewer-sync.js` | `9bcf7107bd8d8ea7f59adbc0d7dfbd58bd1fe1cb5d431d391fe3502aeac5a755` | Adapt the metadata contract in `embed.js`. Desktop session sharing stays outside the browser. |
+| `../trajectory.py` | `1c95d0c0f99286beeaac886160e4630806d0b8cedddd6ae5b4f1b1f5e9bf3d19` | Adapt final-row checks and the tail flag for Chem Code's own snapshot indexer. |
 
 ## Scope and ownership
 

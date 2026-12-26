@@ -72,6 +72,7 @@ def index_vasp(
     stream = BytesIO(data)
     spans = []
     text = None
+    incomplete_tail = False
     # On a partial frame, resume at its mode or the start of its new cell header.
     cursor = offset
     next_header = header.start if header else 0
@@ -102,6 +103,7 @@ def index_vasp(
                         raise IncompleteVaspFrame("VASP 轨迹末尾存在不完整帧。")
                     raise ValueError("VASP 结构帧坐标不完整。")
         except IncompleteVaspFrame:
+            incomplete_tail = eof
             cursor = size if eof else offset + start
             break
         step = int(match[1]) if match and match[1] else None
@@ -115,19 +117,29 @@ def index_vasp(
                 data[header.start - offset : header.end - offset] + data[mode_at : stream.tell()]
             ).decode("utf-8", errors="replace")
             break
-    return {"spans": spans, "nextOffset": cursor, "headerOffset": next_header, "text": text}
+    batch = {"spans": spans, "nextOffset": cursor, "headerOffset": next_header, "text": text}
+    if incomplete_tail:
+        batch["incompleteTail"] = True
+    return batch
 
 
 def index_xyz(
     data: bytes, offset: int, size: int, *, first: bool
 ) -> tuple[list[tuple[int, int]], int]:
-    """Return frame spans and the next byte to scan. Ignore a partial frame at EOF."""
+    """Preserve the Python spans/cursor API for callers that do not need snapshot metadata."""
+    batch = index_xyz_batch(data, offset, size, first=first)
+    return batch["spans"], batch["nextOffset"]
+
+
+def index_xyz_batch(data: bytes, offset: int, size: int, *, first: bool) -> dict:
+    """Count only complete frames. Batch boundaries are not evidence of a truncated file."""
     end = offset + len(data)
     at_eof = end == size
     rows = data.split(b"\n")
     if not at_eof or not rows[-1]:
         rows.pop()
-    spans = []
+    spans: list[tuple[int, int]] = []
+    batch: dict = {"spans": spans}
     row, cursor = 0, offset
     while row < len(rows):
         count = rows[row].strip()
@@ -136,24 +148,29 @@ def index_xyz(
             row += 1
             continue
         if not _ATOM_COUNT.fullmatch(count) or not 1 <= int(count) <= 100_000:
-            if at_eof and row == len(rows) - 1 and not data.endswith(b"\n"):
-                return spans, size
             raise ValueError(f"字节 {cursor} 处的 XYZ 原子数无效。")
         following = row + int(count) + 2
-        if following > len(rows):
-            return spans, size if at_eof else cursor
+        short_last_atom = at_eof and following == len(rows) and len(rows[-1].split(None, 3)) < 4
+        if following > len(rows) or short_last_atom:
+            if at_eof:
+                batch["incompleteTail"] = True
+                cursor = size
+            break
         atoms = rows[row + 2 : following]
         if b"" in atoms or any(map(bytes.isspace, atoms)):
             raise ValueError(f"字节 {cursor} 处的 XYZ 原子坐标不完整。")
-        if at_eof and following == len(rows) and not data.endswith(b"\n"):
-            if len(atoms[-1].split()) < 4:
-                return spans, size
         stop = min(cursor + sum(map(len, rows[row:following])) + following - row, size)
         spans.append((cursor, stop))
         row, cursor = following, stop
-        if first or len(spans) == 4096:
-            return spans, cursor
-    return spans, size if at_eof else min(cursor, end)
+        if first:
+            batch["text"] = data[spans[0][0] - offset : stop - offset].decode(
+                "utf-8", errors="replace"
+            )
+            break
+        if len(spans) == 4096:
+            break
+    batch["nextOffset"] = min(cursor, end)
+    return batch
 
 
 def remote_index() -> None:
@@ -179,7 +196,6 @@ def remote_index() -> None:
 
         cursor = offset
         spans = []
-        first_frame = None
         if vasp and offset:
             reader.seek(header_offset)
             header = vasp_header(
@@ -197,20 +213,16 @@ def remote_index() -> None:
                 raise OSError("Trajectory was truncated")
             if vasp:
                 batch = index_vasp(data, cursor, size, first=first, header=header)
-                frames, following = batch["spans"], batch["nextOffset"]
                 header_offset = batch["headerOffset"]
-                first_frame = batch["text"]
-                if frames and (header is None or header.start != header_offset):
+                if batch["spans"] and (header is None or header.start != header_offset):
                     reader.seek(header_offset)
                     header = vasp_header(
                         reader.read(min(VASP_HEADER_BYTES, size - header_offset)), header_offset
                     )
             else:
-                frames, following = index_xyz(data, cursor, size, first=first)
-                if first and frames:
-                    start, stop = frames[0]
-                    first_frame = data[start - cursor : stop - cursor].decode("utf-8")
-            spans.extend(frames)
+                batch = index_xyz_batch(data, cursor, size, first=first)
+            following = batch["nextOffset"]
+            spans.extend(batch["spans"])
             if first or following == size or following == cursor or len(spans) >= 4096:
                 cursor = following
                 break
@@ -223,7 +235,9 @@ def remote_index() -> None:
             after.st_size == before.st_size and after.st_mtime_ns != before.st_mtime_ns
         ):
             raise OSError("Trajectory was edited during indexing")
-        payload = {"spans": spans, "nextOffset": cursor, "text": first_frame}
+        payload = {"spans": spans, "nextOffset": cursor, "text": batch.get("text")}
+        if cursor == size and batch.get("incompleteTail"):
+            payload["incompleteTail"] = True
         if vasp:
             payload["headerOffset"] = header_offset
         print(json.dumps(payload))

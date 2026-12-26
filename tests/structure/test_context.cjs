@@ -112,6 +112,19 @@ const cif='loop_\n'+'group_PDB id type_symbol label_atom_id label_alt_id label_c
     assert.equal(ctx.sequence(frame,'A').length,3);
   }
   const multi='MODEL        1\n'+pdb+'\nENDMDL\nMODEL        2\n'+pdb+'\nENDMDL\n';
+  const trr=Buffer.alloc(84+(9+6*3)*4);
+  [1993,13,12].forEach((n,i)=>trr.writeInt32BE(n,4*i));trr.write('GMX_trn_file',12);
+  trr.writeInt32BE(36,32);trr.writeInt32BE(72,52);trr.writeInt32BE(6,64);trr.writeInt32BE(23,68);
+  for(const i of [0,4,8])trr.writeFloatBE(3,84+i*4);
+  trr.writeFloatBE(1.25,120);
+  const trrData=await open([new File([trr],'sample.trr'),new File([header+pdb],'sample.pdb')]);
+  const trrModel=(await trrData.store.get(0)).frame;
+  assert.equal(trrModel.atoms[0].x,12.5);
+  assert.equal(trrModel.atoms[3].chain,'A','TRR must retain the selected PDB chain');
+  assert.equal(trrModel.atoms[3].resid,'3A');
+  assert.equal(trrModel.protein.md,true);
+  assert.deepEqual(ctx.sequence(trrModel,'A').map(r=>r.resid),['1','2','3A']);
+  assert.equal((await store.get(0)).frame.info.source_format,'GROMACS XTC + PDB');
   await assert.rejects(open([xtc,new File([multi],'multi.pdb')]),/一个模型/);
   await assert.rejects(open([xtc,new File([pdb.split('\n').slice(0,5).join('\n')],'short.pdb')]),/不匹配|mismatch|atom count/i);
   console.log('Atom groups, hidden hydrogens, fixed and live neighborhoods, author numbering and XTC topology passed.');

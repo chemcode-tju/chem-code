@@ -11,25 +11,43 @@ const StructureBrowserTrajectory = (() => {
     }
     if (typeof name !== 'string' || !name) throw Error('轨迹文件名无效');
     let snapshot, openedSize;
-    async function request(offset, length, {priority = 'auto', ...query} = {}) {
+    async function request(offset, length, {priority = 'auto', transfer, ...query} = {}) {
+      signal?.throwIfAborted();
       const target = new URL(endpoint);
       for (const [key, value] of Object.entries({offset, length, ...query})) {
         target.searchParams.set(key, value);
       }
       if (snapshot) target.searchParams.set('snapshot', snapshot);
-      const response = await fetch(target, {signal, priority, credentials:'same-origin', redirect:'error'});
+      const requestSignal=transfer&&signal&&AbortSignal.any?AbortSignal.any([signal,transfer]):transfer||signal;
+      const response = await fetch(target, {signal:requestSignal, priority, credentials:'same-origin', redirect:'error'});
       if (!response.ok) {
         const detail = await response.json().catch(() => null);
         throw Error(detail?.error?.message || '轨迹读取失败。');
       }
       return response;
     }
+    function verifySnapshot(size,version) {
+      if(!Number.isSafeInteger(size)||size<1||typeof version!=='string'||!version)
+        throw Error('分段读取返回无效数据');
+      if(snapshot!==undefined&&(size!==openedSize||version!==snapshot))
+        throw Error('读取期间文件已改变，请重新打开。');
+    }
+    async function readBlock(start,length,options) {
+      const response=await request(start,length,options);
+      const size=Number(response.headers.get('X-Trajectory-Size'));
+      const version=response.headers.get('X-Trajectory-Snapshot');
+      verifySnapshot(size,version);
+      const blob=await response.blob();
+      signal?.throwIfAborted();
+      if(blob.size!==Math.min(length,size-start))throw Error('轨迹数据块不完整。');
+      snapshot=version;openedSize=size;
+      return blob;
+    }
     // Export the exact opening boundary, even if a running simulation appended data.
     const original = {
       get size(){return openedSize;},
-      async read(start,length) {
-        const response=await request(start,length);
-        const block=await response.blob();
+      async read(start,length,transfer) {
+        const block=await readBlock(start,length,{transfer});
         if(block.size!==length)throw Error('轨迹数据块不完整。');
         return block;
       }
@@ -41,11 +59,31 @@ const StructureBrowserTrajectory = (() => {
       let offset = 0;
       let headerOffset = 0;
       let rangeSource;
+      // Validate the whole batch before committing a new cursor. Truncated,
+      // repeated or mismatched responses must not poison the live frame index.
+      function verifyBatch(batch,first) {
+        verifySnapshot(batch?.size,batch?.snapshot);
+        const {size,nextOffset,spans,rangeFallback}=batch;
+        if(!Array.isArray(spans)||!Number.isSafeInteger(nextOffset)||nextOffset<offset||nextOffset>size||
+            (rangeFallback?(!vasp||spans.length):nextOffset===offset)||
+            (first&&!rangeFallback&&(!spans.length||typeof batch.text!=='string'))||
+            (vasp&&(!Number.isSafeInteger(batch.headerOffset)||batch.headerOffset<0||batch.headerOffset>nextOffset)))
+          throw Error('分段读取返回无效数据');
+        let previous=offset;
+        for(const span of spans) {
+          if(!Array.isArray(span))throw Error('分段读取返回无效数据');
+          const [start,end,head,stop,step]=span;
+          if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<previous||end<=start||end>nextOffset||
+              (vasp&&(!Number.isSafeInteger(head)||!Number.isSafeInteger(stop)||head<0||stop<=head||stop>start||
+                (step!==null&&!Number.isSafeInteger(step)))))throw Error('分段读取返回无效数据');
+          previous=end;
+        }
+      }
       async function headerFor(index) {
         if (!vasp) return '';
         const [, , start, end] = spans[index];
         if (!headers.has(start)) {
-          const pending = request(start,end-start,{priority:'high'}).then(response=>response.text());
+          const pending = readBlock(start,end-start,{priority:'high'}).then(blob=>blob.text());
           headers.set(start,pending);
           pending.catch(()=>{if(headers.get(start)===pending)headers.delete(start);});
           while (headers.size>64) headers.delete(headers.keys().next().value);
@@ -59,14 +97,18 @@ const StructureBrowserTrajectory = (() => {
         }
         source.ionicSteps.push(step);
       }
+      function extendRanges(from) {
+        rangeSource.ionicSteps.slice(from).forEach(addStep);
+        source.complete = rangeSource.complete;
+        if(source.complete&&rangeSource.incompleteTail)source.incompleteTail=true;
+      }
       async function advanceRanges() {
         const from = rangeSource.count;
         await rangeSource.advance();
-        rangeSource.ionicSteps.slice(from).forEach(addStep);
-        source.complete = rangeSource.complete;
+        extendRanges(from);
       }
       async function resumeRanges(size, first) {
-        const file = rangedFile(name, size, null, request, signal);
+        const file = rangedFile(name, size, null, readBlock, signal);
         rangeSource = new StructureTrajectory.LocalSource(file, 'XDATCAR');
         if (!first) {
           rangeSource.resumeVasp(offset, await headerFor(spans.length - 1));
@@ -74,8 +116,7 @@ const StructureBrowserTrajectory = (() => {
           return;
         }
         await rangeSource.initialize();
-        rangeSource.ionicSteps.forEach(addStep);
-        source.complete = rangeSource.complete;
+        extendRanges(0);
         return rangeSource.read(0);
       }
       const source = {
@@ -92,6 +133,8 @@ const StructureBrowserTrajectory = (() => {
             index:true, first, priority:first?'high':'low', ...(vasp ? {header_offset:headerOffset} : {}),
           });
           const batch = await response.json();
+          signal?.throwIfAborted();
+          verifyBatch(batch,first);
           snapshot = batch.snapshot;
           openedSize = batch.size;
           offset = batch.nextOffset;
@@ -106,6 +149,7 @@ const StructureBrowserTrajectory = (() => {
           }
           spans.push(...batch.spans);
           source.complete = offset === batch.size;
+          if(source.complete&&batch.incompleteTail===true)source.incompleteTail=true;
           return batch.text;
         },
         async read(index) {
@@ -113,7 +157,7 @@ const StructureBrowserTrajectory = (() => {
           const [start, end] = spans[index];
           const [header,text] = await Promise.all([
             headerFor(index),
-            request(start,end-start,{priority:'high'}).then(response=>response.text()),
+            readBlock(start,end-start,{priority:'high'}).then(blob=>blob.text()),
           ]);
           return header+text;
         },
@@ -148,7 +192,7 @@ const StructureBrowserTrajectory = (() => {
             batch.indices.push(index);
           }
           async function readBatch({start,end,indices:frames}) {
-            const blob=await (await request(start,end-start)).blob();
+            const blob=await readBlock(start,end-start);
             // A ready batch is playable immediately, even while its neighbor is loading.
             await Promise.all(frames.map(async index=>{
               const [begin,stop]=spans[index];
@@ -177,15 +221,12 @@ const StructureBrowserTrajectory = (() => {
 
     return {name, original, async initialize() {
       const bootstrap = /\.(?:lammpstrj|dump)$/i.test(name) ? blockSize : 64 * 1024;
-      const response = await request(0, bootstrap, {priority:'high'});
-      snapshot = response.headers.get('X-Trajectory-Snapshot');
-      const size = Number(response.headers.get('X-Trajectory-Size'));
-      openedSize=size;
-      return rangedFile(name, size, await response.blob(), request, signal);
+      const prefix=await readBlock(0,bootstrap,{priority:'high'});
+      return rangedFile(name,openedSize,prefix,readBlock,signal);
     }};
   }
 
-  function rangedFile(name, size, prefix, request, signal) {
+  function rangedFile(name, size, prefix, readBlock, signal) {
     // Formats scanned by the browser share aligned blocks with playback.
     const cached = new Map();
     const pending = new Map();
@@ -193,6 +234,10 @@ const StructureBrowserTrajectory = (() => {
       cached.set(0, prefix);
       prefix = null;
     }
+    signal?.addEventListener('abort',()=>{
+      prefix=null;
+      cached.clear();pending.clear();
+    },{once:true});
     function block(start, priority = 'auto') {
       if (cached.has(start)) {
         const blob = cached.get(start);
@@ -202,9 +247,8 @@ const StructureBrowserTrajectory = (() => {
       }
       if (!pending.has(start)) {
         const length = Math.min(blockSize, file.size - start);
-        const task = request(start, length, {priority}).then(response => response.blob()).then(blob => {
-          if (blob.size !== length) throw Error('轨迹数据块不完整。');
-          if (signal?.aborted) return blob;
+        const task = readBlock(start,length,{priority}).then(blob => {
+          signal?.throwIfAborted();
           if (start === 0) prefix = null;
           cached.set(start, blob);
           while (cached.size > maxBlocks) cached.delete(cached.keys().next().value);

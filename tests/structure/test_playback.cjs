@@ -71,6 +71,11 @@ const event=name=>element('timeline').events.get(name);
   // A background index callback must not replace a partly typed frame number.
   vm.runInContext(source.slice(source.indexOf('function updateTimeline()'),source.indexOf('function render(')),context);
   frameNumber.value='75';context.doc.count=500;context.updateTimeline();assert.equal(frameNumber.value,'75');
+  // Stopping playback on an indexing error must not make a partial count final.
+  context.doc.complete=false;context.streamComplete=true;context.updateTimeline();
+  assert.equal(element('frame-total').textContent,'500+');
+  context.doc.complete=true;context.updateTimeline();
+  assert.equal(element('frame-total').textContent,'500');
   frameNumber.blur=()=>{
     // Enter must commit even when the browser does not emit a change on blur.
     context.document.activeElement=null;

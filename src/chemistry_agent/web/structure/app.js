@@ -143,12 +143,17 @@ function updateTimeline() {
   const slider=$("timeline");
   const fraction=doc.count>1 ? Number(slider.value)/(doc.count-1) : 0;
   slider.style?.setProperty("--played", (fraction*100)+"%");
-  const total = String(doc.count) + (streamComplete ? "" : "+");
+  // Playback can stop on a scan error before the final frame count is known.
+  const tailHint=!doc.complete?'':doc.source?.incompleteGzip?
+    'gzip 数据尚未写完或已截断，仅显示完整帧。请重新打开以读取新增帧。':
+    doc.source?.incompleteTail?'末帧数据不完整，仅计入本次打开时的完整帧。':'';
+  const total = String(doc.count) + (!doc.complete ? "+" : tailHint ? "*" : "");
   const countChanged=$("frame-total").textContent!==total;
-  const tailHint=doc.source?.incompleteGzip?'gzip 数据尚未写完或已截断，仅显示完整帧。请重新打开以读取新增帧。':'';
-  if(Boolean($("frame-total").title)!==Boolean(tailHint))$("frame-total").title=tailHint;
   if(countChanged){
     $("frame-total").textContent=total;
+    $("frame-total").title=tailHint;
+    $("trajectory-warning").hidden=!tailHint;
+    $("trajectory-warning").textContent=tailHint;
     $("frame-number").style?.setProperty("--frame-width",Math.max(3,String(doc.count).length)+"ch");
   }
   const single = streamComplete && doc.count === 1;
@@ -349,19 +354,25 @@ $("reset-display").onclick=()=>{
   }
   syncDisplayControls();scheduleRender();
 };
-async function go(index, playbackRun = null) {
+async function go(index, playbackRun = null, ticket = ++latestNavigation) {
   if(!doc)return;
-  navigationTarget={index:Math.max(0,Math.min(doc.count-1,Number(index)||0)), playbackRun};
+  navigationTarget={index:Math.max(0,Math.min(doc.count-1,Number(index)||0)), playbackRun, ticket};
   go.target=navigationTarget.index;
   if(navigationTask)return navigationTask;
   const currentDoc=doc,generation=readGeneration;
   navigationTask=(async()=>{
     try {
       while(navigationTarget!==null&&doc===currentDoc&&generation===readGeneration) {
-        const {index:target,playbackRun:run}=navigationTarget;navigationTarget=null;
-        const record=await currentDoc.get(target);
+        const {index:target,playbackRun:run,ticket:request}=navigationTarget;navigationTarget=null;
+        let record;
+        try { record=await currentDoc.get(target); }
+        catch(error) {
+          // A newer scrub or step lookup supersedes this read, including its failure.
+          if(request!==latestNavigation || (run!==null&&run!==playbackGeneration))continue;
+          throw error;
+        }
         if(doc!==currentDoc||generation!==readGeneration)return;
-        if((run !== null && run !== playbackGeneration) || navigationTarget !== null)continue;
+        if(request!==latestNavigation || (run!==null&&run!==playbackGeneration))continue;
         if(target === frameIndex)continue;
         // Coordinates change every frame. Rebuild the open display menu only if its targets change.
         const nextAtoms=record.frame.atoms;
@@ -390,6 +401,9 @@ function setExportAvailable(available) {
 }
 $("export-menu").querySelector("summary").addEventListener("click",event=>{if($("snapshot").disabled)event.preventDefault();});
 function discardDocument() {
+  $("snapshot-dialog").close();
+  clearSnapshot();
+  $("source").value='';
   $("structure-dialog")?.close();
   $("animation-dialog")?.close();
   ++paintTicket;
@@ -684,10 +698,15 @@ $("drift-apply").onclick=async()=>{
     $("drift-state").hidden=!drift;
   }catch(error){$("drift-error").textContent=error.message;}finally{$("drift-apply").disabled=false;}
 };
-$("source-toggle").onclick = () => { stop(); $("source-panel").hidden = !$("source-panel").hidden; if(activeRecord)$("source").value=doc.source?.original??activeRecord.text; };
+$("source-toggle").onclick = () => {
+  stop();
+  const panel=$("source-panel");
+  panel.hidden=!panel.hidden;
+  $("source").value=panel.hidden||!activeRecord?'':doc.source?.original??activeRecord.text;
+};
 // Request topology explicitly. The selected file fixes the particle order
 // and is never inferred from a similarly named file or a matching atom count.
-let cancelTopology;
+let cancelTopology,openingController;
 function chooseTopology(file,options){
   const dialog=$('topology-dialog'),list=$('topology-files'),picker=$('topology-picker');
   const names=options.topologies||[];
@@ -717,28 +736,40 @@ function chooseTopology(file,options){
   });
 }
 async function openStructure(files, format = $("import-format").value, selection=null, options={}) {
+  if(options.signal?.aborted)return;
   const file = files[0];
   const opening = ++openGeneration;
+  openingController?.abort();
+  const controller=openingController=new AbortController();
+  const abort=()=>controller.abort();
+  options.signal?.addEventListener('abort',abort,{once:true});
   let imported, target, record;
   cancelTopology?.();
+  controller.signal.addEventListener('abort',()=>{
+    cancelTopology?.();
+    imported?.store.dispose();
+  },{once:true});
   status('');
   try {
     if(files.length===1&&/\.(?:xtc|trr)$/i.test(file.name))files=await chooseTopology(file,options);
-    if(opening!==openGeneration)return;
-    imported = await StructureImport.open(files, {format,progress:gridProgress(opening),...options});
+    if(opening!==openGeneration||controller.signal.aborted)return;
+    imported = await StructureImport.open(files, {format,progress:gridProgress(opening),...options,signal:controller.signal});
+    controller.signal.throwIfAborted();
     target = selection ? await resolveStructureSelection(imported.store,selection) : 0;
     record = await imported.store.get(target);
   } catch (error) {
     imported?.store.dispose();
-    if (opening !== openGeneration || options.signal?.aborted) return;
+    if (opening !== openGeneration || controller.signal.aborted) return;
     status(error.message,true);
     return {name:file.name,error:error.message};
+  } finally {
+    options.signal?.removeEventListener('abort',abort);
+    if(openingController===controller)openingController=null;
   }
-  if (opening !== openGeneration || options.signal?.aborted) { imported.store.dispose(); return; }
+  if (opening !== openGeneration || controller.signal.aborted) { imported.store.dispose(); return; }
   const generation = ++readGeneration;
   stop(); clearFollow(); resetDisplayState(); discardDocument();
-  ++snapshotTicket; snapshotData = null;
-  for (const id of ["snapshot-dialog", "drift-dialog"]) $(id).close();
+  $("drift-dialog").close();
   frameIndex = 0; frameData = null; streamComplete = false;
   if (views) {
     for (const pane of views.panes) {
@@ -776,20 +807,25 @@ async function resolveStructureSelection(store,selection) {
     if(selection.stride && selection.stride!==1)throw Error('该轨迹不是逐离子步保存，无法确认所选步对应的结构');
     index=await store.findIonicStep(selection.ionicStep);
   } else if(Number.isSafeInteger(selection?.frameIndex)) {
-    while(store.count<=selection.frameIndex && !store.complete)await store.advance();
+    while(store.count<=selection.frameIndex && !store.complete && !store.disposed)await store.advance();
     index=selection.frameIndex;
   } else throw Error('请选择有效的轨迹帧');
+  if(store.disposed)throw Error('结构文件已关闭');
   if(index<0 || index>=store.count)throw Error('所选帧尚未写入轨迹');
   return index;
 }
+// Step-to-frame lookup may index the entire trajectory. A later user request
+// must win even if its lookup completes earlier.
+let latestNavigation=0;
 async function seekStructure(selection, generation=readGeneration) {
   const currentDoc=doc;
   if(!currentDoc || generation!==readGeneration)throw Error('结构已切换，请重新打开该步骤的轨迹');
+  const ticket=++latestNavigation;
   stop();
   const index=await resolveStructureSelection(currentDoc,selection);
-  if(doc!==currentDoc || generation!==readGeneration)return;
-  await go(index);
-  if(doc!==currentDoc || generation!==readGeneration)return;
+  if(doc!==currentDoc || generation!==readGeneration || ticket!==latestNavigation)return;
+  await go(index,null,ticket);
+  if(doc!==currentDoc || generation!==readGeneration || ticket!==latestNavigation)return;
   if(frameIndex!==index)throw Error('轨迹帧读取未完成，请重试');
   return {frameIndex,frameCount:doc.count,ionicStep:currentDoc.source.ionicSteps?.[frameIndex] ?? null,simulationStep:currentDoc.source.simulationSteps?.[frameIndex] ?? null};
 }
@@ -803,32 +839,60 @@ document.addEventListener("drop", event => {
   event.preventDefault(); const files = Array.from(event.dataTransfer.files);
   if (files.length) openStructure(files);
 });
-window.addEventListener("pagehide", () => { ++openGeneration; cancelTopology?.(); stop(); discardDocument(); });
+window.addEventListener("pagehide", () => { ++openGeneration; openingController?.abort(); stop(); discardDocument(); });
 function snapshotOptions(){
   return {dpi:Number($("snapshot-dpi").value),format:$("snapshot-format").value,
     transparent:$("snapshot-transparent").checked,crop:$("snapshot-crop").checked,
     legend:!$("snapshot-legend").parentElement.hidden&&$("snapshot-legend").checked};
 }
-async function refreshSnapshot(){
-  const ticket=++snapshotTicket;snapshotData=null;$("snapshot-save").disabled=true;$("snapshot-result").textContent='';
+function clearSnapshot(){
+  ++snapshotTicket;
+  if(snapshotData?.url)URL.revokeObjectURL(snapshotData.url);
+  snapshotData=null;
+  $("snapshot-preview").removeAttribute('src');
+  $("snapshot-preview").hidden=true;
+  $("snapshot-save").disabled=true;
+  if(!$("snapshot-dialog").open)views?.releaseExport();
+}
+function refreshSnapshot(){
+  clearSnapshot();
+  const ticket=snapshotTicket,options=snapshotOptions(),result=$("snapshot-result");
+  let scene;
   try {
-    const result=await StructureSnapshot.capture(views,snapshotOptions());
-    if(ticket!==snapshotTicket)return;snapshotData=result;$("snapshot-preview").src=result.preview;$("snapshot-preview").hidden=false;$("snapshot-save").disabled=false;
-  }catch(error){if(ticket===snapshotTicket)$("snapshot-result").textContent=error.message;}
+    scene=views.captureScene();
+    const {width,height}=StructureSnapshot.dimensions(views,options.dpi,scene);
+    const mib=Math.ceil(width*height*4/1024**2);
+    result.textContent=mib>=128?'大图 '+width+'×'+height+'，单个 RGBA 缓冲约 '+mib+' MiB。':'';
+  }catch(error){views.releaseExport();result.textContent=error.message;return;}
+  afterPaint(async()=>{
+    if(ticket!==snapshotTicket||!$("snapshot-dialog").open)return;
+    try {
+      const image=await StructureSnapshot.capture(views,options,scene);
+      if(ticket!==snapshotTicket||!$("snapshot-dialog").open)return;
+      snapshotData={bytes:image.bytes,mime:image.mime,url:URL.createObjectURL(image.preview)};
+      $("snapshot-preview").src=snapshotData.url;
+      $("snapshot-preview").hidden=false;
+      $("snapshot-save").disabled=false;
+    } catch(error) {
+      if(ticket!==snapshotTicket)return;
+      views.releaseExport();
+      result.textContent=error instanceof RangeError||error instanceof DOMException?
+        '无法创建快照画布，请降低 DPI 或缩小视图。':error.message;
+    }
+  });
 }
 $("snapshot").onclick=async()=>{
   if(!views||!doc)return;stop();$("snapshot-name").value=$("filename").textContent.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N}_ .()\-]/gu,'_')+'-frame-'+(frameIndex+1);
-  snapshotData=null;$("snapshot-save").disabled=true;$("snapshot-preview").hidden=true;
   $("snapshot-legend").parentElement.hidden=!StructureSnapshot.hasScale(views.scene);
   $("snapshot-dialog").showModal();
-  $("snapshot-result").textContent='';afterPaint(refreshSnapshot);
+  refreshSnapshot();
 };
 for(const id of ["snapshot-format","snapshot-dpi","snapshot-transparent","snapshot-crop","snapshot-legend"])$(id).onchange=()=>{
-  snapshotData=null;$("snapshot-save").disabled=true;
   $("snapshot-transparent").disabled=$("snapshot-format").value!=='png';
-  $("snapshot-transparent").parentElement.hidden=$("snapshot-transparent").disabled;afterPaint(refreshSnapshot);
+  $("snapshot-transparent").parentElement.hidden=$("snapshot-transparent").disabled;refreshSnapshot();
 };
-$("snapshot-close").onclick=()=>{$("snapshot-dialog").close();++snapshotTicket;};
+$("snapshot-close").onclick=()=>{$("snapshot-dialog").close();clearSnapshot();};
+$("snapshot-dialog").addEventListener('close',()=>{if(!$("snapshot-dialog").open)clearSnapshot();});
 $("snapshot-save").onclick = () => {
   if (!snapshotData) return;
   const format = $("snapshot-format").value;

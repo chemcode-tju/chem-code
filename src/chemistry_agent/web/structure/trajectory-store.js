@@ -3,6 +3,18 @@
   'use strict';
   class IncompleteStructureFrame extends Error {}
   const pause=delay=>new Promise(resolve=>setTimeout(resolve,delay));
+  // Never launch a full scan just to answer a position request. The final
+  // count describes complete frames inside the file's opening boundary.
+  function frameCounts(store){
+    const complete=store.complete===true;
+    const counts={framesIndexed:store.count,indexComplete:complete,totalFrames:complete?store.count:null};
+    if(!complete)counts.indexHint='Partial index. The final frame count is unknown.';
+    else if(store.source?.incompleteGzip||store.source?.incompleteTail){
+      counts.incompleteTail=true;
+      counts.indexWarning='Incomplete trajectory tail. Only complete frames in this snapshot were counted.';
+    }
+    return counts;
+  }
   function addSimulationStep(source,step) {
     const steps=source.simulationSteps??=[];
     if(steps.length&&step<=steps.at(-1))source.segmentStart=steps.length;
@@ -141,12 +153,13 @@
       const wanted=targets.slice(missing);
       const ready=new Map();
       this.prefetchTargets=new Map(wanted.map(target=>[target,new Promise(resolve=>ready.set(target,resolve))]));
-      this.prefetchTask=Promise.resolve().then(()=>this.source.readMany(step<0?wanted.slice().reverse():wanted,(target,text)=>{
+      this.releasePrefetch=()=>{for(const resolve of ready.values())resolve();ready.clear();};
+      this.prefetchTask=Promise.resolve().then(()=>!this.disposed&&this.source.readMany(step<0?wanted.slice().reverse():wanted,(target,text)=>{
         if(!this.disposed && !this.cache.has(target))this.put(target,text,false);
         ready.get(target)?.();
       })).catch(()=>{/* Foreground reads report failures and may retry. */})
         .finally(()=>{
-          for(const resolve of ready.values())resolve();
+          this.releasePrefetch();this.releasePrefetch=null;
           this.prefetchTask=null;
           this.prefetchTargets=null;
         });
@@ -161,7 +174,14 @@
         await this.advance();if(!this.disposed)onProgress();
       }
     }
-    dispose(){this.disposed=true;this.cache.clear();this.bytes=0;this.source.dispose?.();}
+    dispose(){
+      if(this.disposed)return;
+      this.disposed=true;
+      this.releasePrefetch?.();
+      this.prefetchTargets=null;
+      this.pending.clear();this.cache.clear();this.bytes=0;
+      this.source.dispose?.();
+    }
   }
   class HostSource {
     constructor(call,batch) {
@@ -171,6 +191,8 @@
     accept(batch) {
       if(!Array.isArray(batch.offsets)||!Number.isSafeInteger(batch.nextOffset)||batch.nextOffset<this.offset||(!batch.eof&&batch.nextOffset===this.offset))throw Error('分段读取返回无效数据');
       this.offsets.push(...batch.offsets);this.offset=batch.nextOffset;this.complete=batch.eof;
+      if(this.complete&&batch.incompleteTail===true)this.incompleteTail=true;
+      if(this.complete&&batch.incompleteGzip===true)this.incompleteGzip=true;
       this.binary=Number.isSafeInteger(batch.totalFrames);
       this.count=this.binary?batch.totalFrames:this.offsets.length;
       if(this.binary)this.complete=true;
@@ -182,9 +204,10 @@
   // not JS characters, including CRLF and multibyte comments.
   class ByteLines {
     constructor(file,chunkSize=65536){this.file=file;this.chunkSize=chunkSize;this.offset=0;this.buffer=new Uint8Array();this.cursor=0;this.decoder=new TextDecoder();}
-    async skipRows(count, checkBlank=true) {
+    async skipRows(count, checkBlank=true, minimumColumns=0) {
       // Index coordinates as bytes. Decode only requested frames.
-      let nonblank=false;
+      let nonblank=false,columns=0,inField=false;
+      const checkTail=this.file.frozen&&minimumColumns>0;
       rows: while(count>0) {
         if(this.cursor===this.buffer.length) {
           if(this.offset>=this.file.size)throw new IncompleteStructureFrame('轨迹末尾存在不完整帧');
@@ -192,12 +215,23 @@
         }
         const end=this.buffer.indexOf(10,this.cursor);
         const stop=end<0?this.buffer.length:end;
+        // A snapshot may end halfway through the last atom rather than
+        // between rows. Count fields without buffering very long records.
+        if(checkTail && count===1 && columns<minimumColumns) {
+          for(let i=this.cursor;i<stop && columns<minimumColumns;i++){
+            const byte=this.buffer[i],field=byte!==32&&(byte<9||byte>13);
+            if(field&&!inField)columns++;
+            inField=field;
+          }
+        }
         if(checkBlank && !nonblank) {
           for(let i=this.cursor;i<stop;i++){
             const byte=this.buffer[i];
             if(byte>=128){
               // Preserve Unicode whitespace handling without decoding ordinary coordinates.
-              if(!(await this.next()).text.trim())throw new IncompleteStructureFrame('轨迹末尾存在不完整帧');
+              const line=(await this.next()).text.trim();
+              if(!line || (checkTail && count===1 && this.offset===this.file.size && line.split(/\s+/,minimumColumns).length<minimumColumns))
+                throw new IncompleteStructureFrame('轨迹末尾存在不完整帧');
               count--;continue rows;
             }
             if(byte!==32 && (byte<9 || byte>13)){nonblank=true;break;}
@@ -206,6 +240,8 @@
         const next=stop+(end>=0?1:0);
         this.offset+=next-this.cursor;this.cursor=next;
         if(end>=0 || this.offset===this.file.size) {
+          if(checkTail && count===1 && this.offset===this.file.size && columns<minimumColumns)
+            throw new IncompleteStructureFrame('轨迹末尾存在不完整帧');
           if(checkBlank && !nonblank)throw new IncompleteStructureFrame('轨迹末尾存在不完整帧');
           nonblank=false;count--;
         }
@@ -277,7 +313,7 @@
           count=Number(row.text);if(!Number.isSafeInteger(count)||count<1||count>1000000)throw Error('原子数必须在 1–1000000 范围内');
           await this.required();
         }
-        await this.lines.skipRows(count);
+        await this.lines.skipRows(count,true,this.vasp?3:4);
         if(this.vasp) {
           this.frameHeaders.push(this.header);
           const configuration=/configuration\s*=\s*(\d+)/i.exec(row.text);
@@ -291,8 +327,9 @@
         if(this.lines.offset-initial>=1048576||now()-started>=8)break;
       }
       } catch (error) {
-        if (!(error instanceof IncompleteStructureFrame) || !this.file.frozen || !(this.count || this.resumed)) throw error;
-        this.complete = true;
+        if (!(error instanceof IncompleteStructureFrame) || !this.file.frozen ||
+            !(this.count || this.resumed) || this.lines.offset!==this.file.size) throw error;
+        this.complete = true;this.incompleteTail = true;
       }
     }
     async read(index) {
@@ -343,6 +380,6 @@
     return store;
   }
   function host(name,call,batch,options) {const store=new FrameStore(name,new HostSource(call,batch),options);store.put(0,batch.text);return store;}
-  const api={IncompleteStructureFrame,FrameStore,HostSource,LocalSource,ByteLines,local,host,textBatch,addSimulationStep};
+  const api={IncompleteStructureFrame,FrameStore,HostSource,LocalSource,ByteLines,local,host,textBatch,addSimulationStep,frameCounts};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StructureTrajectory=api;
 })(typeof window!=='undefined'?window:globalThis);

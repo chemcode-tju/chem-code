@@ -5,6 +5,76 @@ import vm from 'node:vm';
 
 const viewer = new URL('../src/chemistry_agent/web/structure/', import.meta.url);
 
+function navigationFixture() {
+  const app=readFileSync(new URL('app.js',viewer),'utf8');
+  const errors=[],positions=[];
+  const context=vm.createContext({
+    doc:{count:4,complete:true,source:{},async get(){return {frame:{atoms:[]}};}},
+    readGeneration:1,frameIndex:0,frameData:{atoms:[]},navigationTask:null,navigationTarget:null,
+    playbackGeneration:0,selection:[],displayState:{transition(){}},StructureSelection:{remap:()=>[]},
+    drift:null,activeRecord:null,$:()=>({open:false}),stop(){},render(){},status(message){if(message)errors.push(message);},
+    CustomEvent:class {constructor(type,{detail}){this.detail=detail;}},
+    window:{dispatchEvent(event){positions.push(event.detail.frameIndex);}},
+  });
+  vm.runInContext(app.slice(app.indexOf('async function go('),app.indexOf('function setExportAvailable(')),context);
+  vm.runInContext(app.slice(app.indexOf('async function resolveStructureSelection('),app.indexOf('$("open-empty").onclick')),context);
+  return {context,errors,positions};
+}
+
+test('rapid scrubbing survives an obsolete failed frame read without dropping the newest request',async()=>{
+  const {context,errors,positions}=navigationFixture();
+  let rejectFirst;
+  const get=context.doc.get;
+  context.doc.get=index=>index===1?new Promise((_,reject)=>{rejectFirst=reject;}):get(index);
+  const reads=[context.go(1),context.go(2),context.go(3)];
+  rejectFirst(Error('obsolete read failed'));
+  await Promise.all(reads);
+  assert.deepEqual(positions,[3]);assert.equal(context.frameIndex,3);assert.deepEqual(errors,[]);
+  context.doc.get=async()=>{throw Error('current read failed');};
+  await context.go(1);
+  assert.deepEqual(errors,['current read failed']);assert.equal(context.frameIndex,3);
+});
+
+test('a delayed step lookup cannot replace a newer explicit frame',async()=>{
+  const {context,positions}=navigationFixture();
+  let resolve;
+  context.doc.findIonicStep=()=>new Promise(done=>{resolve=done;});
+  const previous=context.seekStructure({ionicStep:1});
+  await context.seekStructure({frameIndex:3});
+  resolve(1);
+  await previous;
+  assert.equal(context.frameIndex,3);assert.deepEqual(positions,[3]);
+});
+
+test('a closed document stops indexing an unavailable frame instead of spinning on advance',async()=>{
+  const {context}=navigationFixture();
+  const store={count:1,complete:false,async advance(){
+    if(this.disposed)throw Error('second call would spin on a disposed index');
+    this.disposed=true;
+  }};
+  await assert.rejects(context.resolveStructureSelection(store,{frameIndex:2}),/关闭|切换/);
+  await assert.rejects(context.resolveStructureSelection(context.doc,{frameIndex:-1}),/范围|写入/);
+});
+
+test('disposing a store immediately releases a pending prefetch waiter',async()=>{
+  const context=vm.createContext({});
+  vm.runInContext(readFileSync(new URL('trajectory-store.js',viewer),'utf8'),context);
+  let release,disposals=0;
+  const store=new context.StructureTrajectory.FrameStore('synthetic.xyz',{
+    count:2,complete:true,
+    readMany:()=>new Promise(done=>{release=done;}),
+    dispose(){disposals++;},
+  });
+  const loading=store.prefetch(0,1),waiting=store.get(1);
+  await Promise.resolve();
+  store.dispose();store.dispose();
+  try{
+    const result=await Promise.race([waiting.catch(error=>error.message),new Promise(done=>setImmediate(()=>done('still waiting')))]);
+    assert.match(result,/关闭/);
+    assert.equal(disposals,1);
+  }finally{release();await loading;}
+});
+
 test('one slow animation tick advances only the configured stride', async () => {
   const app = readFileSync(new URL('app.js', viewer), 'utf8');
   const visited = [];
@@ -190,7 +260,9 @@ test('remote XDATCAR indexes without streaming coordinates and seeks using the l
       const offset = Number(params.get('offset'));
       const length = Number(params.get('length'));
       requests.push({offset,length,index:params.has('index'),snapshot:params.get('snapshot')});
-      if(!params.has('index'))return new Response(bytes.subarray(offset,offset+length));
+      if(!params.has('index'))return new Response(bytes.subarray(offset,offset+length),{
+        headers:{'X-Trajectory-Size':String(bytes.length),'X-Trajectory-Snapshot':'frozen'},
+      });
       const first = params.get('first') === 'true';
       return Response.json({
         snapshot:'frozen', size:bytes.length, headerOffset:first?0:b,
@@ -223,7 +295,8 @@ for (const afterFirst of [false,true]) {
     const header = cell => `Cu\n1\n${cell} 0 0\n0 2 0\n0 0 2\nCu\n1\n`;
     const frame = (step, padding='') => `Direct configuration= ${step}\n0.5 0 0${padding}\n`;
     const indexed = afterFirst ? header(2)+frame(2) : '';
-    const bytes = Buffer.from(indexed+header(6)+frame(1, ' '.repeat(8*1024**2))+frame(2));
+    const tail='Direct configuration= 3\n'+(afterFirst?'0 0':'');
+    const bytes = Buffer.from(indexed+header(6)+frame(1, ' '.repeat(8*1024**2))+frame(2)+tail);
     const requests = [];
     const context = vm.createContext({
       URL, Blob, TextDecoder, location:{origin:'http://localhost'},
@@ -232,7 +305,9 @@ for (const afterFirst of [false,true]) {
         const start=Number(query.get('offset')), length=Number(query.get('length'));
         assert.equal(query.get('snapshot'), requests.length ? 'frozen' : null);
         requests.push({start,length,index:query.has('index')});
-        if (!query.has('index')) return new Response(bytes.subarray(start,start+length));
+        if (!query.has('index')) return new Response(bytes.subarray(start,start+length),{
+          headers:{'X-Trajectory-Size':String(bytes.length),'X-Trajectory-Snapshot':'frozen'},
+        });
         const batch={snapshot:'frozen',size:bytes.length,nextOffset:indexed.length,headerOffset:0};
         if (afterFirst && query.get('first')==='true') {
           return Response.json({...batch,spans:[[header(2).length,indexed.length,0,header(2).length,2]],text:indexed});
@@ -247,6 +322,7 @@ for (const afterFirst of [false,true]) {
     const store=await adapter.openIndexed();
     assert.equal((await store.get(0)).frame.atoms[0].x,afterFirst?1:3);
     assert.equal(await store.findIonicStep(2),afterFirst?2:1);
+    assert.equal(store.source.incompleteTail,true);
     for (const index of [afterFirst?1:0,store.count-1]) {
       assert.equal((await store.get(index)).frame.atoms[0].x,3);
     }

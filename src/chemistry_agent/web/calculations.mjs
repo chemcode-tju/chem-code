@@ -199,7 +199,7 @@ export function createCalculations({ api, getSession, isBusy, toast, onConfirmed
     if (kind === 'file') return openAttachment(id, name);
     const base = path(getSession());
     const url = kind === 'artifact' ? `${base}/files/structure/${id}` : kind === 'job' ? `${base}/jobs/${id}/structure.extxyz` : null;
-    if (url) return viewer.open(name, () => getFileBlob(url));
+    if (url) return viewer.open(name, options => getFileBlob(url, options));
   }
   document.addEventListener('click', event => {
     const target = event.target.closest('button[data-open-kind]');
@@ -268,7 +268,7 @@ export function createCalculations({ api, getSession, isBusy, toast, onConfirmed
     if (isBusy() || pending) return;
     if (target.dataset.stepOutput) {
       const url = path(getSession())+'/jobs/'+encodeURIComponent(target.dataset.parentJob)+'/steps/'+encodeURIComponent(target.dataset.stepOutput)+'/structure.extxyz';
-      return viewer.open("optimized-step.extxyz",()=>getFileBlob(url));
+      return viewer.open("optimized-step.extxyz",options=>getFileBlob(url,options));
     }
     if (target.dataset.reviseStep) {
       const id = target.closest("[data-task]").dataset.task;

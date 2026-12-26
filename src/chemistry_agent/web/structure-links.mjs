@@ -27,10 +27,19 @@ export function structureButton(kind, id, name, label = '查看结构', iconOnly
 // Only files and file-browser-generated trajectory requests cross this bridge.
 export function createStructureBridge({selectTab,toast,onFrame=()=>{},frame=document.getElementById('structure-viewer-frame')}) {
   let ready=false,generation=0,pending=null,timer,loaded=false,failed=false,queuedSelection=null,navigation=0;
-  let handleError = () => {}, visible = null;
+  let handleError = () => {}, visible = null, intersecting = null, reading;
   function syncVisibility() {
-    if (ready && visible !== null) frame.contentWindow?.postMessage({type:'chem:viewer-visibility', visible}, location.origin);
+    if(!ready || (visible===null && intersecting===null))return;
+    const active=visible!==false&&intersecting!==false&&!globalThis.document?.hidden;
+    frame.contentWindow?.postMessage({type:'chem:viewer-visibility',visible:active},location.origin);
   }
+  // CSS-hidden iframes keep running timers. Cover the shared chat, job and
+  // calculation viewers as well as the individual file tabs.
+  const intersection=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+    intersecting=entries.at(-1).isIntersecting;
+    syncVisibility();
+  }):null;
+  intersection?.observe(frame);
   function dispatch() {
     if(!ready || !pending || !frame.contentWindow)return;
     frame.contentWindow.postMessage({type:'chem:open-structure',...pending},location.origin);
@@ -47,11 +56,12 @@ export function createStructureBridge({selectTab,toast,onFrame=()=>{},frame=docu
     return true;
   }
   const events = new AbortController();
+  globalThis.document?.addEventListener('visibilitychange',syncVisibility,{signal:events.signal});
   window.addEventListener('message', event => {
     if(event.origin!==location.origin || event.source!==frame.contentWindow)return;
     const message=event.data;
     if(message?.type==='chem:viewer-ready'){ready=true;syncVisibility();dispatch();return;}
-    if(message?.requestId!==generation)return;
+    if(message?.requestId!==generation || reading?.signal.aborted)return;
     if(message.type==='chem:viewer-loaded') {
       loaded=true;
       if(queuedSelection){const selection=queuedSelection;queuedSelection=null;seek(selection);}
@@ -65,10 +75,18 @@ export function createStructureBridge({selectTab,toast,onFrame=()=>{},frame=docu
     }
   }, {signal:events.signal});
   return {
-    async open(name,fetchBlob,{selection=null,companions=[],sequence=false,signal,trajectory,onError=()=>{}}={}) {
+    async open(name,fetchBlob,{selection=null,companions=[],sequence=false,signal:owner,trajectory,onError=()=>{}}={}) {
       const version=++generation;
+      reading?.abort();
+      const controller=reading=new AbortController(),{signal}=controller;
       handleError = onError;
       pending=null;queuedSelection=null;loaded=false;failed=false;clearTimeout(timer);
+      signal.addEventListener('abort',()=>{
+        if(version!==generation)return;
+        pending=null;queuedSelection=null;failed=true;clearTimeout(timer);
+      },{once:true});
+      if(owner?.aborted){controller.abort();return;}
+      owner?.addEventListener('abort',()=>controller.abort(),{once:true,signal});
       selectTab('structure');
       try {
         let input;
@@ -76,22 +94,27 @@ export function createStructureBridge({selectTab,toast,onFrame=()=>{},frame=docu
           input = {trajectory, companions:companions.map(item=>new File([item.text],item.name))};
         } else {
           const blob=await fetchBlob({signal});
-          if(version!==generation)return;
+          if(version!==generation||signal.aborted)return;
           if(sequence && (!Array.isArray(blob)||!blob.length||blob.some(item=>!(item instanceof File))))throw Error('路径结构文件无效');
           const file=sequence?blob[0]:blob instanceof File?blob:new File([blob],name,{type:blob.type});
           input = {file,...(sequence?{sequence,files:blob,name}:{}),
             companions:companions.map(item=>new File([item.text],item.name))};
         }
         pending={...input,requestId:version,selection:queuedSelection || selection};queuedSelection=null;
-        timer=setTimeout(()=>{if(version===generation && pending){toast('查看器未就绪，请重新打开结构。');onError();}},15000);
+        timer=setTimeout(()=>{
+          if(version!==generation||!pending)return;
+          controller.abort();
+          toast('查看器未就绪，请重新打开结构。');onError();
+        },15000);
         dispatch();
       }catch(error){if(version===generation && !signal?.aborted){failed=true;toast(error.message);onError();}}
     },
     seek,
     setVisible(value) {visible=value;syncVisibility();},
-    dispose() {events.abort();this.reset();},
+    dispose() {intersection?.disconnect();events.abort();this.reset();},
     reset() {
       generation++;pending=null;queuedSelection=null;loaded=false;failed=false;clearTimeout(timer);ready=false;
+      reading?.abort();reading=null;
       if(frame.hasAttribute('src'))frame.removeAttribute('src');
     },
   };
@@ -115,8 +138,6 @@ export function createStructureDocuments({inspector, toast}) {
       frame.title = `${t('结构查看器')} · ${name}`;
       const bridge = createStructureBridge({frame, toast, selectTab:()=>inspector.select(id)});
       const controller = new AbortController();
-      const intersection = new IntersectionObserver(([item]) => bridge.setVisible(item.isIntersecting));
-      intersection.observe(panel);
       const entry = {id, failed:false, load() {
         entry.failed = false;
         void bridge.open(name, fetchBlob, {signal:controller.signal, trajectory, onError:()=>{entry.failed = true;}});
@@ -125,7 +146,6 @@ export function createStructureDocuments({inspector, toast}) {
       panel.append(frame);
       inspector.registerDocument(id, {label:name, title, panel, dispose() {
         controller.abort();
-        intersection.disconnect();
         bridge.dispose();
         documents.delete(key);
       }});

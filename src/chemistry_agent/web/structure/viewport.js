@@ -630,16 +630,27 @@ class StructureViews {
     this.scene=scene;
     this.render(scene.frame,scene.options,selected,reset);
   }
+  releaseExport() {
+    if(!this.exportView)return;
+    const {pane}=this.exportView;
+    this.exportView=null;
+    pane.element.remove();
+    const gl=pane.viewer.getRenderer().getContext();
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
   exportPane(width, height, capture=this.captureScene()) {
     if (!this.exportView) {
       const element=document.createElement('div');
       element.setAttribute('aria-hidden','true');
       element.style.cssText='position:fixed;left:-20000px;top:0;pointer-events:none';
       element.innerHTML='<div class="view-title"></div><svg class="axis-gizmo"></svg><div class="export-canvas"></div>';
-      document.body.append(element);
       const canvas=element.querySelector('.export-canvas');
       canvas.style.width=width+'px';canvas.style.height=height+'px';
-      const viewer=$3Dmol.createViewer(canvas,{canvas:document.createElement('canvas'),row:0,col:0,rows:1,cols:1,backgroundColor:'#000000',backgroundAlpha:0,antialias:true,orthographic:true,disableFog:true,nomouse:true,manualResize:true});
+      document.body.append(element);
+      let viewer;
+      try {
+        viewer=$3Dmol.createViewer(canvas,{canvas:document.createElement('canvas'),row:0,col:0,rows:1,cols:1,backgroundColor:'#000000',backgroundAlpha:0,antialias:true,orthographic:true,disableFog:true,nomouse:true,manualResize:true});
+      } catch(error) {element.remove();throw error;}
       const pane={element,canvas,viewer,preset:'xz',ready:false};
       const exporter=Object.create(StructureViews.prototype);
       Object.assign(exporter,{panes:[pane],onAtom:()=>{},active:0});

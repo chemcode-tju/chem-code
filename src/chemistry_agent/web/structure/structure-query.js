@@ -12,6 +12,7 @@
   const C=node?require('./context.js'):root.StructureContext;
   const W=node?require('./water-ions.js'):root.StructureWaterIons;
   const D=node?require('./density.js'):root.StructureDensity;
+  const {frameCounts}=node?require('./trajectory-store.js'):root.StructureTrajectory;
   const translate=s=>node?require('./i18n.js').translate(s):root.StructureI18n.translate(s,'en');
   const real=(frame,i)=>frame.atoms[i]&&!frame.atoms[i].virtual;
   const one=i=>i+1;
@@ -122,7 +123,7 @@
     if((spec?.scope==='selected'||spec?.align==='selected')&&(!args.selection&&!hooks.selected||!ids.length))
       throw Error('A selected group requires a non-empty selection.');
     // A streaming/conversion store can use an internal parser name such as preview.extxyz.
-    const meta={name:bounded(hooks.sourceName||store.name),frame:frameNumber,framesIndexed:store.count,indexComplete:store.complete,matched:ids.length};
+    const meta={name:bounded(hooks.sourceName||store.name),frame:frameNumber,...frameCounts(store),matched:ids.length};
     if(!spec)return {...meta,...inspect(frame,ids,args,context)};
     const entries=(items,extra={})=>({...meta,kind,...extra,...page(items,args)});
     if(kind==='sasa'){
@@ -195,6 +196,6 @@
     await hooks.plot?.(result,ids,scope);
     return {...meta,...pack(result,args)};
   }
-  const api={select,query,inspect,pack,describe,alignment,requiredFrames};
+  const api={select,query,inspect,pack,describe,alignment,requiredFrames,frameCounts};
   if(node)module.exports=api;else root.StructureQuery=api;
 })(typeof window!=='undefined'?window:globalThis);

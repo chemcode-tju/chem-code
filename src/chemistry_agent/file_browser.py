@@ -30,7 +30,12 @@ from chemistry_agent.automation.routes import local_service
 from chemistry_agent.automation.ssh_profiles import load_profile, profile_path, shell_profiles
 from chemistry_agent.environments.registry import Environments
 from chemistry_agent.errors import AgentError
-from chemistry_agent.trajectory_index import VASP_HEADER_BYTES, index_vasp, index_xyz, vasp_header
+from chemistry_agent.trajectory_index import (
+    VASP_HEADER_BYTES,
+    index_vasp,
+    index_xyz_batch,
+    vasp_header,
+)
 from chemistry_agent.workspace_files import INTERNAL_FILES, MAX_FILE_BYTES
 
 router = APIRouter(prefix="/api/file-browser", tags=["file browser"])
@@ -1242,13 +1247,9 @@ async def trajectory(
                             index_vasp, data, offset, size, first=first, header=header
                         )
                     else:
-                        spans, cursor = await asyncio.to_thread(
-                            index_xyz, data, offset, size, first=first
+                        batch = await asyncio.to_thread(
+                            index_xyz_batch, data, offset, size, first=first
                         )
-                        batch = {"spans": spans, "nextOffset": cursor}
-                        if first and spans:
-                            text = data[spans[0][0] - offset : spans[0][1] - offset]
-                            batch["text"] = text.decode("utf-8", errors="replace")
                 except ValueError as exc:
                     raise AgentError("browser_trajectory_invalid", str(exc), 422) from exc
                 batch |= {"size": size, "snapshot": snapshot}

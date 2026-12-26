@@ -132,6 +132,7 @@
     finally{
       busy=false;save.disabled=$('animation-fields').disabled=false;
       $('animation-close').textContent='关闭';
+      if(doc===exportDoc)views?.releaseExport();
     }
   };
 })(globalThis);

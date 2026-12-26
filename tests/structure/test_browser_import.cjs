@@ -30,6 +30,45 @@ test('TOP include lookup is limited to unambiguous selected files',async()=>{
   await assert.rejects(open([gro,top(),new File(['#include "molecule.itp"'],'molecule.itp')]),/重复/);
 });
 
+test('repeated TOP molecule templates do not overwrite GRO residue identifiers or merge molecules',async()=>{
+  const atoms='   17MOL     C1    1   0.100   0.200   0.300\n   18MOL     C1    2   0.400   0.500   0.600\n';
+  const file=new File(['sample t= 1.25\n2\n'+atoms+'2 2 2\n'],'test.gro');
+  const {store}=await open([file,top('molecule.itp','2'),itp()]);
+  const {frame}=await store.get(0);
+  assert.deepEqual(frame.atoms.map(atom=>atom.resid),['17','18']);
+  assert.deepEqual(frame.atoms.map(atom=>atom.molecule),['1','2']);
+  assert.equal(frame.info.time_unit,'ps');
+  assert.equal(Number(frame.info.time),1.25);
+  assert.equal(frame.info.source_format,'GROMACS GRO + TOP');
+  assert.deepEqual(frame.atoms.map(atom=>atom.charge),[.3,.3]);
+});
+
+test('a GRO box of all zeroes carries no lattice or periodic image convention',async()=>{
+  const file=new File(['isolated\n1\n    5MOL     C1    1   0.100   0.200   0.300\n0 0 0\n'],'isolated.gro');
+  const {store}=await open(file),{frame}=await store.get(0);
+  assert.equal(frame.cell,null);
+  assert.deepEqual(frame.pbc,[false,false,false]);
+});
+
+test('a partial GRO velocity triplet is not silently discarded',async()=>{
+  const file=new File(['incomplete velocity\n1\n    5MOL     C1    1   0.100   0.200   0.300  1.2345  2.3456\n2 2 2\n'],'incomplete.gro');
+  await assert.rejects(open(file),/速度|不完整/);
+});
+
+test('closing a conversion cancels its in-flight request and prevents stale uploads',async t=>{
+  const controller=new AbortController(),file=new File(['data_crystal'],'crystal.cif');
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    calls.push(url);
+    controller.abort();
+    assert.equal(options.signal?.aborted,true);
+    options.signal.throwIfAborted();
+  });
+  await assert.rejects(open(file,{signal:controller.signal}),{name:'AbortError'});
+  await assert.rejects(open(file,{signal:controller.signal}),{name:'AbortError'});
+  assert.equal(calls.length,1);
+});
+
 test('excessive POSCAR counts fail before allocating element arrays or skipping rows',async()=>{
   const text='bad count\n1\n1 0 0\n0 1 0\n0 0 1\nH C\n999999 2\nDirect\n';
   assert.throws(()=>new StructureParser.StructureDocument('POSCAR',text),/原子数/);
