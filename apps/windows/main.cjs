@@ -90,6 +90,25 @@ function openWebLink(url) {
 }
 
 function protectNavigation(contents) {
+  contents.on("will-prevent-unload", (event) => {
+    // Only a live SSH terminal vetoes closing. Acknowledge it in the owning
+    // window before the local worker (which holds the socket) is asked to stop.
+    const url = contents.getURL();
+    if (!isLocal(url) || !/^\/terminal(?:\/|$)/.test(new URL(url).pathname)) return;
+    const zh = app.getLocale().startsWith("zh");
+    const selected = dialog.showMessageBoxSync(BrowserWindow.fromWebContents(contents), {
+      type: "warning",
+      title: "Chem Code",
+      message: zh ? "断开 SSH 终端？" : "Disconnect the SSH terminal?",
+      detail: zh ? "关闭窗口可能会中断正在运行的交互式命令。"
+        : "Closing this window may interrupt interactive commands.",
+      buttons: zh ? ["取消", "断开连接"] : ["Cancel", "Disconnect"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    // Electron's preventDefault here overrides the renderer's veto.
+    if (selected === 1) event.preventDefault();
+  });
   contents.on("will-navigate", (event) => {
     if (!isLocal(event.url)) {
       event.preventDefault();
@@ -242,7 +261,10 @@ async function run() {
       }
       throw startupFailure;
     }
-    if (existsSync(readyFile) && (await desktopRequest("ready")).text === "ready") break;
+    if (existsSync(readyFile)) {
+      const ready = await desktopRequest("ready");
+      if (ready.code === 200 && ready.text === "ready") break;
+    }
     await delay(150);
   }
   if (Date.now() >= deadline) throw new Error("The local service did not finish starting.");
@@ -258,6 +280,7 @@ async function openWorkspace() {
   opening = true;
   attention?.close();
   const response = await desktopRequest("start");
+  if (quitting) return;
   if (response.code !== 303 || !/^\/(\?session=[a-z0-9-]+)?$/i.test(response.location || "")) {
     throw new Error("The desktop workspace could not be opened.");
   }
@@ -279,6 +302,7 @@ async function openWorkspace() {
     httpOnly: true,
     sameSite: "strict",
   });
+  if (quitting) return;
   window = new BrowserWindow({
     title: "Chem Code",
     width: 1280,
@@ -314,8 +338,13 @@ if (!app.requestSingleInstanceLock({ monitorWake })) {
     }
   });
   app.on("window-all-closed", () => app.quit());
-  app.on("before-quit", (event) => {
-    if (quitting) return;
+  // will-quit runs only after all windows have accepted the close. If a terminal
+  // vetoes the quit, it must retain its worker and its established connection.
+  app.on("will-quit", (event) => {
+    if (quitting) {
+      if (worker && worker.exitCode === null && worker.signalCode === null) event.preventDefault();
+      return;
+    }
     quitting = true;
     if (!worker || worker.exitCode !== null || worker.signalCode !== null) {
       removeHandshake();
