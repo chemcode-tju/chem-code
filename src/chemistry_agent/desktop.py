@@ -1,8 +1,7 @@
-"""Run the private loopback service owned by the macOS application."""
+"""Run the private loopback service owned by the desktop application."""
 
 import asyncio
 import os
-import signal
 import socket
 import sys
 from pathlib import Path
@@ -33,7 +32,9 @@ class DesktopSettings(Settings):
     """Only explicit desktop settings can decide what workspace and credentials to use."""
 
     @property
-    def monitor_folder(self) -> Path:
+    def monitor_folder(self) -> Path | None:
+        if os.name == "nt":
+            return None
         return self.database_path.parent / "monitor-assistant"
 
     @classmethod
@@ -52,10 +53,15 @@ def workspace_settings(root: Path, port: int) -> DesktopSettings:
     root = root.resolve()
     if any(part.casefold() == "archive" for part in root.parts):
         raise ValueError("Choose a private workspace outside the archive directory.")
+    if os.name == "nt":
+        appdata = Path(os.environ["LOCALAPPDATA"]).resolve()
+        if root == appdata or not root.is_relative_to(appdata):
+            raise ValueError("Choose a workspace under this Windows account's Local AppData.")
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    info = root.stat()
-    if info.st_uid != os.getuid() or info.st_mode & 0o077:
-        raise ValueError("Chem Code requires a workspace directory private to this macOS account.")
+    if os.name != "nt":
+        info = root.stat()
+        if info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError("Chem Code requires a workspace directory private to this account.")
     return DesktopSettings(
         _env_file=None,
         host=HOST,
@@ -197,7 +203,8 @@ class DesktopAccess:
 
 
 def main() -> None:
-    os.umask(0o077)
+    if os.name != "nt":
+        os.umask(0o077)
     root = Path(os.environ["CHEM_CODE_DESKTOP_DATA"]).resolve()
     os.environ.pop("CODEX_HOME", None)
     token = os.environ.pop("CHEM_CODE_DESKTOP_TOKEN")
@@ -208,12 +215,6 @@ def main() -> None:
     wake = DesktopWake.admit(settings) if background else None
     if background and not wake:
         return
-
-    # The native parent holds this pipe open. A crash or Force Quit closes it.
-    def follow_parent() -> None:
-        while os.read(sys.stdin.fileno(), 1024):
-            pass
-        os.kill(os.getpid(), signal.SIGTERM)
 
     with socket.create_server((HOST, port)) as server_socket:
         mcp_token_file = root / "knowledge-mcp.token"
@@ -231,8 +232,26 @@ def main() -> None:
         )
         # Let the native parent confirm which process owns the port before sending its token.
         ready_file.touch(exist_ok=False)
-        Thread(target=follow_parent, daemon=True).start()
-        asyncio.run(uvicorn.Server(config).serve(sockets=[server_socket]))
+        asyncio.run(serve_until_parent_exits(uvicorn.Server(config), server_socket))
+
+
+async def serve_until_parent_exits(server: uvicorn.Server, server_socket: socket.socket) -> None:
+    loop = asyncio.get_running_loop()
+
+    def shutdown() -> None:
+        server.should_exit = True
+
+    def follow_parent() -> None:
+        # The desktop shell holds stdin open, including during startup.
+        try:
+            while os.read(sys.stdin.fileno(), 1024):
+                pass
+        finally:
+            if not loop.is_closed():
+                loop.call_soon_threadsafe(shutdown)
+
+    Thread(target=follow_parent, daemon=True).start()
+    await server.serve(sockets=[server_socket])
 
 
 if __name__ == "__main__":

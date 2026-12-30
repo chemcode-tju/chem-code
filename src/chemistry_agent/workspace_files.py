@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import os
 import stat
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Request
@@ -67,7 +67,7 @@ class WorkspaceFiles:
         self.store, self.root = store, root.resolve()
         self.lock = asyncio.Lock()
         self.locations: dict[str, Path] = {}
-        self.origins: dict[str, tuple[str, Path]] = {}
+        self.origins: dict[str, tuple[str, Path | PurePosixPath]] = {}
         self.sync_remote = None
 
     async def initialize(self) -> None:
@@ -167,9 +167,13 @@ class WorkspaceFiles:
         """Copy original bytes once; never serve a mutable source path to the browser."""
         digest, size, prefix = hashlib.sha256(), 0, b""
         target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        descriptor = os.open(
-            source, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-        )
+        if os.name == "nt":
+            from chemistry_agent.windows_files import open_regular_file, pinned_directory
+
+            with pinned_directory(source.parent):
+                descriptor = open_regular_file(source)
+        else:
+            descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(descriptor, "rb") as reader, target.open("xb") as writer:
             before = os.fstat(reader.fileno())
             if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_FILE_BYTES:

@@ -220,7 +220,9 @@ async def test_owner_and_cross_origin_protection(settings_factory):
         )
 
 
-def test_compaction_and_tool_rounds_keep_request_model_snapshot(settings_factory, monkeypatch):
+def test_compaction_and_tool_rounds_keep_request_model_snapshot(
+    settings_factory, sample_tool, monkeypatch
+):
     seen = []
     app = None
 
@@ -239,7 +241,7 @@ def test_compaction_and_tool_rounds_keep_request_model_snapshot(settings_factory
                         "id": "tool-1",
                         "type": "function",
                         "function": {
-                            "name": "molecular_properties",
+                            "name": "lookup_sample",
                             "arguments": '{"smiles":"CCO"}',
                         },
                     }

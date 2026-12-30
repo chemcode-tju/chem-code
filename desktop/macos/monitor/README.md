@@ -22,7 +22,7 @@
 
 批次自动接续需要 1.2 或更高版本的监控助手。升级 Chem Code 后，请在「前往」菜单更新独立助手，以便退出桌面端后仍能按批次唤醒。
 
-在 Apple Silicon Mac（macOS 14 或更高版本）上，将 Chem Code 放入 `/Applications`，打开后选择「前往 → 安装监控助手…」。以后覆盖安装新版 Chem Code 后，选择「前往 → 更新监控助手…」。只有点击并确认时才会安装或更新独立助手，无需安装 Xcode、Python 或下载源码。
+在 Apple Silicon 或 Intel Mac（macOS 14 或更高版本）上，将 Chem Code 放入 `/Applications`，打开后选择「前往 → 安装监控助手…」。以后覆盖安装新版 Chem Code 后，选择「前往 → 更新监控助手…」。只有点击并确认时才会安装或更新独立助手，无需安装 Xcode、Python 或下载源码。
 
 首次安装会将助手放入当前用户的「应用程序」，注册 `~/Library/LaunchAgents/org.chemcode.monitor.plist`，默认登录时启动。首次不选服务器。先在 Chem Code 的「服务器与环境」启用可通过本机 OpenSSH 免交互登录的别名，确认主机密钥已受信任、远端有 Python 3、`squeue` 和 `sacct`，再在助手菜单选择服务器。当前不支持 HTTP Runner 和应用托管的 SSH 凭据。
 
@@ -48,7 +48,7 @@
 
 ```sh
 mkdir -p output/menu-monitor
-xcrun clang -fobjc-arc -fmodules -O2 -Wall -Werror -arch arm64 \
+xcrun clang -fobjc-arc -fmodules -O2 -Wall -Werror -arch "$(uname -m)" \
   -mmacosx-version-min=14.0 -framework AppKit desktop/macos/monitor/MonitorState.m \
   tests/macos/monitor.m -o output/menu-monitor/monitor-tests
 output/menu-monitor/monitor-tests

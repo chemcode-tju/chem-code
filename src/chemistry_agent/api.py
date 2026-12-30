@@ -300,7 +300,7 @@ def create_app(
         title="Chem Code",
         version=__version__,
         lifespan=lifespan,
-        description="化学研究助手：ChatGPT 账号登录或自选模型 API + LangGraph + RDKit。",
+        description="Chem Code 计算化学与材料研究工作空间。",
     )
     app.state.web_directory = web_directory
     app.mount("/assets", StaticFiles(directory=web_directory), name="assets")

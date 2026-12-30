@@ -50,7 +50,7 @@ class FakeCodex:
                             "threadId": "external-thread",
                             "turnId": "turn1",
                             "callId": "tool1",
-                            "tool": "molecular_properties",
+                            "tool": "lookup_sample",
                             "arguments": {"smiles": "CO"},
                         },
                     }
@@ -82,7 +82,7 @@ class FakeCodex:
 
 
 @pytest.fixture
-def fake_codex(monkeypatch):
+def fake_codex(monkeypatch, sample_tool):
     FakeCodex.requests, FakeCodex.replies, FakeCodex.starts = [], [], 0
     FakeCodex.failure = False
     original = CodexBackend.__init__
@@ -118,7 +118,7 @@ async def test_follow_review_denies_commands_tools_and_keeps_normal_turns_unchan
         assert params["config"]["mcp_servers"] == {}
         assert params["model"] == "test-model"
         result = await registry.execute(ToolCall(
-            id="test", type="function", function={"name": "molecular_properties", "arguments": "{}"}
+            id="test", type="function", function={"name": "lookup_sample", "arguments": "{}"}
         ))
         assert not result.success and result.result["error"] == "review_only"
     finally:
@@ -428,10 +428,12 @@ async def test_native_approval_roundtrip(settings_factory, fake_codex):
 
 @pytest.mark.asyncio
 async def test_chem_tool_approval_prevents_denied_effect(settings_factory):
+    from sample_tools import SampleInput
+
     from chemistry_agent.backends.approvals import ApprovalBroker, current_tool_approval
     from chemistry_agent.provider import ToolCall
     from chemistry_agent.store import Store
-    from chemistry_agent.tools import MoleculeInput, Tool, ToolContext, ToolRegistry
+    from chemistry_agent.tools import Tool, ToolContext, ToolRegistry
 
     store = await Store.open(settings_factory().database_path)
     broker = ApprovalBroker(store)
@@ -443,7 +445,7 @@ async def test_chem_tool_approval_prevents_denied_effect(settings_factory):
             Tool(
                 "write_test",
                 "test",
-                MoleculeInput,
+                SampleInput,
                 lambda args, context: effects.append(args.smiles),
                 contextual=True,
             )

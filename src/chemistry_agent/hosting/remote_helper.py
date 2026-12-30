@@ -1,12 +1,12 @@
 """Stdlib-only SSH bootstrap. One JSON envelope precedes the native protocol stream."""
 
-import fcntl
 import json
 import os
 import re
 import selectors
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -100,7 +100,7 @@ def discover() -> dict:
         path = _discover_executable(executable, prefer_newest=(backend == "codex"))
         if path:
             agents.append({"backend": backend, "name": name, "executable": path})
-    return {"agents": agents, "home": str(Path.home()), "hostname": os.uname().nodename}
+    return {"agents": agents, "home": str(Path.home()), "hostname": socket.gethostname()}
 
 
 def output_manifest(request: dict) -> dict:
@@ -199,6 +199,8 @@ def prepare(request: dict) -> dict:
 
 
 def native(request: dict) -> None:
+    import fcntl
+
     """Keep the remote writer lock until its child has exited, including SSH EOF."""
     info = prepare(request)
     with (Path(info["home"]) / "platform-writer.lock").open("a+") as lock:

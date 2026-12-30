@@ -1,4 +1,4 @@
-"""Check the built Linux image, account isolation, RDKit and volume persistence locally."""
+"""Check Linux account isolation, tool registration and volume persistence."""
 
 import argparse
 import json
@@ -120,11 +120,9 @@ def main():
             session = alice.post("/sessions", json={"title": "乙醇分子研究"}).json()
             assert bob.get("/sessions").json() == []
             assert bob.get("/sessions/" + session["id"]).status_code == 404
-            result = alice.post(
-                "/tools/molecular_properties/invoke", json={"arguments": {"smiles": "CCO"}}
-            )
-            assert result.status_code == 200, result.text
-            assert result.json()["result"]["formula"] == "C2H6O"
+            tools = alice.get("/tools")
+            assert tools.status_code == 200, tools.text
+            assert any(row["function"]["name"] == "ask_user_question" for row in tools.json())
             assert alice.get("/health").json()["model_configured"] is False
             docker(
                 "exec",
@@ -160,7 +158,7 @@ def main():
             "checks": [
                 "login",
                 "account_isolation",
-                "rdkit_linux",
+                "tool_registration",
                 "non_root_readonly",
                 "tokenizer",
                 "replacement_container_persistence",

@@ -157,13 +157,13 @@ def test_folded_turn_keeps_latest_complete_pair_and_original_messages(tmp_path):
 
 @pytest.mark.parametrize("interrupt_tool", [False, True])
 async def test_restart_after_tool_boundary_never_reexecutes_tool(
-    settings_factory, monkeypatch, interrupt_tool
+    settings_factory, sample_tool, monkeypatch, interrupt_tool
 ):
-    import chemistry_agent.tools as registry
+    import sample_tools as registry
 
     called = 0
     paused = asyncio.Event()
-    original = registry.molecular_properties
+    original = registry.lookup_sample
 
     async def effect(args):
         nonlocal called
@@ -173,7 +173,7 @@ async def test_restart_after_tool_boundary_never_reexecutes_tool(
             await asyncio.Event().wait()
         return original(args)
 
-    monkeypatch.setattr(registry, "molecular_properties", effect)
+    monkeypatch.setattr(registry, "lookup_sample", effect)
     settings = settings_factory()
 
     async def first(request):
@@ -217,7 +217,9 @@ async def test_restart_after_tool_boundary_never_reexecutes_tool(
         ).status_code == 404
 
 
-async def test_transient_failure_before_first_text_retries_inference_not_tool(settings_factory):
+async def test_transient_failure_before_first_text_retries_inference_not_tool(
+    settings_factory, sample_tool
+):
     received_roles = []
 
     def provider(request):
@@ -254,20 +256,20 @@ async def test_transient_failure_before_first_text_retries_inference_not_tool(se
 
 
 async def test_public_steps_survive_tool_start_next_model_and_reconnection(
-    settings_factory, monkeypatch
+    settings_factory, sample_tool, monkeypatch
 ):
-    import chemistry_agent.tools as registry
+    import sample_tools as registry
 
     started, release = asyncio.Event(), asyncio.Event()
     second_model, finish = asyncio.Event(), asyncio.Event()
-    original = registry.molecular_properties
+    original = registry.lookup_sample
 
     async def effect(args):
         started.set()
         await release.wait()
         return original(args)
 
-    monkeypatch.setattr(registry, "molecular_properties", effect)
+    monkeypatch.setattr(registry, "lookup_sample", effect)
 
     async def provider(request):
         if json.loads(request.content)["messages"][-1]["role"] == "tool":

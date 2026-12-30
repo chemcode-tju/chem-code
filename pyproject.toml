@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "zotero-chemistry-agent"
-version = "0.1.0"
-description = "A local chemistry agent powered by DeepSeek, LangGraph, and RDKit."
+version = "0.2.0"
+description = "Local research workspace for computational chemistry and materials science."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -19,7 +19,6 @@ dependencies = [
   "pydantic-settings>=2.6,<3",
   "PyYAML>=6,<7",
   "PyJWT[crypto]>=2.10,<3",
-  "rdkit>=2024.9",
   "tokenizers>=0.22,<1",
   "uvicorn>=0.30,<1",
 ]

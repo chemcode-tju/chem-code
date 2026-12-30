@@ -6,7 +6,7 @@ import json
 import stat
 from contextlib import AsyncExitStack, asynccontextmanager
 from contextvars import ContextVar
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
 from chemistry_agent.errors import AgentError
@@ -100,14 +100,14 @@ class RemoteNative:
     async def materialize_skill(self, identifier: str, source: Path) -> str:
         from chemistry_agent.knowledge.plugins import files
 
-        target = Path(self.workspace) / ".chem-skills" / identifier
+        target = PurePosixPath(self.workspace) / ".chem-skills" / identifier
         async with self.ssh.start_sftp_client() as sftp:
             await sftp.makedirs(str(target), exist_ok=True)
-            actual_root = Path(await sftp.realpath(self.workspace))
+            actual_root = PurePosixPath(await sftp.realpath(self.workspace))
             for path in await asyncio.to_thread(lambda: list(files(source))):
-                destination = target / path.relative_to(source)
+                destination = target.joinpath(*path.relative_to(source).parts)
                 await sftp.makedirs(str(destination.parent), exist_ok=True)
-                actual_parent = Path(await sftp.realpath(str(destination.parent)))
+                actual_parent = PurePosixPath(await sftp.realpath(str(destination.parent)))
                 if not actual_parent.is_relative_to(actual_root):
                     raise AgentError("skill_path_invalid", "远端 Skill 目录包含外部链接。", 422)
                 if await sftp.lexists(str(destination)):
@@ -116,13 +116,23 @@ class RemoteNative:
         return str(target)
 
     async def bridge(self, bridge) -> dict:
-        from chemistry_agent.backends.mcp_bridge import main
+        from chemistry_agent.backends.mcp_bridge import connect, main
 
         # SSH stream-local forwarding is turn-scoped, authenticated, and never public TCP.
         remote_socket = f"/tmp/chem-{uuid4().hex}.sock"
-        self.forward = await self.ssh.forward_remote_path(remote_socket, str(bridge.path))
+        if bridge.port is None:
+            self.forward = await self.ssh.forward_remote_path(remote_socket, str(bridge.path))
+        else:
+            self.forward = await self.ssh.forward_remote_path_to_port(
+                remote_socket, "127.0.0.1", bridge.port
+            )
         self.stack.push_async_callback(self.close_forward, remote_socket)
-        code = "import os,json,socket,sys\n" + inspect.getsource(main) + "\nmain()\n"
+        code = "\n".join((
+            "import os,json,socket,sys",
+            inspect.getsource(connect),
+            inspect.getsource(main),
+            "main()",
+        ))
         return {
             "name": bridge.name,
             "command": self.python,
@@ -146,14 +156,14 @@ class RemoteNative:
     async def sync_outputs(self, paths: list[str]) -> list[str]:
         from chemistry_agent.workspace_files import MAX_FILE_BYTES
 
-        root = Path(self.workspace)
+        root = PurePosixPath(self.workspace)
         self.router.workspace_files.origins[self.session] = (self.config.host_id, root)
         destination = self.router.root / self.session
         selected = []
         async with self.ssh.start_sftp_client() as sftp:
             requested = []
             for value in paths:
-                path = Path(value)
+                path = PurePosixPath(value)
                 if path.is_absolute():
                     try:
                         path = path.relative_to(root)
@@ -167,13 +177,13 @@ class RemoteNative:
                     )
                 requested.append(path.as_posix())
             for name in requested:
-                path = Path(name)
-                local = destination / path
+                path = PurePosixPath(name)
+                local = destination.joinpath(*path.parts)
                 self.router.workspace_files.source(self.session, path.as_posix())
                 import asyncssh
 
                 try:
-                    actual = Path(await sftp.realpath(str(root / path)))
+                    actual = PurePosixPath(await sftp.realpath(str(root / path)))
                 except asyncssh.SFTPError as exc:
                     raise AgentError(
                         "workspace_file_unavailable", f"远端文件不存在：{path}", 422
@@ -245,20 +255,23 @@ def history_name(config, session: str) -> str:
     )
 
 
-def workspace(router, config, session: str) -> Path:
+def workspace(router, config, session: str) -> Path | PurePosixPath:
     remote = current_native.get()
     if remote:
-        return Path(remote.workspace)
+        return PurePosixPath(remote.workspace)
     directory = chosen_directory(config, session)
     return (Path(directory).expanduser() if directory else router.root / session).resolve()
 
 
-async def save_history(router, config, session: str, messages: list[dict]) -> Path:
+async def save_history(
+    router, config, session: str, messages: list[dict]
+) -> Path | PurePosixPath:
     directory = workspace(router, config, session)
     remote = current_native.get()
     if remote:
         await remote.history(messages)
     else:
+        assert isinstance(directory, Path)
         directory.mkdir(parents=True, exist_ok=True)
         history = directory / history_name(config, session)
         if not history.resolve().is_relative_to(directory.resolve()):

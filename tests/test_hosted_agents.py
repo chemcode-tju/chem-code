@@ -72,7 +72,9 @@ def test_locations_belong_to_each_conversation(settings_factory, hosted_aliases,
         assert client.get("/api/agents/selection").json()["directory"] == ""
         backend = client.app.state.agent_backends
         client.portal.call(partial(backend.update_thread, session, external_thread_id="native-1"))
-        client.put("/api/hosting/agents/cluster-a-codex", json=instance | {"executable": "/other/codex"})
+        client.put(
+            "/api/hosting/agents/cluster-a-codex", json=instance | {"executable": "/other/codex"}
+        )
         monitor_only = {key: value for key, value in choice.items() if key != "directory"}
         assert (
             client.put(endpoint, json=monitor_only | {"monitor_host": "local"}).status_code == 200
@@ -295,7 +297,9 @@ async def test_remote_chat_resume_compact_and_publish(settings_factory, ssh_fixt
             )
             async with native_scope(backend, config, session, "codex"):
                 await backend.codex.context_operation(session, binding, "compact")
-            turns = list(home.glob(".local/state/chem-code/*/agents/cluster-a-codex/*/test-turns.txt"))
+            turns = list(
+                home.glob(".local/state/chem-code/*/agents/cluster-a-codex/*/test-turns.txt")
+            )
             assert len(turns) == 1 and turns[0].read_text().splitlines() == ["turn", "turn"]
             assert (backend.root / session / "remote-result.txt").read_text() == "remote output"
             outputs = await app.state.workspace_files.publish(session, [])
@@ -359,7 +363,7 @@ for line in sys.stdin:
     if method=="session/set_config_option": result={"configOptions":options}
     if method=="session/prompt":
         env={**os.environ,**{v["name"]:v["value"] for v in bridge["env"]}}
-        response=subprocess.run([bridge["command"],*bridge["args"]],input=json.dumps({"id":1,"method":"tools/call","params":{"name":"molecular_properties","arguments":{"smiles":"CO"}}})+"\\n",text=True,capture_output=True,env=env,timeout=15)
+        response=subprocess.run([bridge["command"],*bridge["args"]],input=json.dumps({"id":1,"method":"tools/call","params":{"name":"lookup_sample","arguments":{"smiles":"CO"}}})+"\\n",text=True,capture_output=True,env=env,timeout=15)
         assert response.returncode==0,response.stderr
         assert "CH4O" in response.stdout,response.stdout
         send({"method":"session/update","params":{"sessionId":"remote-acp","update":{
@@ -370,7 +374,7 @@ for line in sys.stdin:
 """
 
 
-async def test_remote_acp_mcp_tools_and_session_resume(settings_factory, ssh_fixture):
+async def test_remote_acp_mcp_tools_and_session_resume(settings_factory, sample_tool, ssh_fixture):
     home, _ = ssh_fixture
     executable = home / "fake-agy"
     executable.write_text(f"#!{sys.executable}\n" + ACP_AGENT)
@@ -394,12 +398,16 @@ async def test_remote_acp_mcp_tools_and_session_resume(settings_factory, ssh_fix
             session = (await client.post("/sessions", json={})).json()["id"]
             response = await client.put(
                 f"/api/agents/sessions/{session}",
-                json={"backend": "antigravity", "instance_id": "cluster-a-agy", "permission": "full"},
+                json={
+                    "backend": "antigravity",
+                    "instance_id": "cluster-a-agy",
+                    "permission": "full",
+                },
             )
             assert response.status_code == 200, response.text
             for _ in range(2):
                 reply = await client.post("/chat", json={"session_id": session, "message": "甲醇"})
                 assert reply.status_code == 200, reply.text
                 assert reply.json()["answer"] == "远端 MCP CH4O"
-                assert reply.json()["tool_calls"][0]["name"] == "molecular_properties"
+                assert reply.json()["tool_calls"][0]["name"] == "lookup_sample"
             assert (await backends.binding(session))["external_thread_id"] == "remote-acp"

@@ -186,7 +186,9 @@ def test_local_compatible_model_can_omit_key(settings_factory):
         assert client.post("/api/model/test").status_code == 200
 
 
-def test_chatgpt_adapter_executes_existing_tools_via_agent(settings_factory, monkeypatch):
+def test_chatgpt_adapter_executes_existing_tools_via_agent(
+    settings_factory, sample_tool, monkeypatch
+):
     rounds = []
 
     async def authenticated(self, user_id):
@@ -195,7 +197,7 @@ def test_chatgpt_adapter_executes_existing_tools_via_agent(settings_factory, mon
     async def complete(self, user_id, configuration, messages, tools, **options):
         rounds.append(messages)
         if len(rounds) == 1:
-            assert any(tool["function"]["name"] == "molecular_properties" for tool in tools)
+            assert any(tool["function"]["name"] == "lookup_sample" for tool in tools)
             message = AssistantMessage.model_validate(
                 {
                     "role": "assistant",
@@ -205,7 +207,7 @@ def test_chatgpt_adapter_executes_existing_tools_via_agent(settings_factory, mon
                             "id": "chemistry-1",
                             "type": "function",
                             "function": {
-                                "name": "molecular_properties",
+                                "name": "lookup_sample",
                                 "arguments": '{"smiles":"CCO"}',
                             },
                         }

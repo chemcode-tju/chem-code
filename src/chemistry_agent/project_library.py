@@ -17,6 +17,7 @@ from pydantic import Field, model_validator
 from chemistry_agent.backends.service import BackendSettings
 from chemistry_agent.errors import AgentError
 from chemistry_agent.hosting.native import current_native
+from chemistry_agent.local_files import child_path, create_child, open_child, remove_child
 from chemistry_agent.project_records import require_lead
 from chemistry_agent.project_scope import ProjectScope, current_project
 from chemistry_agent.schemas import StrictModel
@@ -138,8 +139,20 @@ def _public(item: dict) -> dict:
 
 
 @contextmanager
-def _directory(path: Path, parent: int | None = None, *, create: bool = False) -> Iterator[int]:
+def _directory(
+    path: Path, parent: int | Path | None = None, *, create: bool = False
+) -> Iterator[int | Path]:
     """Pin each directory while descending to prevent link substitution."""
+    if os.name == "nt":
+        from chemistry_agent.windows_files import pinned_directory
+
+        target = child_path(parent, str(path)) if isinstance(parent, Path) else path
+        if create:
+            with pinned_directory(target.parent):
+                target.mkdir(mode=0o700, exist_ok=True)
+        with pinned_directory(target) as handle:
+            yield handle
+        return
     if os.open not in os.supports_dir_fd or not hasattr(os, "O_NOFOLLOW"):
         raise AgentError("library_platform", "当前系统不支持安全访问本机项目文件。", 409)
     if create:
@@ -159,8 +172,7 @@ def _source(directory: Path, item: dict, blob: bytes | None) -> Iterator[BinaryI
             yield reader
         return
     with _directory(directory) as root:
-        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-        with os.fdopen(os.open(item["id"], flags, dir_fd=root), "rb") as reader:
+        with os.fdopen(open_child(root, item["id"]), "rb") as reader:
             info = os.fstat(reader.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size != item["size"]:
                 raise AgentError("library_changed", "登记文件与快照不符，请重新核对。", 409)
@@ -207,15 +219,21 @@ def _copy(reader: BinaryIO, root: Path, session: str, item: dict) -> dict:
         for part in (session, *relative.parts[:-1]):
             target = stack.enter_context(_directory(Path(part), target, create=True))
         temporary = f".{uuid4()}.part"
-        descriptor = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=target)
+        descriptor = create_child(target, temporary)
         try:
             with os.fdopen(descriptor, "wb") as output:
                 fingerprint = _fingerprint(reader, item, output)
-            os.link(
-                temporary, item["name"], src_dir_fd=target, dst_dir_fd=target, follow_symlinks=False
-            )
+            if isinstance(target, Path):
+                # Windows rename fails when the destination exists.
+                child_path(target, temporary).rename(child_path(target, item["name"]))
+            else:
+                os.link(
+                    temporary, item["name"], src_dir_fd=target, dst_dir_fd=target,
+                    follow_symlinks=False,
+                )
         finally:
-            os.unlink(temporary, dir_fd=target)
+            with suppress(FileNotFoundError):
+                remove_child(target, temporary)
     return {"relative_path": relative.as_posix(), "sha256": fingerprint}
 
 

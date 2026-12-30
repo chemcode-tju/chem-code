@@ -34,7 +34,13 @@ class CodexHomes:
         for name in references:
             source, link = self.source / name, target / name
             if source.exists() and not link.exists() and not link.is_symlink():
-                link.symlink_to(source)
+                try:
+                    link.symlink_to(source, target_is_directory=source.is_dir())
+                except OSError as exc:
+                    if os.name != "nt" or getattr(exc, "winerror", None) not in {5, 1314}:
+                        raise
+                    if source.is_file():
+                        os.link(source, link)
         for name in ("config.toml", "hooks.json") if self.reuse_profile else ():
             source, destination = self.source / name, target / name
             if source.is_file() and not destination.exists():

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="你的化学研究工作空间：与文献对话，计算分子属性，探索结构相似性。">
+  <meta name="description" content="你的化学研究工作空间：管理项目、查看结构、跟踪计算并分析结果。">
   <title>Chem Code · 化学研究工作空间</title>
   <link rel="icon" href="/assets/favicon.svg?v=cat-02" type="image/svg+xml">
   <script src="/assets/theme.js"></script>
@@ -589,10 +589,6 @@
             <button type="button" role="tab" id="inspector-tab-events" data-inspector-tab="events" aria-controls="inspector-panel-events" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-timeline"/></svg><span>进度</span></button>
             <button type="button" class="tab-close" data-close-tab="events" aria-label="关闭进度标签" title="关闭进度标签"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button>
           </div>
-          <div class="dock-tab" data-dock-tab="tools" role="presentation" hidden>
-            <button type="button" role="tab" id="inspector-tab-tools" data-inspector-tab="tools" aria-controls="inspector-panel-tools" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-flask"/></svg><span>工具</span></button>
-            <button type="button" class="tab-close" data-close-tab="tools" aria-label="关闭工具标签" title="关闭工具标签"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button>
-          </div>
           <div class="dock-tab" data-dock-tab="file" role="presentation" hidden>
             <button type="button" role="tab" id="inspector-tab-file" data-inspector-tab="file" aria-controls="inspector-panel-file" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-document"/></svg><span>打开文件</span></button>
             <button type="button" class="tab-close" data-close-tab="file" aria-label="关闭文件标签" title="关闭文件标签"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button>
@@ -613,7 +609,6 @@
           <option value="calculation">方案</option>
           <option value="structure">结构</option>
           <option value="events">进度</option>
-          <option value="tools">工具</option>
           <option value="results">对话成果</option>
           <option value="side">侧边对话</option>
           <option value="file">打开文件</option>
@@ -728,16 +723,6 @@
           <div class="file-browser-tree" id="file-browser-results" hidden></div>
         </section>
       </div>
-    </section>
-    <section class="inspector-scroll" id="inspector-panel-tools" role="tabpanel" aria-labelledby="inspector-tab-tools" tabindex="0" hidden>
-      <div class="section-heading"><h2>分子工具</h2></div>
-      <details class="tool-form-card"><summary><span class="tool-icon"><svg class="icon"><use href="/assets/ui-icons.svg#i-flask"/></svg></span><span><strong>分子属性</strong><small>分子量 · LogP · 氢键 · TPSA</small></span><svg class="icon disclosure"><use href="/assets/ui-icons.svg#i-chevron"/></svg></summary>
-        <form id="properties-form"><label for="properties-smiles">分子 SMILES</label><input id="properties-smiles" name="smiles" type="text" placeholder="例如 CCO（乙醇）" maxlength="2000" required autocomplete="off" spellcheck="false"><button class="tool-submit" type="submit">计算分子属性 <svg class="icon"><use href="/assets/ui-icons.svg#i-arrow-right"/></svg></button></form>
-      </details>
-      <details class="tool-form-card"><summary><span class="tool-icon"><svg class="icon"><use href="/assets/ui-icons.svg#i-compare"/></svg></span><span><strong>结构相似度</strong><small>Morgan 指纹 · Tanimoto</small></span><svg class="icon disclosure"><use href="/assets/ui-icons.svg#i-chevron"/></svg></summary>
-        <form id="similarity-form"><label for="similarity-a">分子 A · SMILES</label><input id="similarity-a" name="smiles_a" type="text" placeholder="例如 CCO" maxlength="2000" required autocomplete="off" spellcheck="false"><label for="similarity-b">分子 B · SMILES</label><input id="similarity-b" name="smiles_b" type="text" placeholder="例如 CO" maxlength="2000" required autocomplete="off" spellcheck="false"><button class="tool-submit" type="submit">比较结构相似度 <svg class="icon"><use href="/assets/ui-icons.svg#i-arrow-right"/></svg></button></form>
-      </details>
-      <details class="result-section" id="result-section" hidden><summary>工具结果 <span id="result-badge">暂无记录</span><svg class="icon disclosure"><use href="/assets/ui-icons.svg#i-chevron"/></svg></summary><div id="result-panel" class="result-panel"><p class="empty-result">运行工具后，在这里查看结果。</p></div></details>
     </section>
     </div>
   </aside>
@@ -993,7 +978,7 @@
     </div>
   </dialog>
   <div class="toast" id="toast" role="status" hidden></div>
-  <noscript>此页面需要启用 JavaScript 才能使用聊天和分子工具。</noscript>
+  <noscript>此页面需要启用 JavaScript 才能使用研究工作空间。</noscript>
   <section class="auth-screen" id="login-screen" aria-labelledby="login-title" hidden>
     <div class="auth-card">
       <span class="auth-mark"><svg class="icon brand-icon" viewBox="2 15 94 72" aria-hidden="true"><use href="/assets/favicon.svg?v=cat-02#chem-code"/></svg></span>

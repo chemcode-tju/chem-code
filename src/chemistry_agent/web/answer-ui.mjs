@@ -107,7 +107,7 @@ export function progressMarkdown(markdown,source) {
 
 export function initAnswerControls({root, answer, toast}) {
   function equip(pre) {
-    if (!pre.closest('.markdown,.activity-item,.calculation-preview,.model-record,.step-sections,.raw-result,.general-plan') || pre.parentElement?.classList.contains('copy-block')) return;
+    if (!pre.closest('.markdown,.activity-item,.calculation-preview,.model-record,.step-sections,.general-plan') || pre.parentElement?.classList.contains('copy-block')) return;
     const box=document.createElement('div');
     box.className='copy-block';
     pre.before(box);box.append(pre);box.insertAdjacentHTML('beforeend',button('data-copy-block','复制内容'));

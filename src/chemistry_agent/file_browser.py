@@ -14,7 +14,7 @@ from collections import OrderedDict, deque
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Protocol
 from urllib.parse import quote
 from uuid import UUID
@@ -128,7 +128,7 @@ def file_path(source: str, name: str) -> PurePosixPath:
 def inside(root: PurePosixPath, path: PurePosixPath) -> None:
     if not path.is_relative_to(root):
         raise AgentError("browser_path_invalid", "无法访问此路径。", 403)
-    checked_path(str(path.relative_to(root)))
+    checked_path(path.relative_to(root).as_posix())
 
 
 class Filesystem(Protocol):
@@ -188,8 +188,14 @@ def regular_file() -> AgentError:
 
 
 @contextmanager
-def open_directory(root: Path, path: PurePosixPath) -> Iterator[int]:
+def open_directory(root: Path, path: PurePosixPath) -> Iterator[int | Path]:
     """Walk from an open root without following symlinks introduced after validation."""
+    if os.name == "nt":
+        from chemistry_agent.windows_files import pinned_directory
+
+        with pinned_directory(root.joinpath(*path.parts)) as directory:
+            yield directory
+        return
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     descriptor = os.open(root, flags)
     try:
@@ -218,13 +224,27 @@ class LocalFilesystem:
             if path in {"", "~"}
             else (str(home / path[2:]) if path.startswith("~/") else path)
         )
-        checked_path(requested, absolute=True)
+        self.check_local_root(Path(requested))
         resolved = await asyncio.to_thread(Path(requested).resolve, strict=not allow_missing)
-        checked_path(str(resolved), absolute=True)
+        self.check_local_root(resolved)
         return resolved
 
+    @staticmethod
+    def check_local_root(path: Path) -> None:
+        if os.name == "nt":
+            if not path.is_absolute() or len(path.drive) != 2:
+                raise AgentError("browser_path_invalid", "请选择本机磁盘上的绝对路径。", 403)
+            checked_path(PurePosixPath(*path.parts[1:]).as_posix())
+        else:
+            checked_path(str(path), absolute=True)
+
     def target(self, root: Path, path: PurePosixPath) -> Path:
-        candidate = root / path
+        if os.name == "nt" and any(
+            PureWindowsPath(part).name != part or ":" in part or part.endswith((" ", "."))
+            for part in path.parts
+        ):
+            raise AgentError("browser_path_invalid", "无法访问此路径。", 403)
+        candidate = root.joinpath(*path.parts)
         # A session's live directory may be absent until its first run.
         if candidate == root and self.workspace is not None and not root.exists():
             return root
@@ -249,7 +269,10 @@ class LocalFilesystem:
                 if not visible_name(child.name):
                     continue
                 try:
-                    if child.is_symlink():
+                    is_link = child.is_symlink() or (
+                        os.name == "nt" and Path(child.path).is_junction()
+                    )
+                    if is_link:
                         if not self.follow_links or not follow_links:
                             continue
                         self.target(root, path / child.name)
@@ -283,7 +306,14 @@ class LocalFilesystem:
     async def mkdir(self, root: PurePosixPath, name: str) -> None:
         def create() -> None:
             with open_directory(Path(root), PurePosixPath()) as parent:
-                os.mkdir(name, dir_fd=parent)
+                if isinstance(parent, Path):
+                    if ":" in name or name.endswith((" ", ".")):
+                        raise AgentError(
+                            "directory_invalid", "文件夹名称不能包含冒号或尾随空格和点。", 422
+                        )
+                    (parent / name).mkdir()
+                else:
+                    os.mkdir(name, dir_fd=parent)
 
         await asyncio.to_thread(create)
 
@@ -302,11 +332,18 @@ class LocalFilesystem:
         if target == root:
             raise regular_file()
         with open_directory(root, target.parent.relative_to(root)) as directory:
-            entry = os.stat(target.name, dir_fd=directory, follow_symlinks=False)
-            if not stat.S_ISREG(entry.st_mode):
-                raise regular_file()
-            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-            descriptor = os.open(target.name, flags, dir_fd=directory)
+            if isinstance(directory, Path):
+                if not stat.S_ISREG(target.lstat().st_mode):
+                    raise regular_file()
+                from chemistry_agent.windows_files import open_regular_file
+
+                descriptor = open_regular_file(target)
+            else:
+                entry = os.stat(target.name, dir_fd=directory, follow_symlinks=False)
+                if not stat.S_ISREG(entry.st_mode):
+                    raise regular_file()
+                flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                descriptor = os.open(target.name, flags, dir_fd=directory)
         with os.fdopen(descriptor, "rb") as reader:
             metadata = os.fstat(reader.fileno())
             if not stat.S_ISREG(metadata.st_mode):
@@ -965,7 +1002,7 @@ async def list_folders(request: Request, host: str, path: str, *, children: bool
         async with picker_filesystem(request, host) as backend:
             root = await backend.root(path, allow_missing=True)
             if not children:
-                return {"path": str(root), "exists": await backend.folder_exists(root)}
+                return {"path": root.as_posix(), "exists": await backend.folder_exists(root)}
             exists = True
             try:
                 entries = await backend.entries(
@@ -981,11 +1018,12 @@ async def list_folders(request: Request, host: str, path: str, *, children: bool
                 entries, exists = [], False
     sort_entries(entries)
     return {
-        "path": str(root),
-        "parent": str(root.parent),
+        "path": root.as_posix(),
+        "parent": root.parent.as_posix(),
         "exists": exists,
         "directories": [
-            {"name": item["name"], "path": str(root / item["name"])} for item in entries[:200]
+            {"name": item["name"], "path": (root / item["name"]).as_posix()}
+            for item in entries[:200]
         ],
         "truncated": len(entries) > 200,
     }
@@ -1008,7 +1046,7 @@ async def create_folder(request: Request, host: str, parent: str, name: str) -> 
         if exc.code != "browser_missing":
             raise
         raise AgentError("directory_invalid", "请先打开父文件夹。", 422) from exc
-    return {"path": str(root / name)}
+    return {"path": (root / name).as_posix()}
 
 
 @asynccontextmanager

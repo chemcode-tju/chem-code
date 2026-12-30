@@ -1,6 +1,5 @@
 """Detached stdlib observer. No Agent, scheduler submission or scientific decisions."""
 
-import fcntl
 import json
 import os
 import shlex
@@ -49,6 +48,8 @@ def observe(directory: Path, watch: dict) -> dict:
 
 
 def tick(directory: Path) -> None:
+    import fcntl
+
     for path in sorted(directory.glob("watch-*.json")):
         with path.with_suffix(".lock").open("a+") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -65,6 +66,8 @@ def tick(directory: Path) -> None:
 
 
 def worker(directory: Path) -> None:
+    import fcntl
+
     with (directory / "worker.lock").open("a+") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -77,6 +80,8 @@ def worker(directory: Path) -> None:
 
 
 def control(request: dict) -> dict:
+    import fcntl
+
     directory = Path(request["directory"]).expanduser().resolve()
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     identifier = request["key"]

@@ -1,6 +1,6 @@
 # Chem Code macOS 版
 
-Apple Silicon（M 系列）和 macOS 14.0 或更新版本。打开 DMG，将 **Chem Code.app** 拖入「应用程序」，再双击打开。应用包含 Python、RDKit、ASE、SciPy、SSH 依赖与工作台资源。
+支持 macOS 14.0 或更新版本。Apple Silicon（M 系列）请选择 `arm64`，Intel Mac 请选择 `x86_64`。打开 DMG，将 **Chem Code.app** 拖入「应用程序」，再双击打开。应用包含 Python、ASE、SciPy、SSH 依赖与工作台资源。
 
 - 打开应用即可使用本机工作台，无需注册或登录 Chem Code。首次启动会检测已安装并授权的 Codex 和 Antigravity。尚未授权时，可先用文件与结构工具，再在「设置 → Agent 与模型」配置已有 CLI 或模型服务。程序路径也可手动调整。
 - 选择在线模型时按服务商要求授权，连接计算节点使用自己的 SSH 配置。模型服务繁忙时，可展开 503 提示核对原始记录，或把问题文字放回输入框。已有草稿会保留，附件需要重新选择。
@@ -50,10 +50,10 @@ Apple Silicon（M 系列）和 macOS 14.0 或更新版本。打开 DMG，将 **C
 
 ## 构建
 
-在 Apple Silicon Mac 上使用 Xcode Command Line Tools、`uv` 和有 Pillow 的 Python 3.11 环境运行：
+在对应架构的 Mac 上使用 Xcode Command Line Tools、`uv` 和有 Pillow 的 Python 3.11 环境运行：
 
 ```sh
 python scripts/package_macos.py
 ```
 
-DMG 和 SHA-256 校验文件生成到 `output/macos/`。构建会检查内置 Mach-O 的架构与最低系统版本，并校验应用和磁盘映像。当前使用本地临时签名。对外发行需要 Developer ID 签名和 Apple 公证。[Apple 分发文档](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
+DMG 和 SHA-256 校验文件生成到 `output/macos/`。构建会检查内置 Mach-O 的架构与最低系统版本，并校验应用和磁盘映像。当前使用本地临时签名。当前版本尚未经过 Apple 公证。[Apple 分发文档](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)

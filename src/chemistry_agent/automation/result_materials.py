@@ -17,6 +17,7 @@ from chemistry_agent.attachments import text_preview
 from chemistry_agent.automation import result_store
 from chemistry_agent.automation.result_fetch import FetchedFile, FetchResult
 from chemistry_agent.label_analysis import analyze_labels
+from chemistry_agent.local_files import create_child, remove_child
 from chemistry_agent.project_library import _directory, _safe_file
 from chemistry_agent.result_analysis import Analysis, analyze_files
 from chemistry_agent.store import Store, utc_now
@@ -83,7 +84,7 @@ def analyze(result: FetchResult, *, successful: bool = True) -> Analysis:
 
 
 def _snapshot(
-    directory: int, file: FetchedFile, label: str, derived: bool, created: list[str]
+    directory: int | Path, file: FetchedFile, label: str, derived: bool, created: list[str]
 ) -> Snapshot:
     leaf = PurePosixPath(file.path).name
     if file.label_frame:
@@ -103,8 +104,7 @@ def _snapshot(
     if not _safe_file({"name": name, "size": len(file.data)}):
         raise ValueError("Unsupported result file name")
     key = str(uuid4())
-    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW
-    descriptor = os.open(key, flags, 0o600, dir_fd=directory)
+    descriptor = create_child(directory, key)
     created.append(key)
     with os.fdopen(descriptor, "wb") as target:
         target.write(file.data)
@@ -175,7 +175,7 @@ async def staged(
                 with _directory(store.attachment_dir) as root:
                     for key in created:
                         try:
-                            os.unlink(key, dir_fd=root)
+                            remove_child(root, key)
                         except FileNotFoundError:
                             pass
         raise

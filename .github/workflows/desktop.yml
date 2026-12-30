@@ -1,0 +1,71 @@
+name: Desktop packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["release/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: ${{ matrix.platform }} ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows
+            arch: x64
+            runner: windows-2025
+          - platform: Windows
+            arch: arm64
+            runner: windows-11-arm
+          - platform: macOS
+            arch: x86_64
+            runner: macos-15-intel
+          - platform: macOS
+            arch: arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.7"
+          enable-cache: false
+      - name: Build and test Windows portable ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CHEM_CODE_WINDOWS_ARCH: ${{ matrix.arch }}
+          PYTHONUTF8: "1"
+        run: |
+          if ($env:RUNNER_ARCH.ToLowerInvariant() -ne $env:CHEM_CODE_WINDOWS_ARCH) {
+            throw "Expected a native $env:CHEM_CODE_WINDOWS_ARCH runner"
+          }
+          uv run --no-project --python 3.13 python scripts/package_windows.py
+      - name: Build and test macOS disk image
+        if: runner.os == 'macOS'
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          test "$(uname -m)" = "$EXPECTED_ARCH"
+          uv run --no-project --python 3.11.15 --with pillow python scripts/package_macos.py
+      - name: Upload verified packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Chem-Code-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            output/windows/Chem-Code-*.zip*
+            output/macos/Chem-Code-*.dmg*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

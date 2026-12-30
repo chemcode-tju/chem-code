@@ -3,6 +3,7 @@
 import asyncio
 import json
 
+from chemistry_agent import __version__
 from chemistry_agent.backends.runtime import ManagedTransport
 from chemistry_agent.errors import AgentError
 
@@ -24,7 +25,7 @@ class ACPTransport(ManagedTransport):
             "initialize",
             {
                 "protocolVersion": 1,
-                "clientInfo": {"name": "chem-code", "title": "Chem Code", "version": "0.1.0"},
+                "clientInfo": {"name": "chem-code", "title": "Chem Code", "version": __version__},
                 # The native Agent owns filesystem/terminal tools; no unimplemented client RPCs.
                 "clientCapabilities": {},
             },

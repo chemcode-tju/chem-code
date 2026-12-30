@@ -34,6 +34,14 @@ class PlatformMCPBridge:
         self.handlers: set[asyncio.Task] = set()
 
     async def __aenter__(self):
+        self.directory = None
+        self.port = None
+        if os.name == "nt":
+            self.server = await asyncio.start_server(
+                self.accept, "127.0.0.1", 0, limit=16 * 1024 * 1024
+            )
+            self.port = self.server.sockets[0].getsockname()[1]
+            return self
         # Short path also fits macOS's 104-byte Unix socket limit.
         self.directory = tempfile.TemporaryDirectory(prefix="chem-mcp-", dir="/tmp")
         self.path = Path(self.directory.name) / "bridge.sock"
@@ -44,6 +52,11 @@ class PlatformMCPBridge:
         return self
 
     def descriptor(self) -> dict:
+        endpoint = (
+            {"CHEM_MCP_PORT": str(self.port)}
+            if self.port is not None
+            else {"CHEM_MCP_SOCKET": str(self.path)}
+        )
         return {
             "name": self.name,
             "command": sys.executable,
@@ -52,7 +65,7 @@ class PlatformMCPBridge:
                 {"name": name, "value": value}
                 for name, value in {
                     "PYTHONPATH": str(Path(__file__).resolve().parents[2]),
-                    "CHEM_MCP_SOCKET": str(self.path),
+                    **endpoint,
                     "CHEM_MCP_TOKEN": self.token,
                 }.items()
             ],
@@ -115,19 +128,31 @@ class PlatformMCPBridge:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        self.directory.cleanup()
+        if self.directory is not None:
+            self.directory.cleanup()
+
+
+def connect() -> socket.socket:
+    if os.name == "nt":
+        return socket.create_connection(("127.0.0.1", int(os.environ["CHEM_MCP_PORT"])))
+    connection = socket.socket(socket.AF_UNIX)
+    try:
+        connection.connect(os.environ["CHEM_MCP_SOCKET"])
+    except OSError:
+        connection.close()
+        raise
+    return connection
 
 
 def main() -> None:
     """Only the native subprocess speaks MCP stdio; stdout contains no application logs."""
-    path, token = os.environ["CHEM_MCP_SOCKET"], os.environ["CHEM_MCP_TOKEN"]
+    token = os.environ["CHEM_MCP_TOKEN"]
     for line in sys.stdin:
         message = json.loads(line)
         if "id" not in message:  # MCP notifications have no response.
             continue
         try:
-            with socket.socket(socket.AF_UNIX) as connection:
-                connection.connect(path)
+            with connect() as connection:
                 connection.sendall(
                     (json.dumps({"token": token, "message": message}) + "\n").encode()
                 )

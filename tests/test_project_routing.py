@@ -200,7 +200,7 @@ async def test_remote_codex_and_acp_on_different_hosts_share_lead_and_return(
     acp.write_text(
         f"#!{sys.executable}\n"
         + ACP_AGENT.replace(
-            '"molecular_properties","arguments":{"smiles":"CO"}',
+            '"lookup_sample","arguments":{"smiles":"CO"}',
             '"project_overview","arguments":{}',
         )
         .replace('assert "CH4O" in response.stdout', 'assert "research" in response.stdout')
@@ -208,7 +208,7 @@ async def test_remote_codex_and_acp_on_different_hosts_share_lead_and_return(
             'if method=="session/prompt":',
             'if method=="session/prompt":\n'
             '        text=message["params"]["prompt"][0]["text"]\n'
-            '        assert "项目任务线程" in text and "需要分子属性" not in text',
+            '        assert "项目任务线程" in text and "明确区分工具计算值" not in text',
         )
         .replace("远端 MCP CH4O", "MCP 已读项目目录")
     )
@@ -218,7 +218,7 @@ async def test_remote_codex_and_acp_on_different_hosts_share_lead_and_return(
         .replace(
             'result={"thread":{"id":"remote-thread"}}',
             'role=message["params"]["developerInstructions"]\n'
-            '        assert "项目任务线程" in role and "需要分子属性" not in role\n'
+            '        assert "项目任务线程" in role and "明确区分工具计算值" not in role\n'
             '        assert "冻结帧号" not in role\n'
             '        result={"thread":{"id":"remote-thread"}}',
         )

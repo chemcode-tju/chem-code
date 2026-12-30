@@ -23,3 +23,18 @@ def settings_factory(tmp_path):
         return Settings(**(values | overrides))
 
     return create
+
+
+@pytest.fixture
+def sample_tool(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Add a test-only record lookup to apps whose simulated provider requests it."""
+    from sample_tools import sample_record
+
+    from chemistry_agent.tools import Tool, ToolRegistry
+
+    register = ToolRegistry.__init__
+
+    def with_samples(registry: ToolRegistry, extra_tools: list[Tool] | None = None) -> None:
+        register(registry, [*(extra_tools or []), sample_record()])
+
+    monkeypatch.setattr(ToolRegistry, "__init__", with_samples)

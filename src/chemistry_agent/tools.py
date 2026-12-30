@@ -5,9 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from rdkit import Chem, DataStructs, rdBase
-from rdkit.Chem import Crippen, Descriptors, Lipinski, rdFingerprintGenerator, rdMolDescriptors
+from pydantic import BaseModel, ValidationError
 
 from chemistry_agent.backends.handoff import active_handoff
 from chemistry_agent.errors import AgentError
@@ -16,60 +14,6 @@ from chemistry_agent.platform.task_agents import TASK_TOOLS, current_task_agent
 from chemistry_agent.project_scope import current_project, external_review
 from chemistry_agent.provider import ToolCall
 from chemistry_agent.schemas import ToolExecution
-
-
-class MoleculeInput(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
-    smiles: str = Field(min_length=1, max_length=2000, description="Molecule encoded as SMILES")
-
-
-class SimilarityInput(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
-    smiles_a: str = Field(min_length=1, max_length=2000)
-    smiles_b: str = Field(min_length=1, max_length=2000)
-
-
-def parse_molecule(smiles: str):
-    mol = Chem.MolFromSmiles(smiles)
-    if mol is None or mol.GetNumAtoms() == 0:
-        raise ValueError("无法解析 SMILES，请提供有效的分子结构。")
-    return mol
-
-
-def molecular_properties(args: MoleculeInput) -> dict[str, Any]:
-    mol = parse_molecule(args.smiles)
-    return {
-        "canonical_smiles": Chem.MolToSmiles(mol),
-        "formula": rdMolDescriptors.CalcMolFormula(mol),
-        "molecular_weight_g_mol": round(Descriptors.MolWt(mol), 4),
-        "exact_mass_da": round(Descriptors.ExactMolWt(mol), 6),
-        "logp_rdkit_crippen": round(Crippen.MolLogP(mol), 4),
-        "tpsa_angstrom_squared": round(rdMolDescriptors.CalcTPSA(mol), 4),
-        "hydrogen_bond_donors": Lipinski.NumHDonors(mol),
-        "hydrogen_bond_acceptors": Lipinski.NumHAcceptors(mol),
-        "rotatable_bonds": Lipinski.NumRotatableBonds(mol),
-        "ring_count": rdMolDescriptors.CalcNumRings(mol),
-        "heavy_atom_count": mol.GetNumHeavyAtoms(),
-        "formal_charge": Chem.GetFormalCharge(mol),
-        "source": (
-            f"RDKit {rdBase.rdkitVersion}; computed descriptors, not experimental measurements"
-        ),
-    }
-
-
-def molecular_similarity(args: SimilarityInput) -> dict[str, Any]:
-    mol_a, mol_b = parse_molecule(args.smiles_a), parse_molecule(args.smiles_b)
-    generator = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
-    score = DataStructs.TanimotoSimilarity(
-        generator.GetFingerprint(mol_a), generator.GetFingerprint(mol_b)
-    )
-    return {
-        "canonical_smiles_a": Chem.MolToSmiles(mol_a),
-        "canonical_smiles_b": Chem.MolToSmiles(mol_b),
-        "tanimoto_similarity": round(score, 6),
-        "method": "Morgan bit fingerprint; radius=2; size=2048; includeChirality=false",
-        "source": f"RDKit {rdBase.rdkitVersion}",
-    }
 
 
 @dataclass(frozen=True)
@@ -106,23 +50,7 @@ class Tool:
 
 class ToolRegistry:
     def __init__(self, extra_tools: list[Tool] | None = None):
-        tools = [
-            Tool(
-                "molecular_properties",
-                "Compute molecular formula, mass, and descriptors from "
-                "a known SMILES using RDKit. Results are computed, not measured.",
-                MoleculeInput,
-                molecular_properties,
-            ),
-            Tool(
-                "molecular_similarity",
-                "Compare two known SMILES using Morgan fingerprint "
-                "Tanimoto similarity. This is structural similarity, not a biological prediction.",
-                SimilarityInput,
-                molecular_similarity,
-            ),
-        ]
-        self.tools = {tool.name: tool for tool in [*tools, *(extra_tools or [])]}
+        self.tools = {tool.name: tool for tool in extra_tools or ()}
         self._schemas = {name: tool.schema() for name, tool in self.tools.items()}
 
     def schemas(self) -> list[dict[str, Any]]:
@@ -162,10 +90,7 @@ class ToolRegistry:
         if tool.name == "group_handoff":
             return active_handoff.get() is not None
         if current_task_agent.get():
-            return tool.name in TASK_TOOLS or tool.name in {
-                "molecular_properties",
-                "molecular_similarity",
-            }
+            return tool.name in TASK_TOOLS
         return tool.name != "calculation_task_submit"
 
     async def execute(self, call: ToolCall, context: ToolContext | None = None) -> ToolExecution:
@@ -260,7 +185,7 @@ class ToolRegistry:
         except ValueError:
             result = {
                 "error": "invalid_tool_input",
-                "message": "工具名、参数或 SMILES 无效，请根据工具定义修正后重试。",
+                "message": "工具名或参数无效，请根据工具定义修正后重试。",
             }
             success = False
         except Exception:

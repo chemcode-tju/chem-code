@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import mimetypes
-import os
 import re
 import stat
 from datetime import UTC, datetime
@@ -23,6 +22,7 @@ from chemistry_agent.file_browser import (
     TRAJECTORY_NAME,
     open_directory,
 )
+from chemistry_agent.local_files import child_stat
 from chemistry_agent.platform.plan_index import read_plans
 from chemistry_agent.project_files import _visible
 from chemistry_agent.project_library import _safe_file, _source
@@ -535,7 +535,7 @@ def _artifact(root: Path, step: dict, path: str) -> dict | None:
     relative = PurePosixPath(session, "plan_runs", plan, node, path)
     try:
         with open_directory(root, relative.parent) as directory:
-            info = os.stat(relative.name, dir_fd=directory, follow_symlinks=False)
+            info = child_stat(directory, relative.name)
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 return None
     except OSError:

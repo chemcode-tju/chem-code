@@ -28,6 +28,7 @@ from chemistry_agent.file_browser import (
     checked_path,
     open_directory,
 )
+from chemistry_agent.local_files import child_stat, directory_stat, open_child
 from chemistry_agent.project_files import _version, _visible
 from chemistry_agent.project_locations import clean_directory, local_project_root
 from chemistry_agent.projects import require_project
@@ -106,7 +107,7 @@ class _Unavailable(Exception):
 
 
 @contextmanager
-def _open_folder(path: Path) -> Iterator[int]:
+def _open_folder(path: Path) -> Iterator[int | Path]:
     """Request just the chosen folder. macOS can forbid symlinks on the entire path."""
     if hasattr(os, "O_NOFOLLOW_ANY"):
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW_ANY
@@ -116,7 +117,7 @@ def _open_folder(path: Path) -> Iterator[int]:
         finally:
             os.close(descriptor)
     else:
-        with open_directory(Path("/"), path.relative_to("/")) as descriptor:
+        with open_directory(Path(path.anchor), path.relative_to(path.anchor)) as descriptor:
             yield descriptor
 
 
@@ -136,7 +137,20 @@ def _permitted(name: str) -> bool:
 def _project_root(request: Request, directory: str) -> Path:
     root = local_project_root(clean_directory(directory))
     parts = tuple(part.casefold() for part in root.parts[1:])
-    if root.anchor != "/" or len(parts) < 2:
+    if not root.is_absolute() or len(parts) < 2:
+        raise ValueError
+    if os.name == "nt":
+        if len(root.drive) != 2 or parts[0] in {
+            "windows", "program files", "program files (x86)", "programdata", "recovery",
+            "system volume information", "$recycle.bin",
+        }:
+            raise ValueError
+        if parts[0] == "users" and (len(parts) < 3 or parts[2] == "appdata"):
+            # Private app state isn't a project. Permit a bounded test or scratch folder.
+            temp = Path(os.environ.get("TEMP", "")).absolute()
+            if root == temp or not root.is_relative_to(temp):
+                raise ValueError
+    elif root.anchor != "/":
         raise ValueError
     if parts[0] == "private":
         # The macOS aliases /tmp and /var/folders live under /private.
@@ -169,7 +183,7 @@ def _project_root(request: Request, directory: str) -> Path:
     workspace = local_project_root(str(settings.database_path.parent).casefold())
     platform = local_project_root(str(settings.platform_path).casefold())
     # Compare case-insensitively on macOS while preserving the real path for descriptor opens.
-    target = Path("/", *parts)
+    target = Path(root.anchor, *parts)
     if (
         (parts[0] in {"home", "users"} and len(parts) < 3)
         or target == home
@@ -238,6 +252,11 @@ def _identifier(location: _Location, path: PurePosixPath) -> str:
 
 
 def _owned(info: os.stat_result) -> bool:
+    if os.name == "nt":
+        # Windows applies the desktop user's ACL; do not follow junctions or cloud placeholders.
+        return not getattr(info, "st_file_attributes", 0) & (
+            stat.FILE_ATTRIBUTE_REPARSE_POINT | stat.FILE_ATTRIBUTE_OFFLINE
+        )
     return info.st_uid == os.getuid() and not getattr(info, "st_flags", 0) & _SKIP_FLAGS
 
 
@@ -289,7 +308,7 @@ def _scan(location: _Location) -> tuple[list[dict], bool]:
         parent = location.root / relative
         try:
             with _open_folder(parent) as descriptor:
-                current = os.fstat(descriptor)
+                current = directory_stat(descriptor)
                 if device is None:
                     device = current.st_dev
                 if not _owned(current) or current.st_dev != device:
@@ -303,7 +322,11 @@ def _scan(location: _Location) -> tuple[list[dict], bool]:
                         if not _permitted(child.name):
                             continue
                         try:
-                            info = child.stat(follow_symlinks=False)
+                            # Win32 DirEntry does not report the link count or file identity.
+                            info = (
+                                child_stat(descriptor, child.name) if isinstance(descriptor, Path)
+                                else child.stat(follow_symlinks=False)
+                            )
                         except OSError:
                             continue
                         if info.st_dev != device or not _owned(info):
@@ -437,23 +460,22 @@ def _read(location: _Location, path: PurePosixPath, version: str, download: bool
             raise _changed()
 
     with _open_folder(parent) as directory:
-        if not _owned(os.fstat(directory)):
+        if not _owned(directory_stat(directory)):
             raise _changed()
-        before = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
+        before = child_stat(directory, path.name)
         verify(before)
         size = before.st_size
         if not download and not text and size > MAX_PREVIEW:
             raise AgentError("project_preview_size", "文件较大，请下载原件查看。", 413)
         limit = min(size, PREVIEW_BYTES) if not download and text else size
-        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-        with os.fdopen(os.open(path.name, flags, dir_fd=directory), "rb") as reader:
+        with os.fdopen(open_child(directory, path.name), "rb") as reader:
             verify(os.fstat(reader.fileno()))
             data = reader.read(limit)
             verify(os.fstat(reader.fileno()))
             if len(data) != limit:
                 raise _changed()
     with _open_folder(parent) as directory:
-        verify(os.stat(path.name, dir_fd=directory, follow_symlinks=False))
+        verify(child_stat(directory, path.name))
 
     attachment = download or mime in {"image/svg+xml", "application/octet-stream"}
     disposition = "attachment" if attachment else "inline"

@@ -102,16 +102,25 @@ def _record(root: Path, session: str, section: str, identifier: str) -> dict:
         raise ValueError
     if any(part.casefold() == "archive" for part in root.parts):
         raise ValueError
-    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-    base = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        with _result_folder(base, (session, section)) as directory:
-            descriptor = os.open(f"{identifier}.json", flags, dir_fd=directory)
-    finally:
-        os.close(base)
+    if os.name == "nt":
+        from chemistry_agent.local_files import child_path, open_child
+        from chemistry_agent.windows_files import pinned_directory
+
+        with pinned_directory(child_path(root / session, section)) as directory:
+            descriptor = open_child(directory, f"{identifier}.json")
+    else:
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        base = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            with _result_folder(base, (session, section)) as directory:
+                descriptor = os.open(f"{identifier}.json", flags, dir_fd=directory)
+        finally:
+            os.close(base)
     with os.fdopen(descriptor, "rb") as stream:
         info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid():
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or (
+            os.name != "nt" and info.st_uid != os.getuid()
+        ):
             raise ValueError
         result = json.load(stream)
         if not isinstance(result, dict) or result["id"] != identifier:

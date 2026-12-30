@@ -83,7 +83,9 @@ def test_repeat_guard_allows_changing_results_and_has_no_parallel_job_limit():
         watch.check()
 
 
-def test_real_agent_stops_repeated_observations_before_another_model_call(settings_factory):
+def test_real_agent_stops_repeated_observations_before_another_model_call(
+    settings_factory, sample_tool
+):
     count = 0
 
     def provider(request):
@@ -102,7 +104,7 @@ def test_real_agent_stops_repeated_observations_before_another_model_call(settin
                                     "id": f"call-{count}",
                                     "type": "function",
                                     "function": {
-                                        "name": "molecular_properties",
+                                        "name": "lookup_sample",
                                         "arguments": '{"smiles":"CCO"}',
                                     },
                                 }

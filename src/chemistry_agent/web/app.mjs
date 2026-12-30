@@ -32,7 +32,7 @@ import { createProjectNavigation } from "./projects.mjs";
 import { createChatTools, initScrollToLatest } from "./chat-tools.mjs";
 import { projectMaterials } from "./project-materials.mjs";
 import { isProjectEvent, messageBody, projectEventThread, threadReportBody, threadReportLink } from "./project-view.mjs";
-import { TOOL_LABELS, buildTurns, createMarkdownRenderer, escapeHtml, metricValue } from "./core.mjs";
+import { TOOL_LABELS, buildTurns, createMarkdownRenderer, escapeHtml } from "./core.mjs";
 
 const $ = (id) => document.getElementById(id);
 const icon = (name, className = "") => `<svg class="icon ${className}" aria-hidden="true"><use href="/assets/ui-icons.svg#i-${name}"/></svg>`;
@@ -1029,8 +1029,6 @@ async function selectSession(id, quiet = false, plan = null) {
     $("conversation-title").textContent = projectNavigation.fixedTitle(id) || session.title;
     void updateSessionTitle(id,session,state.turns);
     rememberSession(id);
-    const lastCall = state.turns.flatMap((turn) => turn.calls).at(-1);
-    renderResult(lastCall || null);
   } catch (error) {
     if (navigation !== state.navigation) return;
     if (transientReadFailure(error)) {
@@ -1105,7 +1103,6 @@ function newConversation({restoreSavedDraft = false, projectId = null} = {}) {
   uploads.select(draftTarget());
   renderConversation(false);
   renderSessions();
-  renderResult(null);
   closeDrawers();
   $("message-input").focus();
 }
@@ -1356,65 +1353,6 @@ async function sendChat(message, context = "", files = uploads.files) {
   }
 }
 
-function metric(label, value, unit = "") {
-  return `<div class="metric"><small>${escapeHtml(label)}</small><strong>${escapeHtml(metricValue(value))}${unit ? `<span>${escapeHtml(unit)}</span>` : ""}</strong></div>`;
-}
-
-const emptyResult = $("result-panel").innerHTML;
-function renderResult(call) {
-  $("result-section").hidden = !call;
-  if (!call) {
-    $("result-panel").innerHTML = emptyResult;
-    $("result-badge").textContent = "暂无记录";
-    $("result-section").open = false;
-    return;
-  }
-  if (!call.success) {
-    $("result-section").open = true;
-    $("result-panel").innerHTML = `<div class="tool-failure">${escapeHtml(call.result?.message || "计算未完成，请检查输入的分子结构。")}</div>`;
-    $("result-badge").textContent = "未完成";
-    return;
-  }
-  $("result-section").open = true;
-  const result = call.result;
-  $("result-badge").textContent = "已计算";
-  let body;
-  if (call.name === "molecular_properties") {
-    body = `<div class="calculation-title"><strong>${escapeHtml(result.formula)}</strong><span>分子属性</span></div><div class="canonical-smiles">${escapeHtml(result.canonical_smiles)}</div><div class="metric-grid">${metric("分子量", result.molecular_weight_g_mol, "g/mol")}${metric("Crippen LogP", result.logp_rdkit_crippen)}${metric("TPSA", result.tpsa_angstrom_squared, "Å²")}${metric("精确质量", result.exact_mass_da, "Da")}${metric("氢键供体", result.hydrogen_bond_donors)}${metric("氢键受体", result.hydrogen_bond_acceptors)}${metric("可旋转键", result.rotatable_bonds)}${metric("环数量", result.ring_count)}</div>`;
-  } else if (call.name === "molecular_similarity") {
-    const score = Number(result.tanimoto_similarity);
-    const percent = Number.isFinite(score) ? Math.max(0, Math.min(100, score * 100)) : 0;
-    body = `<div class="calculation-title"><strong>结构相似度</strong><span>TANIMOTO</span></div><div class="canonical-smiles">${escapeHtml(result.canonical_smiles_a)} ↔ ${escapeHtml(result.canonical_smiles_b)}</div><div class="similarity-score"><strong>${escapeHtml(metricValue(score, 6))}</strong><div class="score-track"><span style="width:${percent}%"></span></div></div><div class="result-source">Morgan (r=2, 2048 bit) · Tanimoto</div>`;
-  } else {
-    body = `<div class="calculation-title"><strong>${escapeHtml(call.name)}</strong></div>`;
-  }
-  $("result-panel").innerHTML = `<div class="calculation-card">${body}<details class="raw-result"><summary>参数与原始输出</summary><div class="result-source" data-no-i18n>${escapeHtml(result.source || "")}</div>${call.name === "molecular_similarity" ? "<p>结构相似度不代表生物活性。</p>" : ""}<pre>${escapeHtml(JSON.stringify({ arguments: call.arguments, result }, null, 2))}</pre></details></div>`;
-}
-
-async function runLocalTool(name, form) {
-  const accountVersion = state.accountVersion;
-  const button = form.querySelector("button[type=submit]");
-  if (button.disabled) return;
-  const arguments_ = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
-  if (Object.values(arguments_).some((value) => !value)) { toast("请输入有效的 SMILES。"); return; }
-  const buttonContent = button.innerHTML;
-  button.disabled = true;
-  button.textContent = "正在计算…";
-  try {
-    const call = await api(`/tools/${name}/invoke`, { method: "POST", body: JSON.stringify({ arguments: arguments_ }) });
-    if (accountVersion !== state.accountVersion) return;
-    renderResult(call);
-    toast("计算完成，结果已显示在研究面板。");
-  } catch (error) {
-    if (accountVersion !== state.accountVersion) return;
-    renderResult({ success: false, result: { message: error.message } });
-    toast(error.message);
-  } finally {
-    button.innerHTML = buttonContent;
-    button.disabled = false;
-  }
-}
-
 $("chat-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if ($("send-button").disabled) return;
@@ -1477,8 +1415,6 @@ $("conversation").addEventListener("click", async (event) => {
     sendChat(state.pending.message, state.pending.context, state.pending.files);
   }
 });
-$("properties-form").addEventListener("submit", (event) => { event.preventDefault(); runLocalTool("molecular_properties", event.currentTarget); });
-$("similarity-form").addEventListener("submit", (event) => { event.preventDefault(); runLocalTool("molecular_similarity", event.currentTarget); });
 function syncWorkspaceLayout() {
   if (dockedNavigation.matches) setSidebarDrawer(false);
   syncSidebarNavigation();
@@ -1569,9 +1505,6 @@ function showLogin(message = "") {
   $("message-input").value = "";
   uploads.reset();
   titledSessions.clear();
-  $("properties-form").reset();
-  $("similarity-form").reset();
-  renderResult(null);
   closeDrawers();
   $("login-screen").hidden = false;
   document.body.classList.remove("auth-checking");

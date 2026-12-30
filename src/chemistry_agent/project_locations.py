@@ -2,7 +2,7 @@
 
 import sys
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any
 
 from chemistry_agent.backends.service import BackendSettings, SessionSelection
@@ -17,11 +17,12 @@ if TYPE_CHECKING:
 
 
 def clean_directory(value: str) -> str:
-    """Keep the path in its host's namespace. Never resolve an SSH path on the Mac."""
+    """Keep the path in its host's namespace. Never resolve an SSH path on this computer."""
     path = validate_directory(value)
-    if path.startswith("/") and (Path(path).anchor != "/" or not Path(path).name):
+    parsed = PureWindowsPath(path) if PureWindowsPath(path).drive else PurePosixPath(path)
+    if (path.startswith("/") and parsed.anchor != "/") or (parsed.anchor and not parsed.name):
         raise ValueError("请指定具体的项目文件夹。")
-    if any(part.casefold() == "archive" for part in Path(path).parts) or any(
+    if any(part.casefold() == "archive" for part in parsed.parts) or any(
         ord(ch) < 32 for ch in path
     ):
         raise ValueError("项目目录包含排除的文件夹或无效字符。")
@@ -43,13 +44,19 @@ def require_location(hosting: Hosting, host_id: str, directory: str, local: bool
         raise AgentError("automation_local_only", "请在本机工作台设置项目目录与服务器。", 403)
     if host_id != "local":
         hosting.host(host_id)
+        if directory and not directory.startswith(("/", "~/")):
+            raise AgentError("project_directory_invalid", "请使用服务器上的绝对路径。", 422)
     elif directory:
         try:
             path = local_project_root(directory)
+            if not path.is_absolute():
+                raise ValueError
             # The reader opens each component without following links. Allow a
             # new folder, but reject impossible roots before creating the lead.
             for part in (*reversed(path.parents), path):
-                if part.name.casefold() == "archive" or part.is_symlink():
+                if part.name.casefold() == "archive" or part.is_symlink() or (
+                    sys.platform == "win32" and getattr(part, "is_junction", lambda: False)()
+                ):
                     raise ValueError
                 if not part.exists():
                     break

@@ -4,6 +4,7 @@ import asyncio
 import json
 from pathlib import Path
 
+from chemistry_agent import __version__
 from chemistry_agent.errors import AgentError
 from chemistry_agent.runtime.live import StructuredPreview
 from chemistry_agent.schemas import TokenUsage
@@ -32,7 +33,7 @@ async def read_codex_turn(
     await request(
         1,
         "initialize",
-        {"clientInfo": {"name": "chemistry_agent", "title": "Chem Code", "version": "0.1.0"}},
+        {"clientInfo": {"name": "chemistry_agent", "title": "Chem Code", "version": __version__}},
     )
     await send({"method": "initialized"})
     thread = await request(

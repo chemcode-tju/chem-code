@@ -167,7 +167,7 @@ async def test_very_long_old_history_is_chunked_instead_of_rejected(settings_fac
 
 @pytest.mark.parametrize("failure", ["upstream", "oversized", "unexpected_tools"])
 async def test_failed_summary_keeps_originals_and_does_not_advance_memory(
-    settings_factory, failure
+    settings_factory, sample_tool, failure
 ):
     settings = budget_settings(settings_factory)
     session_id, originals = await seed(settings)
@@ -188,7 +188,7 @@ async def test_failed_summary_keeps_originals_and_does_not_advance_memory(
                         "id": "bad-summary-call",
                         "type": "function",
                         "function": {
-                            "name": "molecular_properties",
+                            "name": "lookup_sample",
                             "arguments": '{"smiles":"CCO"}',
                         },
                     }
@@ -273,7 +273,7 @@ def test_oversized_current_input_is_rejected_before_any_paid_call(settings_facto
 
 
 def test_large_active_tool_result_is_compacted_without_losing_raw_data_or_protocol(
-    settings_factory,
+    settings_factory, sample_tool,
     monkeypatch,
 ):
     original_result = {
@@ -282,7 +282,7 @@ def test_large_active_tool_result_is_compacted_without_losing_raw_data_or_protoc
         "molecular_weight_g_mol": 46.069,
         "large_data": "X" * 140000,
     }
-    monkeypatch.setattr("chemistry_agent.tools.molecular_properties", lambda args: original_result)
+    monkeypatch.setattr("sample_tools.lookup_sample", lambda args: original_result)
     settings = budget_settings(settings_factory, deepseek_thinking=True)
     count = 0
 
@@ -302,7 +302,7 @@ def test_large_active_tool_result_is_compacted_without_losing_raw_data_or_protoc
                             "id": "pair-1",
                             "type": "function",
                             "function": {
-                                "name": "molecular_properties",
+                                "name": "lookup_sample",
                                 "arguments": '{"smiles":"CCO"}',
                             },
                         }
@@ -411,7 +411,7 @@ async def test_later_summary_updates_only_the_uncovered_prefix(settings_factory)
     assert all("ORIGINAL-0" not in item["new_transcript"] for item in later)
 
 
-def test_budget_is_rechecked_after_large_thinking_output(settings_factory):
+def test_budget_is_rechecked_after_large_thinking_output(settings_factory, sample_tool):
     count = 0
 
     def provider(request):
@@ -428,7 +428,7 @@ def test_budget_is_rechecked_after_large_thinking_output(settings_factory):
                         "id": "pair",
                         "type": "function",
                         "function": {
-                            "name": "molecular_properties",
+                            "name": "lookup_sample",
                             "arguments": '{"smiles":"CCO"}',
                         },
                     }

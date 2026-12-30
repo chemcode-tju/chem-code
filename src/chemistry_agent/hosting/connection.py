@@ -2,7 +2,9 @@
 
 import asyncio
 import json
+import os
 import shlex
+import socket
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -70,6 +72,25 @@ async def helper(ssh, payload: dict) -> dict:
 async def discover(hosting, host: str) -> dict:
     hosting.host(host)
     if host == "local":
+        if os.name == "nt":
+            return await asyncio.to_thread(discover_windows)
         return await asyncio.to_thread(remote_helper.discover)
     async with connection(hosting, host) as ssh:
         return await helper(ssh, {"operation": "discover"})
+
+
+def discover_windows() -> dict:
+    from chemistry_agent.backends.executables import (
+        resolve_antigravity_executable,
+        resolve_codex_executable,
+    )
+
+    agents = [
+        {"backend": backend, "name": name, "executable": executable}
+        for backend, name, executable in (
+            ("codex", "Codex", resolve_codex_executable("codex")),
+            ("antigravity", "Antigravity", resolve_antigravity_executable("agy")),
+        )
+        if executable
+    ]
+    return {"agents": agents, "home": Path.home().as_posix(), "hostname": socket.gethostname()}

@@ -7,17 +7,18 @@ job name reconcile an interrupted sbatch without issuing another submission.
 from __future__ import annotations
 
 import base64
-import fcntl
 import json
 import math
 import os
-import pwd
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 from chemistry_agent.automation.result_reader import result_snapshot
+
+if os.name != "nt":
+    import pwd
 
 VASP_OUTCAR_LIMIT = 32 * 1024 * 1024
 
@@ -126,6 +127,8 @@ def recover(root: Path, receipt: dict) -> dict:
 
 
 def submit(root: Path, request: dict) -> dict:
+    import fcntl
+
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (root / "_chem_submit.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -173,6 +176,8 @@ def submit(root: Path, request: dict) -> dict:
 
 
 def status(root: Path) -> dict:
+    import fcntl
+
     path = root / "_chem_receipt.json"
     if not path.exists():
         return {"status": "not_submitted"}

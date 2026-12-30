@@ -144,9 +144,9 @@ async def test_public_endpoints_remain_available_and_private_endpoints_require_l
             assert response.json()["error"]["code"] == "authentication_required"
         assert (
             client.post(
-                "/tools/molecular_properties/invoke",
+                "/tools/memory_search/invoke",
                 json={
-                    "arguments": {"smiles": "CCO"},
+                    "arguments": {"query": "sample"},
                 },
             ).status_code
             == 401

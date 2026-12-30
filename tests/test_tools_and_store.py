@@ -7,33 +7,18 @@ from chemistry_agent.config import PROJECT_ROOT, Settings
 from chemistry_agent.store import Store
 
 
-def test_real_rdkit_calculations_and_rejected_inputs(settings_factory):
+def test_retired_tools_are_unavailable_and_bad_inputs_fail_locally(settings_factory, sample_tool):
     with TestClient(
         create_app(
             settings_factory(),
             transport=httpx.MockTransport(
-                lambda request: pytest.fail("Local tools should not call DeepSeek")
+                lambda request: pytest.fail("Local tools should not call the model")
             ),
         )
     ) as client:
-        result = client.post(
-            "/tools/molecular_properties/invoke",
-            json={
-                "arguments": {"smiles": "CCO"},
-            },
-        ).json()["result"]
-        assert result["molecular_weight_g_mol"] == pytest.approx(46.069, abs=0.001)
-        assert result["exact_mass_da"] == pytest.approx(46.041865, abs=0.000001)
-        assert result["hydrogen_bond_donors"] == 1
-        assert result["formal_charge"] == 0
-        assert "RDKit" in result["source"]
-        same = client.post(
-            "/tools/molecular_similarity/invoke",
-            json={
-                "arguments": {"smiles_a": "CCO", "smiles_b": "OCC"},
-            },
-        )
-        assert same.json()["result"]["tanimoto_similarity"] == 1
+        for name in ("molecular_properties", "molecular_similarity"):
+            assert client.post(f"/tools/{name}/invoke", json={}).status_code == 404
+        assert 'id="inspector-tab-tools"' not in client.get("/").text
         for arguments in (
             {"smiles": "bogus"},
             {"smiles": ""},
@@ -42,7 +27,7 @@ def test_real_rdkit_calculations_and_rejected_inputs(settings_factory):
             {},
         ):
             response = client.post(
-                "/tools/molecular_properties/invoke", json={"arguments": arguments}
+                "/tools/lookup_sample/invoke", json={"arguments": arguments}
             )
             assert response.status_code == 422
             assert response.json()["success"] is False

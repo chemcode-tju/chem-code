@@ -14,6 +14,16 @@ _VERSION_CACHE: dict[tuple[str, int, int], str | None] = {}
 
 def codex_search_dirs(home: Path | None = None) -> tuple[Path, ...]:
     base = home or Path.home()
+    if os.name == "nt":
+        npm = Path(os.environ.get("APPDATA") or base / "AppData/Roaming") / "npm/node_modules"
+        target = Path("vendor/x86_64-pc-windows-msvc/bin")
+        return (
+            base / ".local/bin",
+            base / ".cargo/bin",
+            npm / "@openai/codex-win32-x64" / target,
+            npm / "@openai/codex/node_modules/@openai/codex-win32-x64" / target,
+            npm / "@openai/codex" / target,
+        )
     return (
         Path("/opt/homebrew/bin"),
         Path("/usr/local/bin"),
@@ -35,7 +45,9 @@ def antigravity_search_dirs(home: Path | None = None) -> tuple[Path, ...]:
     )
 
 
-def parse_semver(text: str) -> tuple[tuple[int, int, int], int, tuple[tuple[int, int | str], ...]] | None:
+def parse_semver(
+    text: str,
+) -> tuple[tuple[int, int, int], int, tuple[tuple[int, int | str], ...]] | None:
     """Return a SemVer 2.0.0 comparison key where stable releases outrank prereleases."""
     match = SEMVER_PATTERN.search(text or "")
     if not match:
@@ -87,12 +99,18 @@ def _is_executable_file(path: Path) -> bool:
         return False
 
 
+def _is_native_executable(path: Path) -> bool:
+    return (os.name != "nt" or path.suffix.lower() == ".exe") and _is_executable_file(path)
+
+
 def _candidate_paths(
     command: str,
     fallback_dirs: tuple[Path, ...],
     *,
     path_env: str | None = None,
 ) -> list[Path]:
+    if os.name == "nt":
+        command = f"{command}.exe"
     raw_path = os.environ.get("PATH", "") if path_env is None else path_env
     directories: list[Path] = []
     seen_dirs: set[str] = set()
@@ -149,6 +167,7 @@ def probe_binary_version(executable: str | Path, *, timeout: float = 1.5) -> str
             timeout=timeout,
             check=False,
             env=env,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
         if completed.returncode == 0:
             version = extract_version(completed.stdout) or extract_version(completed.stderr)
@@ -201,10 +220,10 @@ def resolve_codex_executable(
     expanded = str(Path(raw).expanduser())
     if raw != "codex":
         found = shutil.which(expanded, path=path_env)
-        if found:
+        if found and (os.name != "nt" or Path(found).suffix.lower() == ".exe"):
             return found
         candidate = Path(expanded)
-        return str(candidate) if _is_executable_file(candidate) else None
+        return str(candidate) if _is_native_executable(candidate) else None
 
     candidates = _candidate_paths("codex", codex_search_dirs(home), path_env=path_env)
     if not candidates:
@@ -223,8 +242,8 @@ def resolve_antigravity_executable(
 ) -> str | None:
     raw = (configured or "").strip() or "agy"
     expanded = str(Path(raw).expanduser())
-    found = shutil.which(expanded, path=path_env)
-    if found:
+    found = shutil.which("agy.exe" if os.name == "nt" and raw == "agy" else expanded, path=path_env)
+    if found and (os.name != "nt" or Path(found).suffix.lower() == ".exe"):
         return found
     if raw == "agy":
         for directory in antigravity_search_dirs(home):
@@ -233,4 +252,4 @@ def resolve_antigravity_executable(
                 return str(candidate)
         return None
     candidate = Path(expanded)
-    return str(candidate) if _is_executable_file(candidate) else None
+    return str(candidate) if _is_native_executable(candidate) else None

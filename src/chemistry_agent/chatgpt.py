@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from chemistry_agent import __version__
 from chemistry_agent.backends.executables import prepend_executable_dir, resolve_codex_executable
 from chemistry_agent.chatgpt_plan import ChatGPTPlan
 from chemistry_agent.chatgpt_responses import PlanResponses
@@ -305,7 +306,7 @@ class ChatGPTClient:
                             "clientInfo": {
                                 "name": "chemistry_agent",
                                 "title": "Chem Code",
-                                "version": "0.1.0",
+                                "version": __version__,
                             }
                         },
                     )

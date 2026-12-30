@@ -175,7 +175,7 @@ async def test_active_plain_tool_output_does_not_crash_or_mutate(manager):
 
 
 async def test_same_chat_receipt_resumes_after_summary_failure_without_replaying_tool(
-    settings_factory, monkeypatch
+    settings_factory, sample_tool, monkeypatch
 ):
     import asyncio
     from uuid import uuid4
@@ -192,7 +192,7 @@ async def test_same_chat_receipt_resumes_after_summary_failure_without_replaying
         tool_executions.append(args)
         return {"formula": "C2H6O", "canonical_smiles": "CCO"}
 
-    monkeypatch.setattr("chemistry_agent.tools.molecular_properties", execute_tool)
+    monkeypatch.setattr("sample_tools.lookup_sample", execute_tool)
 
     def provider(request):
         nonlocal inference
@@ -208,7 +208,7 @@ async def test_same_chat_receipt_resumes_after_summary_failure_without_replaying
                         "id": "execute-once",
                         "type": "function",
                         "function": {
-                            "name": "molecular_properties",
+                            "name": "lookup_sample",
                             "arguments": '{"smiles":"CCO"}',
                         },
                     }

@@ -1,4 +1,4 @@
-"""Local Chem Code test room with scripted speakers and real RDKit tools."""
+"""Local Chem Code test room with scripted speakers and fixed example data."""
 
 import json
 from collections.abc import AsyncIterator
@@ -20,7 +20,7 @@ port = 18973
 
 members = (
     ("Gemini", "拟定比较方案，需要计算时交给 Codex。"),
-    ("Codex", "用 RDKit 检查证据，将结果送审并根据反馈修订。"),
+    ("Codex", "检查给定的结构证据，将结果送审并根据反馈修订。"),
     ("DeepSeek", "审查分子身份判断，缺少结构证据时退回 Codex。"),
 )
 
@@ -50,15 +50,12 @@ def demo_reply(model: str, messages: list[dict]) -> dict:
     start = max(i for i, item in enumerate(messages) if item["role"] == "user")
     request, _, team = messages[start]["content"].partition("\n\n群组成员：")
     assignment = team.partition("当前交接任务：")[2].split("\n", 1)[0]
-    results = [
-        json.loads(item["content"]) for item in messages[start + 1 :] if item["role"] == "tool"
-    ]
     if not team:
         return answer("这是协作试玩，请打开 /demo 进入预设群组。")
     if model == "Gemini":
         if "只要方案" in request or "只出方案" in request:
             return answer(
-                "先比较 CCO 和 COC 的分子式及摩尔质量，再检查规范 SMILES。"
+                "先比较 CCO 和 COC 的分子式及摩尔质量，再检查连接关系。"
             )
         if not any(word in request for word in ("乙醇", "二甲醚", "CCO", "COC")):
             return answer(
@@ -66,25 +63,14 @@ def demo_reply(model: str, messages: list[dict]) -> dict:
             )
         return transfer("Codex", "比较乙醇 CCO 和二甲醚 COC 的分子式与摩尔质量，并把证据送审。")
     if model == "Codex":
-        if "规范 SMILES" in assignment:
-            if len(results) < 2:
-                return tool("molecular_properties", smiles=("CCO", "COC")[len(results)])
-            structures = [item["canonical_smiles"] for item in results]
-            return transfer(
-                "DeepSeek",
-                f"已补证：规范 SMILES 分别为 {structures[0]} 和 {structures[1]}。请复核连接关系。",
-            )
-        if len(results) < 2:
-            return tool("molecular_properties", smiles=("CCO", "COC")[len(results)])
-        evidence = "、".join(
-            f"{item['formula']} ({item['molecular_weight_g_mol']} g/mol)" for item in results
-        )
+        if "连接关系" in assignment:
+            return transfer("DeepSeek", "已补证，样例中两种分子的连接关系分别为 C–C–O 和 C–O–C。")
         return transfer(
-            "DeepSeek", f"第一版只汇总了分子式和质量：{evidence}。请判断身份结论的证据是否充分。"
+            "DeepSeek", "第一版仅有样例中的分子式 C₂H₆O 和摩尔质量 46.07 g/mol。请复核。"
         )
     if "第一版" in assignment:
         return transfer(
-            "Codex", "分子式和质量不能区分构造异构体。请补充两个规范 SMILES 并重新送审。"
+            "Codex", "分子式和质量不能区分构造异构体。请补充两种分子的连接关系 并重新送审。"
         )
     if "已补证" in assignment:
         return answer(
@@ -92,7 +78,7 @@ def demo_reply(model: str, messages: list[dict]) -> dict:
             "乙醇含 C–C–O 骨架，二甲醚为 C–O–C。二者是构造异构体。"
         )
     return answer(
-        "仅凭分子式和摩尔质量不能区分构造异构体。还需核对连接关系，例如比较规范 SMILES。"
+        "仅凭分子式和摩尔质量不能区分构造异构体。还需核对原子连接关系。"
     )
 
 
@@ -111,7 +97,7 @@ async def seed_room(app: FastAPI) -> str:
         transport=httpx.ASGITransport(app), base_url="http://127.0.0.1"
     ) as client:
         response = await client.post(
-            "/sessions", json={"title": "协作试玩 · 模拟模型 / RDKit 实算"}
+            "/sessions", json={"title": "协作试玩 · 模拟模型与样例数据"}
         )
         session = response.raise_for_status().json()["id"]
         refs = []

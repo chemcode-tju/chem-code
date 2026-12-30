@@ -40,6 +40,8 @@ class DesktopWake:
     def admit(cls, settings: Any) -> DesktopWake | None:
         """A valid private confirmation must also match the current application ledger."""
         folder = settings.monitor_folder
+        if folder is None:
+            return None
         snapshot = AssistantSnapshot(folder, settings.platform_path)
         request = snapshot.request()
         if (

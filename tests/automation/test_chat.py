@@ -26,8 +26,6 @@ def test_shared_mode_has_no_calculation_tools(settings_factory):
     # Inspect registration without bypassing the shared authentication middleware.
     with TestClient(app) as client:
         assert set(app.state.agent.registry.tools) == {
-            "molecular_properties",
-            "molecular_similarity",
             "web_search",
             "ask_user_question",
             "memory_search",

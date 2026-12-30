@@ -259,53 +259,6 @@ body {
   font-size:var(--font-size-secondary);
   color:var(--muted);
 }
-.tool-form-card {
-  border:1px solid var(--border);
-  border-radius:8px;
-  margin-bottom:8px;
-  overflow:hidden;
-}
-.tool-form-card>summary {
-  display:flex;
-  align-items:center;
-  gap:9px;
-  padding:11px 10px;
-}
-.tool-form-card>summary:hover {
-  background:var(--subtle);
-}
-.tool-icon {
-  display:flex;
-  color:var(--muted);
-}
-.tool-icon .icon {
-  width:17px;
-  height:17px;
-}
-.tool-form-card strong {
-  display:block;
-  font-size:14px;
-  font-weight:500;
-}
-.tool-form-card small {
-  display:block;
-  font-size:var(--font-size-secondary);
-  color:var(--muted);
-  margin-top:4px;
-}
-.tool-form-card form,.tool-content {
-  padding:0 10px 10px;
-}
-.tool-form-card label {
-  display:block;
-  font-size:13px;
-  margin:9px 0 7px;
-  color:var(--muted);
-}
-.tool-form-card input {
-  width:100%;
-  font-size:14px;
-}
 .tool-submit {
   display:flex;
   align-items:center;
@@ -321,111 +274,6 @@ body {
 .tool-submit .icon {
   width:14px;
   height:14px;
-}
-.result-section {
-  margin-top:22px;
-  border-top:1px solid var(--border);
-}
-.result-section>summary {
-  display:flex;
-  align-items:center;
-  padding:14px 4px;
-  font-size:13px;
-  gap:8px;
-}
-.result-section>summary span {
-  color:var(--muted);
-  font-size:var(--font-size-secondary);
-  margin-left:auto;
-}
-.empty-result {
-  color:var(--muted);
-  font-size:13px;
-  padding:12px 5px;
-  line-height:1.7;
-}
-.calculation-card {
-  border:1px solid var(--border);
-  border-radius:8px;
-  overflow:hidden;
-}
-.calculation-title {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  padding:12px;
-}
-.calculation-title strong {
-  font-size:15px;
-  font-weight:500;
-}
-.calculation-title>span {
-  font-size:var(--font-size-secondary);
-  color:var(--muted);
-}
-.canonical-smiles {
-  margin:0 12px 12px;
-  font:13px/1.5 monospace;
-  overflow-wrap:anywhere;
-  color:var(--muted);
-}
-.metric-grid {
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:1px;
-  background:var(--border);
-  border-block:1px solid var(--border);
-}
-.metric {
-  padding:10px;
-  background:var(--surface);
-}
-.metric small {
-  display:block;
-  font-size:var(--font-size-secondary);
-  color:var(--muted);
-  margin-bottom:5px;
-}
-.metric strong {
-  font-size:20px;
-  font-weight:500;
-}
-.metric strong>span {
-  font-size:var(--font-size-secondary);
-  color:var(--muted);
-  margin-left:3px;
-}
-.result-source,.raw-result {
-  font-size:var(--font-size-secondary);
-  color:var(--muted);
-  padding:10px;
-  line-height:1.7;
-}
-.raw-result {
-  border-top:1px solid var(--border);
-}
-.similarity-score {
-  text-align:center;
-  padding:12px;
-}
-.similarity-score strong {
-  font-size:32px;
-  font-weight:500;
-}
-.similarity-score small {
-  font-size:var(--font-size-secondary);
-  color:var(--muted);
-}
-.score-track {
-  height:4px;
-  border-radius:4px;
-  background:var(--hover);
-  margin:14px 0;
-}
-.score-track>span {
-  display:block;
-  height:100%;
-  background:var(--accent);
 }
 .conversation {
   padding:30px 0;
@@ -538,7 +386,7 @@ body {
   padding:3px 7px;
   margin-left:8px;
 }
-.raw-result pre,.attached-reference pre {
+.attached-reference pre {
   font:12px/1.7 var(--font-code);
   background:var(--subtle);
   padding:9px;
@@ -584,7 +432,7 @@ body {
   animation-delay:.4s;
   margin-right:5px;
 }
-.tool-failure,.message-error,.auth-error {
+.message-error,.auth-error {
   font-size:14px;
   line-height:1.7;
   color:var(--danger);
@@ -1093,8 +941,6 @@ dialog[data-workspace-dialog] h2 { margin:0;font-size:18px; }
 .inspector-tabs button[aria-selected=true] { color:var(--text); background:var(--selected); font-weight:500; }
 .inspector-scroll { padding:16px;  }
 .inspector-empty { margin:4px 0; color:var(--faint); }
-.tool-form-card { background:var(--subtle); border:0; border-radius:12px; margin-bottom:6px; }
-.tool-form-card summary { padding:10px 12px; }
 .tool-submit,.auth-submit { background:var(--primary); color:var(--on-primary); }
 .tool-submit:hover,.auth-submit:hover { background:var(--dsw-alias-button-primary-hover); }
 dialog { background:var(--raised); box-shadow:var(--floating-shadow); border:0; border-radius:var(--radius-dialog); }

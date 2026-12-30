@@ -36,7 +36,7 @@ def test_workspace_preserves_attachments_structures_models_and_routes(settings_f
             "calculation_plan_save",
             "calculation_job_adopt",
             "workspace_publish",
-            "molecular_properties",
+            "import_structure",
         } <= names
         for path in ("/", "/settings", "/structures", "/automation", "/api/projects"):
             assert client.get(path).status_code == 200

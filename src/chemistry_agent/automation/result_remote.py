@@ -7,7 +7,6 @@ import hashlib
 import json
 import math
 import os
-import pwd
 import re
 import stat
 import subprocess
@@ -16,6 +15,9 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import PurePosixPath
+
+if os.name != "nt":
+    import pwd
 
 RESULT_COUNT = 16
 FRAME_COUNT = 48

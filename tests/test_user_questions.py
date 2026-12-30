@@ -95,7 +95,7 @@ async def test_batched_question_never_executes_sibling_and_old_card_is_closed(se
         question = call("ask_user_question", {"questions": [ASK]})
         if calls == 1:
             return completion(
-                {"tool_calls": [question, call("molecular_properties", {"smiles": "C"})]}
+                {"tool_calls": [question, call("lookup_sample", {"smiles": "C"})]}
             )
         if calls == 2:
             previous = json.loads(request.content)["messages"][-2:]

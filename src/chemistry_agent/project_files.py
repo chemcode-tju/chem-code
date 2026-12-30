@@ -20,6 +20,7 @@ from pydantic import Field
 from chemistry_agent.errors import AgentError
 from chemistry_agent.file_browser import HIDDEN_NAMES, checked_path, open_directory, visible_name
 from chemistry_agent.hosting.connection import connection
+from chemistry_agent.local_files import child_path, child_stat, open_child
 from chemistry_agent.project_library import project_participant, read_text_page
 from chemistry_agent.project_locations import local_project_root
 from chemistry_agent.project_scope import ProjectScope, current_project
@@ -103,10 +104,12 @@ def _inspect(payload: dict) -> dict:
     root = Path(payload["root"]).expanduser()
     path = PurePosixPath(payload["path"])
     if (
-        root.anchor != "/"
+        not root.is_absolute()
+        or (os.name == "nt" and len(root.drive) != 2)
+        or (os.name != "nt" and root.anchor != "/")
         or not root.name
         or any(p.casefold() in {"archive", ".."} for p in root.parts)
-        or str(root).casefold().split("/")[1] in {"etc", "proc", "sys", "dev", "run", "system"}
+        or root.parts[1].casefold() in {"etc", "proc", "sys", "dev", "run", "system"}
         or str(root).casefold().startswith(("/private/etc", "/private/var/run"))
         or path.is_absolute()
         or not all(_visible(part) for part in path.parts)
@@ -115,7 +118,7 @@ def _inspect(payload: dict) -> dict:
     listing = payload["action"] == "list"
     parent = root / (path if listing else path.parent)
     offset, limit = payload["offset"], payload["limit"]
-    with open_directory(Path("/"), parent.relative_to("/")) as directory:
+    with open_directory(Path(root.anchor), parent.relative_to(root.anchor)) as directory:
         if listing:
             entries = []
             with os.scandir(directory) as children:
@@ -123,7 +126,10 @@ def _inspect(payload: dict) -> dict:
                     if not _visible(child.name):
                         continue
                     try:
-                        info = child.stat(follow_symlinks=False)
+                        info = (
+                            child_stat(directory, child.name) if isinstance(directory, Path)
+                            else child.stat(follow_symlinks=False)
+                        )
                     except OSError:
                         continue
                     if stat.S_ISDIR(info.st_mode):
@@ -139,14 +145,13 @@ def _inspect(payload: dict) -> dict:
                     if len(entries) > limit:
                         break
             return {"entries": entries}
-        before = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
+        before = child_stat(directory, path.name)
         if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
             return {"error": "denied"}
         version = _version(before)
         if payload.get("version") and payload["version"] != version:
             return {"error": "changed"}
-        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-        with os.fdopen(os.open(path.name, flags, dir_fd=directory), "rb") as reader:
+        with os.fdopen(open_child(directory, path.name), "rb") as reader:
             info = os.fstat(reader.fileno())
             if _version(info) != version:
                 return {"error": "changed"}
@@ -156,7 +161,7 @@ def _inspect(payload: dict) -> dict:
                 return {"error": "offset"}
             reader.seek(offset)
             data = reader.read(min(payload["length"], info.st_size - offset))
-            after = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
+            after = child_stat(directory, path.name)
             if _version(after) != version or _version(os.fstat(reader.fileno())) != version:
                 return {"error": "changed"}
             return {
@@ -189,7 +194,10 @@ def _command() -> str:
             f"HIDDEN_NAMES = {sorted(HIDDEN_NAMES)!r}",
             *(
                 inspect.getsource(function)
-                for function in (visible_name, open_directory, _visible, _version, _inspect, _run)
+                for function in (
+                    visible_name, open_directory, child_path, child_stat, open_child,
+                    _visible, _version, _inspect, _run,
+                )
             ),
             "if __name__ == '__main__':",
             "    print(json.dumps(_run(json.load(sys.stdin))))",

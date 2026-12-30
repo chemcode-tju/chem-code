@@ -5,7 +5,7 @@ import json
 import re
 import time
 from contextlib import suppress
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
 from chemistry_agent.backends.acp_transport import ACPTransport
@@ -151,7 +151,7 @@ class AntigravityBackend:
             ):
                 return self.probe_cache[2]
             directory = (
-                Path(remote.workspace)
+                PurePosixPath(remote.workspace)
                 if remote
                 else (self.router.root / "_antigravity_probe").resolve()
             )

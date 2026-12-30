@@ -266,7 +266,7 @@ async def test_response_catalog_and_completed_tool_plan(settings_factory, stream
             {
                 "id": "call1",
                 "type": "function",
-                "function": {"name": "molecular_properties", "arguments": '{"smiles":"O"}'},
+                "function": {"name": "lookup_sample", "arguments": '{"smiles":"O"}'},
             }
         ],
     }
@@ -326,10 +326,10 @@ async def test_response_catalog_and_completed_tool_plan(settings_factory, stream
         None,
         "chosen-model",
         [{"role": "user", "content": "water"}],
-        [{"function": {"name": "molecular_properties"}}],
+        [{"function": {"name": "lookup_sample"}}],
         allow_tools=True,
     )
-    assert answer.message.tool_calls[0].function.name == "molecular_properties"
+    assert answer.message.tool_calls[0].function.name == "lookup_sample"
     assert answer.usage.total_tokens == 30
 
 

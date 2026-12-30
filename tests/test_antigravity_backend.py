@@ -87,7 +87,7 @@ class FakeACP:
                                 "id": 1,
                                 "method": "tools/call",
                                 "params": {
-                                    "name": "molecular_properties",
+                                    "name": "lookup_sample",
                                     "arguments": {"smiles": "CO"},
                                 },
                             },
@@ -127,7 +127,7 @@ class FakeACP:
 
 
 @pytest.fixture
-def fake_acp(monkeypatch):
+def fake_acp(monkeypatch, sample_tool):
     FakeACP.requests, FakeACP.prompts, FakeACP.decisions = [], 0, []
     FakeACP.failure = FakeACP.permission = False
     original = AntigravityBackend.__init__

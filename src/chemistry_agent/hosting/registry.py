@@ -1,8 +1,9 @@
 """Platform-owned locations. Native credentials never enter this registry."""
 
 import json
+import os
 import platform
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Literal
 from uuid import uuid4
 
@@ -17,11 +18,17 @@ from chemistry_agent.errors import AgentError
 def validate_directory(value: str) -> str:
     """Accept an optional working folder without changing its filesystem."""
     value = value.strip()
-    if value and not value.startswith(("/", "~/")):
-        raise ValueError("文件夹须为绝对路径或 ~/ 开头的路径")
-    if "archive" in Path(value).parts or "\x00" in value or ".." in Path(value).parts:
+    windows = PureWindowsPath(value)
+    if os.name == "nt" and windows.is_absolute() and len(windows.drive) == 2:
+        path = windows
+        value = windows.as_posix()
+    else:
+        path = PurePosixPath(value)
+        if value and not value.startswith(("/", "~/")):
+            raise ValueError("文件夹须为绝对路径或 ~/ 开头的路径")
+    if any(part.casefold() in {"archive", ".."} for part in path.parts) or "\x00" in value:
         raise ValueError("不能使用 archive 或父目录跳转")
-    if value == "~/":
+    if value == "~/" or isinstance(path, PureWindowsPath):
         return value
     return value.rstrip("/") or ("/" if value else "")
 

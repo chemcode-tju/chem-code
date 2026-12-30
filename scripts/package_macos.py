@@ -1,4 +1,4 @@
-"""Build the Apple Silicon Chem Code application and drag-to-install disk image."""
+"""Build the native Apple Silicon or Intel Chem Code application and drag-to-install disk image."""
 
 import hashlib
 import importlib.metadata
@@ -18,8 +18,10 @@ from uuid import uuid4
 output = Path(__file__).resolve().parents[1] / "output" / "macos"
 python_version = "3.11.15"
 minimum_macos = "14.0"
-build_number = "2026.12.29"
+build_number = "2026.12.30"
 
+architecture = platform.machine()
+python_arch = "aarch64" if architecture == "arm64" else "x86_64"
 ROOT = Path(__file__).resolve().parents[1]
 MACHO_MAGIC = {
     b"\xcf\xfa\xed\xfe",
@@ -69,7 +71,7 @@ def compile_launcher(executable: Path) -> None:
         "-fmodules",
         "-O2",
         "-arch",
-        "arm64",
+        architecture,
         f"-mmacosx-version-min={minimum_macos}",
         "-framework",
         "AppKit",
@@ -89,7 +91,7 @@ def stage_monitor(resources: Path) -> None:
 
 def install_runtime(resources: Path, build: Path) -> Path:
     managed = build / "managed"
-    interpreter = f"cpython-{python_version}-macos-aarch64-none"
+    interpreter = f"cpython-{python_version}-macos-{python_arch}-none"
     run("uv", "python", "install", "--install-dir", managed, "--no-bin", interpreter)
     runtime = resources / "Python"
     shutil.copytree(managed / interpreter, runtime, symlinks=True)
@@ -98,7 +100,7 @@ def install_runtime(resources: Path, build: Path) -> Path:
     run("uv", "build", "--wheel", "--out-dir", wheel_dir)
     wheel = next(wheel_dir.glob("*.whl"))
     site_packages = runtime / "lib/python3.11/site-packages"
-    # Only accept arm64 wheels whose deployment targets support the app's declared minimum.
+    # Only accept native wheels whose deployment targets support the app's declared minimum.
     env = os.environ | {"MACOSX_DEPLOYMENT_TARGET": minimum_macos}
     install = (
         "uv",
@@ -110,7 +112,7 @@ def install_runtime(resources: Path, build: Path) -> Path:
         "--target",
         site_packages,
         "--python-platform",
-        "aarch64-apple-darwin",
+        f"{python_arch}-apple-darwin",
         "--only-binary",
         ":all:",
         "--link-mode",
@@ -179,7 +181,10 @@ def sign_and_check(app: Path, executable: Path) -> None:
         with path.open("rb") as stream:
             if stream.read(4) not in MACHO_MAGIC:
                 continue
-        metadata = run("xcrun", "vtool", "-arch", "arm64", "-show-build", path, capture_output=True)
+        run("xcrun", "lipo", path, "-verify_arch", architecture, capture_output=True)
+        metadata = run(
+            "xcrun", "vtool", "-arch", architecture, "-show-build", path, capture_output=True
+        )
         match = re.search(r"\bminos (\d+(?:\.\d+)+)", metadata.stdout)
         if match and tuple(map(int, match[1].split("."))) > baseline:
             raise RuntimeError(f"{path.name} requires macOS {match[1]}, above {minimum_macos}.")
@@ -193,9 +198,10 @@ def sign_and_check(app: Path, executable: Path) -> None:
         "-c",
         (
             "from chemistry_agent.api import WEB_DIRECTORY; "
-            "from rdkit import Chem; "
+            "import platform; "
+            f"assert platform.machine() == '{architecture}'; "
             "import asyncssh, ase, keyring, matplotlib, scipy, websockets; "
-            "assert Chem.MolFromSmiles('CCO') and (WEB_DIRECTORY / 'index.html').is_file(); "
+            "assert (WEB_DIRECTORY / 'index.html').is_file(); "
             "assert all((WEB_DIRECTORY / asset).is_file() for asset in ("
             "'desktop-chrome.mjs', 'project-dialog.mjs', 'project-mail.mjs', "
             "'continuation.mjs', 'continuation-view.mjs', 'continuation-batch.mjs', "
@@ -210,11 +216,11 @@ def sign_and_check(app: Path, executable: Path) -> None:
 
 
 def main() -> None:
-    if platform.system() != "Darwin" or platform.machine() != "arm64":
-        raise SystemExit("Build this package on Apple Silicon macOS.")
+    if platform.system() != "Darwin" or architecture not in {"arm64", "x86_64"}:
+        raise SystemExit("Build this package on Apple Silicon or Intel macOS.")
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     output.mkdir(parents=True, exist_ok=True)
-    image = output / f"Chem-Code-{version}-{build_number}-macOS-arm64.dmg"
+    image = output / f"Chem-Code-{version}-macOS-{architecture}.dmg"
     with tempfile.TemporaryDirectory(prefix="chem-code-", dir=output) as temporary:
         build = Path(temporary)
         staging = build / "disk"
@@ -252,6 +258,7 @@ def main() -> None:
         stage_monitor(resources)
         executable = install_runtime(resources, build)
         sign_and_check(app, executable)
+        run(executable, "-I", "-B", "-X", "utf8", ROOT / "scripts/smoke_desktop.py", timeout=240)
         check_private_paths(app, build)
         (staging / "Applications").symlink_to("/Applications", target_is_directory=True)
         staged_image = build / image.name

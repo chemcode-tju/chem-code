@@ -5,14 +5,16 @@ code is copied. A kernel lock, rather than an expiring timer, fences live writer
 """
 
 import asyncio
-import fcntl
 import json
 import os
 import re
 import signal
+import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
+
+from filelock import FileLock, Timeout
 
 from chemistry_agent.errors import AgentError
 
@@ -52,21 +54,37 @@ class SessionLease:
     def __init__(self, home: Path, backend: str) -> None:
         self.home, self.backend = home, backend
         self.stream = None
+        self.windows_lock = None
+
+    def busy(self) -> AgentError:
+        return AgentError(
+            f"{self.backend}_session_busy",
+            "此会话正由另一平台进程处理，未重复发送。",
+            409,
+        )
 
     def acquire(self) -> None:
         self.home.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.home.chmod(0o700)
-        stream = (self.home / "platform-writer.lock").open("a+")
-        try:
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            stream.close()
-            raise AgentError(
-                f"{self.backend}_session_busy",
-                "此会话正由另一平台进程处理，未重复发送。",
-                409,
-            ) from None
-        self.stream = stream
+        path = self.home / "platform-writer.lock"
+        if os.name == "nt":
+            lock = FileLock(path, timeout=0)
+            try:
+                lock.acquire()
+            except Timeout:
+                raise self.busy() from None
+            self.windows_lock = lock
+            self.stream = (self.home / "platform-writer.json").open("a+")
+        else:
+            import fcntl
+
+            stream = path.open("a+")
+            try:
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                stream.close()
+                raise self.busy() from None
+            self.stream = stream
         self.record()
 
     def record(self, child_pid: int | None = None) -> None:
@@ -84,6 +102,9 @@ class SessionLease:
             # Do not LOCK_UN: an orphaned child may still hold this file description.
             self.stream.close()
             self.stream = None
+        if self.windows_lock:
+            self.windows_lock.release()
+            self.windows_lock = None
 
 
 class ManagedTransport:
@@ -93,6 +114,7 @@ class ManagedTransport:
     runtime_backend: str = "agent"
     runtime_prepare = None
     lease: SessionLease | None = None
+    windows_job = None
 
     async def __aenter__(self):
         try:
@@ -122,16 +144,33 @@ class ManagedTransport:
         if getattr(self, "remote_native", None):
             self.process = await self.remote_native.start(arguments)
             return
+        if os.name == "nt":
+            from chemistry_agent.backends.windows_job import WindowsJob
+
+            self.windows_job = WindowsJob()
+            process_options = {"creationflags": subprocess.CREATE_NO_WINDOW}
+        else:
+            process_options = {
+                "start_new_session": True,
+                "pass_fds": self.lease.descriptors if self.lease else (),
+            }
         self.process = await asyncio.create_subprocess_exec(
             *arguments,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
             limit=16 * 1024 * 1024,
-            start_new_session=True,
-            pass_fds=self.lease.descriptors if self.lease else (),
+            **process_options,
             **kwargs,
         )
+        if self.windows_job:
+            try:
+                self.windows_job.attach(self.process.pid)
+            except OSError:
+                with suppress(ProcessLookupError):
+                    self.process.kill()
+                await self.process.wait()
+                raise
         if self.lease:
             self.lease.record(self.process.pid)
 
@@ -150,7 +189,12 @@ class ManagedTransport:
                     await self.reader
             return
         # Also clean descendants when the group leader has already exited.
-        if self.process:
+        if self.windows_job:
+            self.windows_job.close()
+            self.windows_job = None
+            if self.process:
+                await self.process.wait()
+        elif self.process:
             with suppress(ProcessLookupError):
                 os.killpg(self.process.pid, signal.SIGTERM)
             try:

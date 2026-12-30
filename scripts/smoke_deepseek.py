@@ -38,17 +38,11 @@ def main() -> None:
             cases = [
                 ("connection", "请只回复：连接成功。", None),
                 (
-                    "molecular_properties",
-                    "请务必调用 molecular_properties 工具，计算乙醇 "
-                    "SMILES=CCO 的分子式和分子量，用一句话报告结果和单位。",
-                    "molecular_properties",
+                    "sample_lookup",
+                    "样品编号为 CHEM42。请调用 memory_search 检索这个编号，只报告是否有匹配。",
+                    "memory_search",
                 ),
-                (
-                    "conversation_and_similarity",
-                    "请沿用上一轮分子的 SMILES，与甲醇 SMILES=CO "
-                    "调用 molecular_similarity 工具比较结构相似度，只报告两个分子和相似度数值。",
-                    "molecular_similarity",
-                ),
+                ("follow_up", "上一轮提供的样品编号是什么？请只回复编号。", None),
             ]
             for name, message, expected_tool in cases:
                 started = time.monotonic()
@@ -66,25 +60,8 @@ def main() -> None:
                     call["name"] == expected_tool and call["success"] for call in calls
                 ):
                     raise RuntimeError(f"{name}: expected successful tool execution")
-                if expected_tool == "molecular_properties":
-                    result = next(
-                        call["result"]
-                        for call in calls
-                        if call["name"] == expected_tool and call["success"]
-                    )
-                    if result["formula"] != "C2H6O":
-                        raise RuntimeError("Unexpected ethanol molecular formula")
-                if expected_tool == "molecular_similarity":
-                    result = next(
-                        call["result"]
-                        for call in calls
-                        if call["name"] == expected_tool and call["success"]
-                    )
-                    if {result["canonical_smiles_a"], result["canonical_smiles_b"]} != {
-                        "CCO",
-                        "CO",
-                    }:
-                        raise RuntimeError("Follow-up did not preserve the previous molecule")
+                if name == "follow_up" and "CHEM42" not in data["answer"]:
+                    raise RuntimeError("Follow-up did not preserve the sample ID")
                 run = checked(client.get("/runs/" + data["run_id"]))
                 if run["status"] != "completed":
                     raise RuntimeError(f"{name}: run was not saved as completed")

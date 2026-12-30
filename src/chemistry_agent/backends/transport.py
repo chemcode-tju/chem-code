@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 
+from chemistry_agent import __version__
 from chemistry_agent.backends.executables import prepend_executable_dir
 from chemistry_agent.backends.runtime import ManagedTransport
 from chemistry_agent.errors import AgentError
@@ -35,7 +36,7 @@ class CodexTransport(ManagedTransport):
         await self.request(
             "initialize",
             {
-                "clientInfo": {"name": "chem_code", "version": "0.1.0"},
+                "clientInfo": {"name": "chem_code", "version": __version__},
                 "capabilities": {"experimentalApi": True},
             },
         )

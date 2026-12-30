@@ -65,7 +65,7 @@ def build(app: Path, *, icon: Path | None = None) -> None:
             "-Wall",
             "-Werror",
             "-arch",
-            "arm64",
+            platform.machine(),
             "-mmacosx-version-min=14.0",
             "-framework",
             "AppKit",
@@ -229,8 +229,8 @@ def wait_for_worker(profile: Path, active: bool) -> None:
 
 def install(servers: str, *, payload: Path | None = None) -> None:
     """Preserve the user's selection and login preference when upgrading this helper."""
-    if platform.system() != "Darwin" or platform.machine() != "arm64":
-        raise SystemExit("监控助手需要 Apple Silicon Mac。")
+    if platform.system() != "Darwin" or platform.machine() not in {"arm64", "x86_64"}:
+        raise SystemExit("监控助手需要 Apple Silicon 或 Intel Mac。")
     os.umask(0o077)
     root = workspace()
     profile = root / "monitor-assistant"

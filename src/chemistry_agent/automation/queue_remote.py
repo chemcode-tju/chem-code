@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-import pwd
 import re
 import shlex
 import stat
@@ -16,6 +15,9 @@ from collections.abc import Iterator
 from datetime import date, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
+
+if os.name != "nt":
+    import pwd
 
 QUEUE_ACTIONS = {
     "queue",

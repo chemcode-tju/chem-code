@@ -23,7 +23,7 @@ def completion(content="计算完成。", *, calls=None, reasoning=None, finish=
     }
 
 
-def tool_call(name="molecular_properties", arguments=None, call_id="call-1"):
+def tool_call(name="lookup_sample", arguments=None, call_id="call-1"):
     return {
         "id": call_id,
         "type": "function",
@@ -47,27 +47,19 @@ def test_starts_without_key_and_local_tools_work(settings_factory):
         assert client.get("/docs").status_code == 200
         assert client.get("/openapi.json").status_code == 200
         assert {item["function"]["name"] for item in client.get("/tools").json()} == {
-            "molecular_properties", "molecular_similarity", "web_search", "ask_user_question",
+            "web_search", "ask_user_question",
             "memory_search", "memory_read", "memory_save", "memory_compare", "workspace_publish",
             "knowledge_search", "knowledge_read", "knowledge_write",
             "skill_list", "skill_read", "skill_materialize",
             "asset_import", "asset_search", "asset_inspect", "asset_checkout",
         }
-        result = client.post(
-            "/tools/molecular_properties/invoke",
-            json={
-                "arguments": {"smiles": "CCO"},
-            },
-        )
-        assert result.status_code == 200
-        assert result.json()["result"]["formula"] == "C2H6O"
         response = client.post("/chat", json={"message": "你好"})
         assert response.status_code == 503
         assert response.json()["error"]["code"] == "model_not_configured"
         assert client.get("/sessions").json() == []
 
 
-def test_two_tools_then_followup_survive_service_restart(settings_factory):
+def test_two_tools_then_followup_survive_service_restart(settings_factory, sample_tool):
     requests = []
 
     def provider(request):
@@ -83,14 +75,7 @@ def test_two_tools_then_followup_survive_service_restart(settings_factory):
                     None,
                     calls=[
                         tool_call(),
-                        tool_call(
-                            "molecular_similarity",
-                            {
-                                "smiles_a": "CCO",
-                                "smiles_b": "CO",
-                            },
-                            "call-2",
-                        ),
+                        tool_call(arguments={"smiles": "CO"}, call_id="call-2"),
                     ],
                 ),
             )
@@ -98,7 +83,7 @@ def test_two_tools_then_followup_survive_service_restart(settings_factory):
             results = payload["messages"][-2:]
             assert [item["tool_call_id"] for item in results] == ["call-1", "call-2"]
             assert json.loads(results[0]["content"])["formula"] == "C2H6O"
-            assert 0 < json.loads(results[1]["content"])["tanimoto_similarity"] < 1
+            assert json.loads(results[1]["content"])["formula"] == "CH4O"
             return httpx.Response(200, json=completion("乙醇的分子量约为 46.069 g/mol。"))
         assert payload["messages"][1]["role"] == "user"
         assert len(payload["messages"]) == 7  # system + previous 5 messages + followup
@@ -126,7 +111,7 @@ def test_two_tools_then_followup_survive_service_restart(settings_factory):
         assert len(client.get("/sessions").json()) == 1
 
 
-def test_thinking_protocol_preserves_reasoning_but_api_hides_it(settings_factory):
+def test_thinking_protocol_preserves_reasoning_but_api_hides_it(settings_factory, sample_tool):
     count = 0
 
     def provider(request):
@@ -270,13 +255,15 @@ def test_non_json_and_truncation_fail_cleanly(settings_factory):
             "id": "x",
             "type": "function",
             "function": {
-                "name": "molecular_properties",
+                "name": "lookup_sample",
                 "arguments": "{broken-json",
             },
         },
     ],
 )
-def test_bad_tool_inputs_are_returned_to_model_for_correction(settings_factory, bad_call):
+def test_bad_tool_inputs_are_returned_to_model_for_correction(
+    settings_factory, sample_tool, bad_call
+):
     count = 0
 
     def provider(request):
@@ -297,7 +284,7 @@ def test_bad_tool_inputs_are_returned_to_model_for_correction(settings_factory, 
 
 
 @pytest.mark.parametrize("obeys_limit", [True, False])
-def test_tool_loop_is_bounded(settings_factory, obeys_limit):
+def test_tool_loop_is_bounded(settings_factory, sample_tool, obeys_limit):
     count = 0
 
     def provider(request):
@@ -461,7 +448,7 @@ async def test_total_run_timeout_releases_session(settings_factory):
         assert again.status_code == 504  # timed out, but is not stuck with a busy reservation
 
 
-def test_completed_tool_results_are_preserved_when_model_later_fails(settings_factory):
+def test_completed_tool_results_are_preserved_when_model_later_fails(settings_factory, sample_tool):
     count = 0
 
     def provider(request):
@@ -534,7 +521,7 @@ def test_nullable_tool_calls_are_valid_final_responses(settings_factory):
         assert client.post("/chat", json={"message": "你好"}).status_code == 200
 
 
-def test_auto_research_retains_tools_after_normal_chat_limit(settings_factory):
+def test_auto_research_retains_tools_after_normal_chat_limit(settings_factory, sample_tool):
     calls = 0
 
     def provider(request):

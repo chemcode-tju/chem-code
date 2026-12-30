@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a> · <a href="https://liyang-tju.github.io/chem-code/">Interactive Feature Gallery ↗</a> · <a href="https://github.com/liyang-tju/chem-code/releases/latest">Download macOS Release ↗</a>
+  <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a> · <a href="https://chemcode-tju.github.io/chem-code/">Interactive Feature Gallery ↗</a> · <a href="https://github.com/chemcode-tju/chem-code/releases/latest">Download macOS Release ↗</a>
 </p>
 
 <p align="center">
@@ -29,8 +29,9 @@
 ## Core Features
 
 - **[Project conversations](docs/project-workspace.md)** — Keep one main chat for a study. Delegate to independent agents on local or SSH hosts, continue a thread in its original context, and review results and editable project memory in one place. Agent location and calculation target can differ.
-- **Native macOS Desktop & Local-First Isolation** — Self-contained Apple Silicon app with bundled Python, RDKit, ASE, SciPy, and SSH runtime. Opens directly without creating a Chem Code account, detects local authorized agents (Codex, Antigravity), and isolates workspace data per macOS user and chosen directory.
-- **Research Chat & Multi-Agent Collaboration** — Organize conversations into projects, attach structures or literature files, and run local RDKit tools alongside LLM agents (Codex, Antigravity, ChatGPT, DeepSeek, or OpenAI-compatible endpoints). Configure reusable execution presets for per-step delegation or multi-agent group handoff with signed turns.
+- **Desktop apps** — Apple Silicon and Intel Macs, Windows x64 and ARM64. Python, ASE, SciPy and SSH support come bundled. Open a local workspace without creating a Chem Code account.
+- **[Project materials](docs/project-workflow.md)** — Browse reports, data, plots and structures by date. Group jobs for one follow-up after the batch finishes, with optional result collection and analysis.
+- **Research Chat & Multi-Agent Collaboration** — Organize conversations into projects, attach structures or literature files, and work with local and hosted agents (Codex, Antigravity, ChatGPT, DeepSeek, or OpenAI-compatible endpoints). Configure reusable execution presets for per-step delegation or multi-agent group handoff with signed turns.
 - **Research log** — Press ⌘K or Ctrl+K to search conversations, output versions and local calculation steps. Compare selected jobs across searches, export CSV with units and identifiers, or quote selected log lines in a draft. See the [research workflow](docs/research-log.md).
 - **Dependency Plan Graph & Scientific Convergence** — Draft and revise multi-step calculation DAGs across Canvas and Kanban views. Submit independent branches in parallel over SSH/Slurm (no AiiDA required), inspect live VASP/LAMMPS energy and force convergence curves, and keep scheduler status strictly separate from scientific convergence.
 - **[Embedded Atom Lens viewer](docs/structure-viewer.md)** — Compare structures side by side, inspect VASP scalar fields, analyze atom properties and play trajectories including GROMACS XTC/TRR with a matching topology. Export images, structures and APNG animations.
@@ -75,22 +76,27 @@
 
 ## Releases & Installation
 
-### macOS App (Apple Silicon, macOS 14+)
+### Desktop v0.2.0
 
-1. Download **`Chem-Code-0.1.0-macOS-arm64.dmg`** from [GitHub Releases](https://github.com/liyang-tju/chem-code/releases/latest) (verify with `SHA256SUMS.txt`).
-2. Open the DMG and drag **Chem Code.app** into **Applications**.
-3. Launch **Chem Code** from Applications — it starts its private local service, detects authorized local agents, and discovers `~/.ssh/config` aliases (connecting only after you enable a host).
+Choose the matching file on [GitHub Releases](https://github.com/chemcode-tju/chem-code/releases/tag/v0.2.0) and verify the download against `SHA256SUMS.txt`.
 
-> **First-launch note (`v0.1.0`):** This release uses an ad-hoc local signature and is not yet Apple-notarized. If macOS blocks launching it on first open, right-click **Chem Code.app** in Applications and choose **Open**, allow it in **System Settings → Privacy & Security**, or run:
->
-> ```sh
-> xattr -dr com.apple.quarantine "/Applications/Chem Code.app"
-> ```
+| System | Processor | File |
+| --- | --- | --- |
+| macOS 14+ | Apple Silicon | `Chem-Code-0.2.0-macOS-arm64.dmg` |
+| macOS 14+ | Intel | `Chem-Code-0.2.0-macOS-x86_64.dmg` |
+| Windows | Intel or AMD 64-bit | `Chem-Code-0.2.0-Windows-x64.zip` |
+| Windows 11 | ARM64 | `Chem-Code-0.2.0-Windows-arm64.zip` |
+
+**macOS** Quit the old app, open the DMG and drag **Chem Code.app** into Applications. Both builds use ad hoc signatures and have not been notarized by Apple.
+
+**Windows** Extract the entire ZIP to a fresh local folder and open **Chem Code.exe**. The Windows packages have no Chem Code publisher signature. The separate menu bar monitor and the local ASE script sandbox are available on macOS only.
+
+The app stores workspaces separately. Keep the same workspace to retain conversations and attachments when upgrading. Connect an authorized local agent or configure a model before chatting.
 
 ### From Source (Local Web Service)
 
 ```sh
-git clone https://github.com/liyang-tju/chem-code.git
+git clone https://github.com/chemcode-tju/chem-code.git
 cd chem-code
 python3 -m venv .venv
 .venv/bin/pip install -e ".[automation,dev]"
@@ -101,7 +107,7 @@ Then open <http://127.0.0.1:8765/> in your browser.
 
 ## Documentation
 
-- [macOS App Guide & Packaging](desktop/macos/README.md) · [Computation Platform & Slurm](docs/AUTOMATION.md)
+- [macOS App Guide & Packaging](desktop/macos/README.md) · [Windows App & Packaging](desktop/windows/README.md) · [Computation Platform & Slurm](docs/AUTOMATION.md)
 - [3D Structure Viewer](docs/structure-viewer.md) · [Research Memory](docs/RESEARCH_MEMORY.md) · [Multi-Server & Shared Knowledge](docs/RESEARCH_ENVIRONMENTS.md)
 - [Model Sign-In & Configuration](docs/MODEL_LOGIN.md) · [UI Design Contract](docs/design/ui-spec.md)
 
