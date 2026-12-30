@@ -24,6 +24,11 @@ test('only generated revision envelopes are omitted from chat presentation', () 
 test('completed plain answers have a duration, not an empty expandable log', () => {
   const html = activity({id:'plain',start:'2026-11-17T00:00:00Z',end:'2026-11-17T00:00:04Z'});
   assert.match(html,/4 秒/);
+  assert.equal(activity({id:'short', start:'2026-11-17T00:00:00Z',end:'2026-11-17T00:00:00.7Z'}),'');
+  const tools=activity({id:'fast',start:'2026-11-17T00:00:00Z',end:'2026-11-17T00:00:00.7Z',
+    calls:[{name:'read',success:true}]});
+  assert.match(tools,/处理过程/);
+  assert.doesNotMatch(tools,/用时 0 秒/);
   assert.doesNotMatch(html,/<details|未调用工具/);
   assert.match(activity({id:'live',start:'2026-11-17T00:00:00Z',running:true}),/<details/);
   assert.match(activity({id:'comment',steps:[{type:'commentary',text:'Checking the result'}]}),/Checking the result/);

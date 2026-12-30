@@ -82,8 +82,12 @@ export function activityOpen(running, previous) {
 export function activity({id,start,end,calls=[],steps=[],running=false,draftRequest=null,deferred=false}) {
   if (!start && !calls.length && !steps.length && !draftRequest) return '';
   const clock = duration(start, end || (running ? new Date().toISOString() : undefined));
-  const label = clock ? t(running?'已用时':'用时')+' '+clock : '';
-  if (!running && !calls.length && !steps.length && !draftRequest) return label ? `<div class="activity-duration">${esc(label)}</div>` : "";
+  const elapsed = Date.parse(end) - Date.parse(start);
+  const label = clock && (running || elapsed >= 1000) ? t(running?'已用时':'用时')+' '+clock : '';
+  if (!running && !calls.length && !steps.length && !draftRequest) {
+    // Keep short, direct replies together. Longer turns still expose the elapsed time.
+    return elapsed >= 3000 && label ? `<div class="activity-duration">${esc(label)}</div>` : '';
+  }
   const rows = deferred ? "" : activitySteps(steps,calls);
   const draft = draftRequest ? `<div class="answer-output activity-draft" hidden><div class="markdown" data-live-request="${esc(draftRequest)}"></div></div>` : '';
   return `<details class="turn-activity" data-activity="${esc(id)}" data-running="${running}"${deferred ? ' data-deferred-activity' : ''}${running?' open':''}><summary aria-label="${t('处理过程')}"><span${running && start?' data-clock="'+esc(start)+'"':''}>${esc(label || t('处理过程'))}</span>${icon('chevron')}</summary><div class="activity-log"><div data-activity-steps>${rows}</div><p data-activity-placeholder${rows?' hidden':''}>${t(running?'正在生成下一步…':'未调用工具')}</p>${draft}</div></details>`;

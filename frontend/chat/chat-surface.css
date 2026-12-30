@@ -8,6 +8,24 @@
   min-height:100%;margin-inline:auto;
 }
 
+/* Timing and tools are subordinate to the answer. */
+.turn-activity { margin:2px 0 12px; color:var(--muted); font:400 var(--nav-caption)/1.5 var(--font-ui);font-variant-numeric:tabular-nums; }
+.turn-activity > summary { display:flex;align-items:center;width:fit-content;gap:5px; min-height:26px; list-style:none; cursor:pointer; }
+.turn-activity summary::-webkit-details-marker,.activity-item summary::-webkit-details-marker { display:none; }
+.turn-activity > summary .icon { width:12px; height:12px; transition:transform var(--motion-fast); }
+.turn-activity[open] > summary .icon { transform:rotate(90deg); }
+.activity-log { margin:4px 0 10px; padding-inline-start:14px; }
+.activity-log p { margin:0; }
+.activity-commentary { color:var(--text); white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--reading-size); line-height:var(--reading-leading); margin:10px 0; }
+.activity-draft { margin:10px 0; color:var(--text); }
+.activity-item[data-status=running] small { color:var(--accent); }
+.activity-item,.activity-item > summary { font-size:var(--nav-size);line-height:1.6; }
+.activity-item > summary,.activity-item:not(details) { display:flex; align-items:baseline; gap:8px; padding-block:4px;overflow-wrap:anywhere; color:var(--text); }
+.activity-item > summary { cursor:pointer; list-style:none; }
+.activity-item small { color:var(--muted); font-size:var(--nav-caption); }
+.activity-item pre { background:var(--subtle); color:var(--text); padding:10px 38px 10px 10px; border-radius:8px; overflow:auto; max-height:260px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.activity-duration {margin:4px 0 8px;color:var(--muted);font:400 var(--nav-caption)/1.5 var(--font-ui);font-variant-numeric:tabular-nums;}
+
 /* Message actions follow the answer and every attached result/file. */
 .capacity-notice {font:400 var(--font-size-ui)/1.6 var(--font-ui);color:var(--text);margin-block:6px;}
 .capacity-notice summary {

@@ -394,14 +394,15 @@ html[data-native-toolbar="1"] .notice-group h3 {font-weight:550;}
 /* Settings use whitespace to group related controls. No nested glass sheets. */
 .settings-sheet .config-editor>summary:hover {background:var(--hover);}
 .settings-sheet .config-editor>summary {border-radius:var(--radius-control);}
-.settings-sheet :is(.settings-card,.settings-section>.config-editor,.hosting-form,#node-editor-home>.node-editor) {
+.settings-sheet :is(.settings-card,.settings-section>.config-editor,.hosting-form),
+.settings-sheet #node-editor-home>.node-editor {
   background:var(--hover);box-shadow:none;border-radius:var(--radius-control);
 }
 .settings-form :is(input:not([type=checkbox]),select,textarea) {
   border:0;box-shadow:inset 0 0 0 1px var(--border);background-color:var(--surface);
 }
 .settings-form :is(input:not([type=checkbox]),select,textarea):hover {box-shadow:var(--field-shadow);}
-#appearance .settings-card-body {background:transparent;}
+#appearance .settings-card-body {background:transparent;box-shadow:none;}
 #appearance :is(.settings-language,.font-row) select {
   background-color:var(--hover);box-shadow:none;border:0;border-radius:var(--radius-control);
 }

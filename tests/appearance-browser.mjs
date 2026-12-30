@@ -150,6 +150,9 @@ async function appearance(page, {native,language}) {
   const current = () => page.evaluate(() => ({...document.documentElement.dataset, ...chemistryTheme.read()}));
   const plot = await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue("--plot-accent"));
   assert.equal(await sheet.locator("#palette-options button").count(),8);
+  const groups = await sheet.locator("#appearance .settings-card-body").evaluateAll(items =>
+    items.map(item => [getComputedStyle(item).backgroundColor,getComputedStyle(item).boxShadow]));
+  assert.deepEqual(groups, Array(3).fill(["rgba(0, 0, 0, 0)","none"]));
   assert.equal(await select.inputValue(), "18");
   assert.equal(await palette("ocean").textContent(),language === "en" ? "Ocean" : "海蓝");
   assert.equal(await palette("graphite").getAttribute("aria-pressed"), "true");

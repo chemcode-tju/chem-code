@@ -642,22 +642,6 @@ button:not(:disabled):focus-visible,summary:focus-visible { outline:2px solid va
 .copy-block > .copy-action { inset:4px 4px auto auto; background:var(--subtle); }
 .copy-action .icon { width:15px; height:15px; }
 .copy-action:hover,.copy-action:focus-visible { background:var(--hover); color:var(--text); }
-.turn-activity { margin:2px 0 12px; color:var(--muted); font:400 13px/1.5 var(--font-ui); }
-.turn-activity > summary { display:flex; align-items:center; gap:7px; min-height:26px; list-style:none; cursor:pointer; }
-.turn-activity > summary { width:fit-content; }
-.turn-activity summary::-webkit-details-marker,.activity-item summary::-webkit-details-marker { display:none; }
-.turn-activity > summary .icon { width:12px; height:12px; transition:transform .15s; }
-.turn-activity[open] > summary .icon { transform:rotate(90deg); }
-.activity-log { margin:4px 0 10px; padding-inline-start:12px; border-inline-start:1px solid var(--border); }
-.activity-log p { margin:0; }
-.activity-commentary { color:var(--text); white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--reading-size); line-height:var(--reading-leading); margin:10px 0; }
-.activity-draft { margin:10px 0; color:var(--text); }
-.activity-item[data-status=running] small { color:var(--accent); }
-.activity-item,.activity-item > summary { font-size:14px; line-height:1.6; }
-.activity-item > summary,.activity-item:not(details) { display:flex; align-items:baseline; gap:12px; padding-block:4px; color:var(--text); }
-.activity-item > summary { cursor:pointer; list-style:none; }
-.activity-item small { color:var(--muted); font-size:var(--font-size-secondary); }
-.activity-item pre { background:var(--subtle); color:var(--text); padding:10px 38px 10px 10px; border-radius:8px; overflow:auto; max-height:260px; white-space:pre-wrap; overflow-wrap:anywhere; }
 #notification-panel[open] { display:flex; flex-direction:column; width:min(520px,calc(100vw - 24px)); max-height:min(70dvh,620px); padding:0; overflow:hidden; }
 #notification-panel header { flex:none; gap:9px; padding:16px 18px 12px; }
 #notification-panel header h2 { flex:1; }
@@ -693,7 +677,7 @@ button:not(:disabled):focus-visible,summary:focus-visible { outline:2px solid va
   #notification-list .notification-row {grid-template-columns:6px minmax(0,1fr) 36px;gap:6px;}
   #notification-list .notification-row a {column-gap:6px;}
 }
-.notice-group h3,.turn-activity { font-variant-numeric:tabular-nums; }
+.notice-group h3 {font-variant-numeric:tabular-nums;}
 
 .step-param-box { padding-inline-end:34px; }
 .markdown table,.map-identity,.step-meta,.task-parameters { font-variant-numeric:tabular-nums; }
@@ -754,5 +738,3 @@ button:not(:disabled):focus-visible,summary:focus-visible { outline:2px solid va
 
 .activity-item > summary > .icon {width:14px;height:14px;margin-left:auto;align-self:center;}
 .activity-item[open] > summary > .icon {transform:rotate(90deg);}
-
-.activity-duration {margin:12px 0;color:var(--muted);font-size:13px;}
