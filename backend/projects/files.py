@@ -24,12 +24,8 @@ from chemistry_agent.core.schemas import StrictModel
 from chemistry_agent.projects.library import project_participant, read_text_page
 from chemistry_agent.projects.locations import local_project_root
 from chemistry_agent.projects.scope import ProjectScope, current_project
-from chemistry_agent.storage.file_browser import (
-    HIDDEN_NAMES,
-    checked_path,
-    open_directory,
-    visible_name,
-)
+from chemistry_agent.storage.filesystems.base import HIDDEN_NAMES, checked_path, visible_name
+from chemistry_agent.storage.filesystems.local import open_directory
 from chemistry_agent.storage.local_files import child_path, child_stat, open_child
 
 

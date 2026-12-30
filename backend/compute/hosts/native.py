@@ -154,7 +154,7 @@ class RemoteNative:
             pass  # Socket credentials expire with the turn-scoped bridge.
 
     async def sync_outputs(self, paths: list[str]) -> list[str]:
-        from chemistry_agent.storage.workspace_files import MAX_FILE_BYTES
+        from chemistry_agent.storage.file_types import MAX_FILE_BYTES
 
         root = PurePosixPath(self.workspace)
         self.router.workspace_files.origins[self.session] = (self.config.host_id, root)

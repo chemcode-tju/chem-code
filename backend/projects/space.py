@@ -23,8 +23,8 @@ from chemistry_agent.projects import space_index as index
 from chemistry_agent.projects.library import _fingerprint, _safe_file, _source
 from chemistry_agent.projects.service import require_project
 from chemistry_agent.storage.attachments import save_upload
+from chemistry_agent.storage.file_types import MAX_FILE_BYTES
 from chemistry_agent.storage.store import utc_now
-from chemistry_agent.storage.workspace_files import MAX_FILE_BYTES
 
 if TYPE_CHECKING:
     from chemistry_agent.storage.store import Store

@@ -19,13 +19,13 @@ from chemistry_agent.knowledge.research import project_step
 from chemistry_agent.monitoring.continuation_index import fetch
 from chemistry_agent.projects.files import _visible
 from chemistry_agent.projects.library import _safe_file, _source
-from chemistry_agent.storage.file_browser import (
+from chemistry_agent.storage.file_types import (
     GZIP_TRAJECTORY,
     MEDIA_TYPES,
     TRAJECTORY_EXTENSIONS,
     TRAJECTORY_NAME,
-    open_directory,
 )
+from chemistry_agent.storage.filesystems.local import open_directory
 from chemistry_agent.storage.local_files import child_stat
 from chemistry_agent.storage.store import Store
 

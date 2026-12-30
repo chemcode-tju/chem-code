@@ -21,9 +21,9 @@ from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import StrictModel
 from chemistry_agent.projects.records import require_lead
 from chemistry_agent.projects.scope import ProjectScope, current_project
+from chemistry_agent.storage.file_types import INTERNAL_FILES, MAX_FILE_BYTES
 from chemistry_agent.storage.local_files import child_path, create_child, open_child, remove_child
 from chemistry_agent.storage.store import Store
-from chemistry_agent.storage.workspace_files import INTERNAL_FILES, MAX_FILE_BYTES
 
 
 class LibraryRequest(StrictModel):

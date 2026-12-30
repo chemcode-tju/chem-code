@@ -499,7 +499,7 @@ class BackendRouter:
         from chemistry_agent.compute.hosts.connection import helper
         from chemistry_agent.compute.hosts.native import current_native
         from chemistry_agent.compute.hosts.remote_helper import output_manifest
-        from chemistry_agent.storage.workspace_files import INTERNAL_FILES, OUTPUT_SUFFIXES
+        from chemistry_agent.storage.file_types import INTERNAL_FILES, OUTPUT_SUFFIXES
 
         remote = current_native.get()
         request = {

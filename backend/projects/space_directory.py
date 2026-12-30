@@ -23,14 +23,14 @@ from chemistry_agent.core.errors import AgentError
 from chemistry_agent.projects.files import _version, _visible
 from chemistry_agent.projects.locations import clean_directory, local_project_root
 from chemistry_agent.projects.service import require_project
-from chemistry_agent.storage.file_browser import (
+from chemistry_agent.storage.file_types import (
     GZIP_TRAJECTORY,
     MEDIA_TYPES,
     PREVIEW_BYTES,
     TRAJECTORY_EXTENSIONS,
-    checked_path,
-    open_directory,
 )
+from chemistry_agent.storage.filesystems.base import checked_path
+from chemistry_agent.storage.filesystems.local import open_directory
 from chemistry_agent.storage.local_files import child_stat, directory_stat, open_child
 
 router = APIRouter(prefix="/api/projects/{project_id}/space/directory", tags=["projects"])

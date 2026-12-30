@@ -13,48 +13,9 @@ from pydantic import BaseModel, Field
 from chemistry_agent.agents.tools import Tool, ToolContext
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.storage.attachments import text_preview
+from chemistry_agent.storage.file_types import INTERNAL_FILES, MAX_FILE_BYTES, OUTPUT_SUFFIXES
 
 router = APIRouter(prefix="/api/workspaces", tags=["workspace outputs"])
-OUTPUT_SUFFIXES = {
-    ".vasp",
-    ".poscar",
-    ".contcar",
-    ".xdatcar",
-    ".data",
-    ".lmp",
-    ".cell",
-    ".xtc",
-    ".trr",
-    ".top",
-    ".itp",
-    ".xyz",
-    ".extxyz",
-    ".cif",
-    ".pdb",
-    ".gro",
-    ".traj",
-    ".dump",
-    ".lammpstrj",
-    ".png",
-    ".jpg",
-    ".jpeg",
-    ".webp",
-    ".pdf",
-    ".zip",
-    ".csv",
-    ".tsv",
-    ".json",
-    ".txt",
-    ".md",
-    ".py",
-    ".sh",
-    ".inp",
-    ".in",
-    ".out",
-    ".log",
-}
-INTERNAL_FILES = {"platform-history.json", "credentials.json", "auth.json", "config.json"}
-MAX_FILE_BYTES = 128 * 1024 * 1024
 MAX_SCAN_FILES = 512
 
 

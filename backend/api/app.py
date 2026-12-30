@@ -13,6 +13,7 @@ from chemistry_agent.api.assets import WorkspaceAssets
 from chemistry_agent.api.capabilities import Capabilities
 from chemistry_agent.api.capabilities import router as capabilities_router
 from chemistry_agent.api.chat import router as chat_router
+from chemistry_agent.api.files import router as file_browser_router
 from chemistry_agent.api.lifecycle import PrepareLocal, workspace_lifespan
 from chemistry_agent.api.model_routes import router as model_router
 from chemistry_agent.api.pages import register_pages
@@ -49,7 +50,6 @@ from chemistry_agent.projects.service import router as projects_router
 from chemistry_agent.projects.space import router as project_space_router
 from chemistry_agent.projects.space_directory import router as project_directory_router
 from chemistry_agent.storage.attachments import router as attachments_router
-from chemistry_agent.storage.file_browser import router as file_browser_router
 from chemistry_agent.storage.workspace_files import router as workspace_router
 
 

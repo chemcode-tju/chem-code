@@ -33,7 +33,7 @@ from chemistry_agent.monitoring.continuation import Continuation
 from chemistry_agent.monitoring.monitor_policy import load_timing
 from chemistry_agent.monitoring.monitor_schedules import scheduler
 from chemistry_agent.projects.reports import ProjectService
-from chemistry_agent.storage.file_browser import BrowserConnections
+from chemistry_agent.storage.filesystems.connections import BrowserConnections
 from chemistry_agent.storage.store import Store
 from chemistry_agent.storage.workspace_files import WorkspaceFiles
 

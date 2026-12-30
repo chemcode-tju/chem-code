@@ -49,7 +49,7 @@ class RunnerOperations:
             if payload.get("action") in QUEUE_ACTIONS:
                 try:
                     if payload["action"] == "queue_browse":
-                        from chemistry_agent.storage.file_browser import read_job_on_runner
+                        from chemistry_agent.storage.filesystems.runner import read_job_on_runner
 
                         directory = await asyncio.to_thread(job_root, payload)
                         return await read_job_on_runner(directory, payload)
