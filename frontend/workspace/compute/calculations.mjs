@@ -1,6 +1,6 @@
 import {mountMaps,captureMaps} from './plan-map.mjs';
 import {planFigures} from '../../viewers/result-figures.mjs';
-import {createStepDetail} from "./step-detail.mjs?v=20261102-general-plans";
+import {createStepDetail} from "./step-detail.mjs";
 import {workflowPlan} from "./workflow-plan.mjs";
 import {renderGeneralPlan} from './general-plan.mjs';
 import {drawPlanAttention} from './plan-attention.mjs';

@@ -1,9 +1,14 @@
 """Serve the bundled frontend, preserving bookmarked links from the flat v0.2 layout."""
 
+import hashlib
+import os
 from pathlib import Path
 
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import Headers
+from starlette.staticfiles import NotModifiedResponse
 from starlette.types import Scope
 
 _COMPONENTS = (
@@ -18,6 +23,12 @@ _COMPONENTS = (
     "workspace/files",
     "workspace/terminal",
 )
+
+
+def _content_tag(path: Path) -> str:
+    with path.open("rb") as source:
+        digest = hashlib.file_digest(source, "sha256")
+    return f'"{digest.hexdigest()}"'
 
 
 class WorkspaceAssets(StaticFiles):
@@ -35,6 +46,17 @@ class WorkspaceAssets(StaticFiles):
             if item.suffix in {".mjs", ".css", ".js", ".svg"} and item.is_file()
         }
 
+    def file_response(
+        self,
+        full_path: str | os.PathLike[str],
+        stat_result: os.stat_result,
+        scope: Scope,
+        status_code: int = 200,
+    ) -> FileResponse:
+        # Defer validation until get_response can hash the resolved file off the event loop.
+        # A new wheel may have the same timestamps and file sizes as the previous one.
+        return FileResponse(full_path, status_code=status_code, stat_result=stat_result)
+
     async def get_response(self, path: str, scope: Scope) -> Response:
         # Keep StaticFiles' method and path checks for everything outside the old URL set.
         if scope["method"] in {"GET", "HEAD"}:
@@ -49,4 +71,12 @@ class WorkspaceAssets(StaticFiles):
                 and ".." not in normalized.split("/")
             ):
                 path = f"viewers/{normalized}"
-        return await super().get_response(path, scope)
+        response = await super().get_response(path, scope)
+        if isinstance(response, FileResponse):
+            response.headers["etag"] = await run_in_threadpool(_content_tag, Path(response.path))
+            # A date alone cannot distinguish a same-second update. Keep HEAD, ranges,
+            # redirects and Starlette's method and directory checks unchanged.
+            match = Headers(scope=scope).get("if-none-match")
+            if match and self.is_not_modified(response.headers, Headers({"if-none-match": match})):
+                return NotModifiedResponse(response.headers)
+        return response

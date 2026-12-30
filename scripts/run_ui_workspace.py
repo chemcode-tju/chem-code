@@ -8,8 +8,9 @@ import httpx
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
-from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
+
+from chemistry_agent.api.assets import WorkspaceAssets
 
 # Configuration
 listen_host = "127.0.0.1"
@@ -43,7 +44,7 @@ async def revalidate_ui_assets(
     return response
 
 
-app.mount("/assets", StaticFiles(directory=web_directory), name="assets")
+app.mount("/assets", WorkspaceAssets(web_directory), name="assets")
 
 
 @app.api_route("/", methods=["GET", "HEAD"])

@@ -23,7 +23,7 @@ import {createProgressFeed} from './workspace/compute/progress-feed.mjs';
 import { initSettingsDialog } from "./settings/settings-dialog.mjs";
 import { createProjectDesk } from "./projects/project-desk.mjs";
 import {createStructureBridge, createStructureDocuments, isStructureName} from "./viewers/structure-links.mjs";
-import { createCalculations } from "./workspace/compute/calculations.mjs?v=20261102-general-plans";
+import { createCalculations } from "./workspace/compute/calculations.mjs";
 import {initMonitorWakes} from "./workspace/compute/monitor-wakes.mjs";
 import {createContinuation} from "./projects/continuation.mjs";
 import {createBatchNotices} from "./projects/continuation-notices.mjs";
