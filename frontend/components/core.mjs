@@ -145,15 +145,13 @@ export function buildTurns(messages, runs = []) {
     .sort((a, b) => a.started_at.localeCompare(b.started_at));
   let turn = null;
   let pendingCalls = new Map();
-  const finalAnswers = new Set(completed.map(run=>run.answer).filter(Boolean));
   // Use the position in persisted history. Tool rows and background deliveries
   // make the visible turn index unsuitable as a stable message address.
   for (const [offsetInHistory, message] of messages.entries()) {
     const through=offsetInHistory+1;
-    // A persisted background run has no synthetic user message. Keep its reply and
-    // tool trace separate instead of replacing the preceding user's answer.
-    if (message.role === "assistant" && !message.task_event &&
-        (!turn || finalAnswers.has(turn.answer))) {
+    // A non-tool answer ends the turn even when run metadata is late or
+    // outside the last page. A subsequent background reply has no user row.
+    if (message.role === "assistant" && !message.task_event && (!turn || turn.answerThrough)) {
       turn = {text:"",context:"",answer:"",calls:[],steps:[],run:null,background:true};
       turns.push(turn);
       pendingCalls = new Map();

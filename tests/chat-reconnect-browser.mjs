@@ -7,12 +7,14 @@ try {
   const {source} = await server;
   const other = (await rpc("_second")).json;
   const path = "/sessions/" + source;
-  let disconnected = false;
+  let disconnected = false, resumeDetails, delayDetails = true;
+  const heldDetails = new Promise(resolve => { resumeDetails = resolve; });
   browser = await chromium.launch({channel:"chrome", headless:true});
   const context = await browser.newContext({viewport:{width:1280, height:680}, serviceWorkers:"block"});
   context.setDefaultTimeout(7000);
-  await context.route("**/*", route => {
+  await context.route("**/*", async route => {
     const {pathname} = new URL(route.request().url());
+    if (delayDetails && pathname === path + "/runs") await heldDetails;
     if (disconnected && [path, path+"/chat-requests"].includes(pathname)) {
       return route.fulfill({status:503, json:{error:{message:"Service restarting"}}});
     }
@@ -25,7 +27,22 @@ try {
   const entry = id => page.locator(`.session-button[data-session="${id}"]`).first();
   const end = page.locator('[data-turn-index="2"] .answer-output');
   await page.goto(site + "/?session=" + source);
+  try {
+    // A slow optional trace must not hide saved answers or prevent switching chats.
+    await end.waitFor({timeout:3000});
+    await draft.fill("等待运行详情时保留");
+    await entry(other).click();
+    await entry(other).and(page.locator("[aria-current=page]")).waitFor();
+  } finally {
+    delayDetails = false;
+    resumeDetails();
+  }
+  await draft.waitFor();
+  assert.equal(await draft.inputValue(), "");
+  await entry(source).click();
   await end.waitFor();
+  assert.equal(await draft.inputValue(), "等待运行详情时保留");
+  console.log("Saved messages and session navigation work before run details arrive.");
   // Guarantee that this short, real fixture needs scrolling on any local font setup.
   await page.addStyleTag({content:"#conversation .turn {min-height:480px}"});
   await draft.fill("对话恢复后保留的草稿");

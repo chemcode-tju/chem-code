@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createChatHistory} from "../frontend/chat/history.mjs";
 import {createRequestQueue, requestForDraft, receiptSignature} from "../frontend/chat/request-queue.mjs";
 
 const draft = {
@@ -34,7 +35,8 @@ function setup(t, overrides = {}) {
   };
   const changes = [];
   const queue = createRequestQueue({
-    state, onActivity(){}, onMetadata(){},
+    state, history:createChatHistory({state, read:overrides.read, render:() => changes.push("details")}),
+    onActivity(){}, onMetadata(){},
     onHistory:(id, session, recovering) => changes.push([id, session.title, recovering]),
     onAccepted:request => changes.push(request.request_id),
     render:options => changes.push(options),

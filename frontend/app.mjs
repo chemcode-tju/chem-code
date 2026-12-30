@@ -1,3 +1,4 @@
+import {createChatHistory} from "./chat/history.mjs";
 import {createMessageSender, revisionContext} from "./chat/send.mjs";
 import {createRequestQueue} from "./chat/request-queue.mjs";
 import {createDraftStorage} from "./chat/draft-storage.mjs";
@@ -39,7 +40,7 @@ import { workspaceCommands } from "./workspace/workspace-commands.mjs";
 import { createChatTools, initScrollToLatest } from "./chat/chat-tools.mjs";
 import { projectMaterials } from "./projects/project-materials.mjs";
 import {isProjectEvent} from "./projects/project-view.mjs";
-import { buildTurns, createMarkdownRenderer, escapeHtml } from "./components/core.mjs";
+import { createMarkdownRenderer, escapeHtml } from "./components/core.mjs";
 
 const $ = (id) => document.getElementById(id);
 const markdown = globalThis.markdownit ? createMarkdownRenderer(globalThis.markdownit) : {
@@ -194,21 +195,15 @@ const attention = createAttention({api,state,toast,open:async id=>{
 document.addEventListener('click',async event=>{
   const source=event.target.closest('[data-origin-run]');
   if(!source)return;
-  const id=state.sessionId, target=source.dataset.originRun;
-  const anchor=()=>document.querySelector(`[data-generated-run="${CSS.escape(target)}"]`);
-  if(!anchor()){
+  const target = source.dataset.originRun;
+  const anchor = () => document.querySelector(`[data-generated-run="${CSS.escape(target)}"]`);
+  if (!anchor()) {
     try {
-      const runs=[];
-      for(let offset=0;id===state.sessionId;offset+=100){
-        const page=await api(`/sessions/${id}/runs?limit=100&offset=${offset}&compact=true`);
-        runs.push(...page);
-        if(page.length<100 || page.some(run=>run.id===target))break;
-      }
-      if(id!==state.sessionId)return;
-      const session=await api('/sessions/'+id);
-      if(id!==state.sessionId)return;
-      state.runs=runs;state.turns=buildTurns(session.messages,runs);renderConversation();
-    } catch(error){toast(error.message);return;}
+      if (!await chatHistory.includeRun(target)) return;
+    } catch (error) {
+      toast(error.message);
+      return;
+    }
   }
   const row=anchor();
   if(!row){toast(t('未找到来源回复。'));return;}
@@ -227,16 +222,14 @@ document.addEventListener('click', event => {
     void fileBrowser.openAttachment(id,name);
   }
 });
-async function syncReport(id,event) {
-    if (state.busy || state.loading || state.turns.some(t=>t.event===event)) return;
-    const generation = state.navigation;
-    const [session,runs] = await Promise.all([api("/sessions/"+id),api("/sessions/"+id+"/runs?limit=100&compact=true")]);
-    if (!state.busy && !state.loading && generation===state.navigation && state.sessionId===id) {
-      state.runs = runs;
-      state.turns = buildTurns(session.messages,runs);
-      renderConversation();
-    }
-  }
+async function syncReport(id, event) {
+  const navigation = state.navigation;
+  const current = () => !state.busy && !state.loading &&
+    navigation === state.navigation && state.sessionId === id;
+  if (!current() || state.turns.some(turn => turn.event === event)) return;
+  if (await chatHistory.load(id, current) && current()) renderConversation();
+}
+
 const progressFeed=createProgressFeed({
   api,getSession:()=>state.sessionId,markdown,
   onStep(item) {
@@ -492,6 +485,7 @@ const conversation = createConversationView({
   onRender:updateControls,
 });
 const {render:renderConversation} = conversation;
+const chatHistory = createChatHistory({state, read:readChat, render:renderConversation});
 
 function transientReadFailure(error) {
   return [0,408,429].includes(error.status) || error.status >= 500;
@@ -525,6 +519,8 @@ async function selectSession(id, quiet = false, plan = null) {
   draftEditor.clear();
   if (id !== state.sessionId) {
     projectDesk.reset();
+    chatHistory.reset();
+    state.receipts = [];
     resetContextMeter("正在读取上下文…");
     progressFeed.reset(id);
     clearRevision();
@@ -556,15 +552,9 @@ async function selectSession(id, quiet = false, plan = null) {
   const health = loadChatMetadata(id, navigation, plan, openedAt);
   try {
     // Message history is authoritative. All tool details can be reconstructed from it.
-    const [session, runs] = await Promise.all([
-      readChat(`/sessions/${encodeURIComponent(id)}`),
-      readChat(`/sessions/${encodeURIComponent(id)}/runs?limit=100&compact=true`).catch(() => []),
-    ]);
-    if (navigation !== state.navigation) return;
+    const session = await chatHistory.load(id, () => navigation === state.navigation);
+    if (!session || navigation !== state.navigation) return;
     $("conversation").dataset.historyLoadedMs = String(Math.round(performance.now() - openedAt));
-    state.runs = runs;
-    state.turns = buildTurns(session.messages, runs);
-    state.loadedAt = session.updated_at;
     $("conversation-title").textContent = projectNavigation.fixedTitle(id) || session.title;
     void updateSessionTitle(id,session,state.turns);
     rememberSession(id);
@@ -583,6 +573,8 @@ async function selectSession(id, quiet = false, plan = null) {
     state.sessionId = null;
     state.metadataLoading = false;
     state.retryMetadata = false;
+    state.receipts = [];
+    chatHistory.reset();
     chatModels.newConversation();
     state.turns = [];
     state.runs = [];
@@ -627,6 +619,10 @@ function newConversation({restoreSavedDraft = false, projectId = null} = {}) {
   conversation.scroll.remember();
   if (state.busy || state.loading || chatModels.saving) return;
   chatModels.newConversation();
+  chatHistory.reset();
+  state.receipts = [];
+  progressFeed.reset();
+  workspaceFiles.reset();
   state.navigation += 1;
   clearRevision();
   state.draftProject = projectId;
@@ -661,7 +657,7 @@ const drafts = createDraftStorage({
 
 const {draftTarget, saveDraft, restoreDraft} = drafts;
 const queue = createRequestQueue({
-  state, api, read:readChat, render:renderConversation,
+  state, api, read:readChat, history:chatHistory, render:renderConversation,
   onMetadata:(id, generation) => void loadChatMetadata(id, generation),
   onAccepted:request => sender.consume(request),
   onActivity(id, running) {
@@ -749,6 +745,8 @@ function showLogin(message = "") {
   chatBranches.reset();
   chatTools.reset();
   sessionFeed.reset();
+  workspaceFiles.reset();
+  chatHistory.reset();
   sideChat.reset(); attention.reset(); targetMenu.clear(); research.reset(); state.receipts=[];
   $("workspace-settings").close();
   memoryWorkspace.reset();

@@ -105,6 +105,12 @@ test("background job replies preserve the original answer and their own tool tra
     id:String(index),status:"completed",started_at:`2026-01-0${index+1}`,answer,
     context:index ? {automation_event:"job_completion"} : {},
   }));
+  const waiting = buildTurns(messages);
+  assert.equal(waiting.length, 4);
+  assert.equal(waiting[0].answer, "方案已准备");
+  assert.equal(waiting[1].answer, "优化完成");
+  assert.equal(waiting[1].calls[0].name, "job.inspect");
+  assert.equal(waiting[1].background, true);
   const turns=buildTurns(messages,runs);
   assert.equal(turns.length,4);
   assert.equal(turns[0].answer,"方案已准备");

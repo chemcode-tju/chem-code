@@ -1,5 +1,4 @@
 import {t} from "../components/i18n.mjs";
-import {buildTurns} from "../components/core.mjs";
 
 function sameIds(left, right) {
   return Array.isArray(left) && left.length === right.length &&
@@ -33,7 +32,7 @@ function needsHistory(state, receipt) {
 }
 
 /** Polling may replace a conversation only if no newer navigation or send has superseded it. */
-export function createRequestQueue({state, read, api, onMetadata, onAccepted, onActivity, onHistory, render}) {
+export function createRequestQueue({state, read, history, api, onMetadata, onAccepted, onActivity, onHistory, render}) {
   let current = null;
 
   function startWrite() {
@@ -78,16 +77,14 @@ export function createRequestQueue({state, read, api, onMetadata, onAccepted, on
       }
       state.receipts = receipt.requests;
       const recovering = state.recovering;
-      if (!delivered && !recovering && signature === state.chatSignature) return;
+      if (!delivered && !recovering && signature === state.chatSignature) {
+        history.retry();
+        return;
+      }
       onActivity(id, Boolean(receipt.active_run_id));
       if (needsHistory(state, receipt)) {
-        const [session, runs] = await Promise.all([
-          read(base), read(base + "/runs?limit=100&compact=true"),
-        ]);
-        if (stale()) return;
-        state.runs = runs;
-        state.turns = buildTurns(session.messages, runs);
-        state.loadedAt = session.updated_at;
+        const session = await history.load(id, () => !stale());
+        if (!session || stale()) return;
         state.recovering = false;
         onHistory(id, session, recovering);
       }
