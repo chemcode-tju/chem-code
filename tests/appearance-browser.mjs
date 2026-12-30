@@ -294,6 +294,33 @@ async function appearance(page, {native,language}) {
   assert.equal((await current()).fontSize,20);
   await other.close();
 }
+async function checkLanguageRoundTrip(page) {
+  const result = await page.evaluate(async () => {
+    const {setLanguage} = await import('/assets/components/i18n.mjs');
+    const ui = document.createElement('div');
+    ui.hidden = true;
+    ui.innerHTML = '<button title="深色">更多</button><button>确认清除密码</button>' +
+        '<span data-no-i18n>Submitted</span><button>Check</button>';
+    document.body.append(ui);
+    const wait = () => new Promise(resolve => requestAnimationFrame(resolve));
+    setLanguage("en");
+    await wait();
+    const before = ui.children[1].textContent;
+    // The second node was originally Chinese. New English-only nodes need an unambiguous fallback.
+    ui.children[3].textContent = "Confirm removal";
+    await wait();
+    setLanguage("zh-CN");
+    await wait();
+    const after = [...ui.children].map(node => node.textContent);
+    const title = ui.firstElementChild.title;
+    ui.remove();
+    return {before, after, title};
+  });
+  assert.deepEqual(result, {
+    before:"Confirm removal", after:["更多", "确认清除密码", "Submitted", "确认清除"], title:"深色",
+  });
+}
+
 try {
   for (const [width,native,touch,language] of [
     [1440,true,false,"zh-CN"],[1200,false,false,"en"],[768,true,false,"en"],
@@ -303,6 +330,7 @@ try {
     try {
       await sidebar(page,{width,native,touch});
       await appearance(page,{native,language});
+      if (width === 1440) await checkLanguageRoundTrip(page);
       assert.deepEqual(failed, []);
       console.log("Sidebar, draft and appearance verified",width,{native,touch,language});
     } finally { await page.context().close(); }

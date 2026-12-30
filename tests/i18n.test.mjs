@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {setLanguage, t} from '../frontend/components/i18n.mjs';
+import {commonLabels} from '../frontend/components/common-i18n.mjs';
+
+test('catalog keys never include object methods or identifiers from research data', () => {
+  setLanguage('en');
+  for (const label of ['constructor', 'toString', '__proto__', '  4.82 eV/Å · Cu(100)  ', 'run_210102']) {
+    assert.equal(t(label), label);
+  }
+  const english = commonLabels.map(label => t(label));
+  assert.equal(new Set(english).size, commonLabels.length);
+  assert.ok(english.every((value, i) => typeof value === 'string' && value !== commonLabels[i]));
+  setLanguage('zh-CN');
+});
 
 test('plan runtime labels translate without changing progress values or units', () => {
   setLanguage('en');
