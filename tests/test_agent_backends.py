@@ -6,12 +6,13 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
+
 from chemistry_agent.agents.adapters.codex import CodexBackend
 from chemistry_agent.agents.agent import RunProgress
 from chemistry_agent.agents.runtime.live import LiveAnswer
 from chemistry_agent.api import create_app
 from chemistry_agent.core.errors import AgentError
-from fastapi.testclient import TestClient
 
 
 class FakeCodex:
@@ -427,11 +428,12 @@ async def test_native_approval_roundtrip(settings_factory, fake_codex):
 
 @pytest.mark.asyncio
 async def test_chem_tool_approval_prevents_denied_effect(settings_factory):
+    from sample_tools import SampleInput
+
     from chemistry_agent.agents.adapters.approvals import ApprovalBroker, current_tool_approval
     from chemistry_agent.agents.provider import ToolCall
     from chemistry_agent.agents.tools import Tool, ToolContext, ToolRegistry
     from chemistry_agent.storage.store import Store
-    from sample_tools import SampleInput
 
     store = await Store.open(settings_factory().database_path)
     broker = ApprovalBroker(store)

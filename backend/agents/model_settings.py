@@ -8,9 +8,10 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+
 from chemistry_agent.core.config import Settings
 from chemistry_agent.core.errors import AgentError
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 
 class ModelSettings(BaseModel):

@@ -4,11 +4,12 @@ import json
 from typing import Literal
 from uuid import uuid4
 
+from pydantic import Field, ValidationError
+
 from chemistry_agent.compute.models import StrictModel
 from chemistry_agent.compute.plans.models import PlanNode
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.storage.store import utc_now
-from pydantic import Field, ValidationError
 
 
 class StepEdit(StrictModel):

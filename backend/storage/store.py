@@ -7,6 +7,9 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import aiosqlite
+from filelock import FileLock
+from filelock import Timeout as LockTimeout
+
 from chemistry_agent.agents.runtime.checkpoint import UNCERTAIN, VALID_CHECKPOINT
 from chemistry_agent.conversations.session_titles import init_title_schema
 from chemistry_agent.core.auth import init_auth_schema
@@ -15,8 +18,6 @@ from chemistry_agent.core.schemas import ContextMemory, ContextUsage, TokenUsage
 from chemistry_agent.knowledge.memory.service import init_memory_schema
 from chemistry_agent.projects.service import init_project_schema
 from chemistry_agent.storage.attachments import init_attachment_schema
-from filelock import FileLock
-from filelock import Timeout as LockTimeout
 
 
 def utc_now() -> str:

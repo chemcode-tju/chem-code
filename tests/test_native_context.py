@@ -3,9 +3,10 @@
 import asyncio
 from uuid import uuid4
 
+from fastapi.testclient import TestClient
+
 from chemistry_agent.agents.adapters.codex import CodexBackend
 from chemistry_agent.api import create_app
-from fastapi.testclient import TestClient
 
 
 def bind(client, backend: str = "codex") -> str:

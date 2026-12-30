@@ -8,6 +8,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
+
 from chemistry_agent.agents.adapters.service import BackendRouter, BackendSettings, BackendUpdate
 from chemistry_agent.agents.runtime.shell import ShellInput, remote_shell_tool
 from chemistry_agent.agents.tools import ToolContext, ToolRegistry
@@ -17,7 +19,6 @@ from chemistry_agent.compute.ssh.local_ssh import save_aliases
 from chemistry_agent.core.config import Settings
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.storage.store import Store
-from fastapi.testclient import TestClient
 
 
 @pytest.fixture

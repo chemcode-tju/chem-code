@@ -5,6 +5,7 @@ import json
 from unittest.mock import AsyncMock
 
 import pytest
+
 from chemistry_agent.agents.agent import RunProgress
 from chemistry_agent.agents.provider import AssistantMessage, Completion
 from chemistry_agent.agents.runtime.live import LiveAnswer, current_answer
@@ -180,6 +181,7 @@ async def test_same_chat_receipt_resumes_after_summary_failure_without_replaying
     from uuid import uuid4
 
     import httpx
+
     from chemistry_agent.api import create_app
     from chemistry_agent.conversations.context import SUMMARY_SYSTEM_PROMPT
 

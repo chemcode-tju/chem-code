@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+
 from chemistry_agent.compute.slurm import slurm_remote
 
 SUBMIT = "2026-12-27T08:36:20"

@@ -16,6 +16,8 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 from uuid import UUID
 
+from fastapi import APIRouter, Request, Response
+
 from chemistry_agent.compute.routes import local_service
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.projects.files import _version, _visible
@@ -30,7 +32,6 @@ from chemistry_agent.storage.file_browser import (
     open_directory,
 )
 from chemistry_agent.storage.local_files import child_stat, directory_stat, open_child
-from fastapi import APIRouter, Request, Response
 
 router = APIRouter(prefix="/api/projects/{project_id}/space/directory", tags=["projects"])
 MAX_ITEMS = 120

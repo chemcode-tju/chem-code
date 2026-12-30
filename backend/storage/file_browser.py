@@ -19,6 +19,9 @@ from typing import Protocol
 from urllib.parse import quote
 from uuid import UUID
 
+from fastapi import APIRouter, Query, Request, Response
+from fastapi.responses import JSONResponse
+
 from chemistry_agent.compute.environments.registry import Environments
 from chemistry_agent.compute.routes import local_service
 from chemistry_agent.compute.slurm.queue_remote import JOB_ID, dump_companions, is_dump_file
@@ -34,8 +37,6 @@ from chemistry_agent.storage.trajectory_index import (
     vasp_header,
 )
 from chemistry_agent.storage.workspace_files import INTERNAL_FILES, MAX_FILE_BYTES
-from fastapi import APIRouter, Query, Request, Response
-from fastapi.responses import JSONResponse
 
 router = APIRouter(prefix="/api/file-browser", tags=["file browser"])
 PAGE_SIZE = 150

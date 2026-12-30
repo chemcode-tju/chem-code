@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 import aiosqlite
+
 from chemistry_agent.analysis.result_policy import public_settings
 
 if TYPE_CHECKING:

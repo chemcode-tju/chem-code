@@ -3,14 +3,15 @@
 from typing import Annotated
 from uuid import UUID
 
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
+
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.knowledge.memory.models import MemoryForget, MemorySave, MemorySearch
 from chemistry_agent.knowledge.memory.notes import save_note
 from chemistry_agent.knowledge.memory.scope import MemoryScope
 from chemistry_agent.knowledge.memory.service import ResearchMemory, markdown
 from chemistry_agent.projects.service import require_project
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import Response
 
 router = APIRouter(prefix="/api/research/memories", tags=["research platform"])
 

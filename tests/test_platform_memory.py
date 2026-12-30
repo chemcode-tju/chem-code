@@ -5,13 +5,14 @@ import sqlite3
 from uuid import UUID
 
 import httpx
+from fastapi.testclient import TestClient
+
 from chemistry_agent.api import create_app
 from chemistry_agent.knowledge.memory.models import MemoryDocument, MemorySave, MemorySearch
 from chemistry_agent.knowledge.memory.notes import save_note
 from chemistry_agent.knowledge.memory.scope import MemoryScope
 from chemistry_agent.knowledge.memory.service import ResearchMemory
 from chemistry_agent.storage.store import Store
-from fastapi.testclient import TestClient
 
 
 async def test_research_memory_survives_source_deletion_and_can_be_revised(tmp_path):

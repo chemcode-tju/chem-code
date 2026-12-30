@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 import aiosqlite
+
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.knowledge.memory.models import MemoryDocument, MemorySearch, parameter_diff
 from chemistry_agent.knowledge.memory.schema import detach_session_ownership

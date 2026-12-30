@@ -3,10 +3,11 @@
 from typing import Annotated
 from uuid import uuid4
 
+from pydantic import Field, model_validator
+
 from chemistry_agent.agents.tools import Tool, ToolContext
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import StrictModel
-from pydantic import Field, model_validator
 
 Label = Annotated[str, Field(min_length=1, max_length=180)]
 ItemId = Annotated[str, Field(min_length=1, max_length=64)]

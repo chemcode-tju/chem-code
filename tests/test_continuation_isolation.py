@@ -7,10 +7,6 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from chemistry_agent.agents.runtime.checkpoint import current_checkpoint
-from chemistry_agent.monitoring.desktop_wake import DesktopWake
-from chemistry_agent.projects.reports import REVIEW_PROMPT
-from chemistry_agent.projects.scope import current_project
 from test_continuation_flow import launched
 from test_project_continuation import enable, finish, outcome, scan
 from test_project_lead import content, create, reply, start, wait_for
@@ -18,7 +14,11 @@ from test_project_messages import _note, _worker
 from test_project_wakeup import _send, _status
 from test_project_wakeup import isolate_workbench as isolate_workbench
 
+from chemistry_agent.agents.runtime.checkpoint import current_checkpoint
 from chemistry_agent.desktop import DesktopSettings
+from chemistry_agent.monitoring.desktop_wake import DesktopWake
+from chemistry_agent.projects.reports import REVIEW_PROMPT
+from chemistry_agent.projects.scope import current_project
 
 
 @pytest.fixture

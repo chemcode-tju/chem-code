@@ -4,8 +4,9 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from chemistry_agent.api import create_app
 from fastapi.testclient import TestClient
+
+from chemistry_agent.api import create_app
 
 
 def completion(content="计算完成。", *, calls=None, reasoning=None, finish=None):

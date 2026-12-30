@@ -9,6 +9,9 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from pydantic import ValidationError
+from test_slurm_jobs import cluster as cluster_fixture
+
 from chemistry_agent.api import create_app
 from chemistry_agent.compute.execution.records import RecordRepository
 from chemistry_agent.compute.execution.results import (
@@ -20,8 +23,6 @@ from chemistry_agent.compute.execution.results import (
 from chemistry_agent.compute.slurm.result_reader import result_snapshot
 from chemistry_agent.compute.slurm.ssh_helpers import helper_source
 from chemistry_agent.core.errors import AgentError
-from pydantic import ValidationError
-from test_slurm_jobs import cluster as cluster_fixture
 
 cluster = cluster_fixture
 
@@ -240,9 +241,10 @@ def test_default_manifest_can_appear_later_without_reregistration(tmp_path):
 
 
 async def test_adopt_one_word_hint_registers_without_extra_remote_call(cluster, monkeypatch):
+    from test_job_adoption import scheduler
+
     from chemistry_agent.compute.job_models import JobAdopt
     from chemistry_agent.compute.slurm.job_adoption import adopt_job
-    from test_job_adoption import scheduler
 
     plans, context, tmp = cluster
     remote = tmp / "external"

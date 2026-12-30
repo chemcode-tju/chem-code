@@ -7,6 +7,8 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+
 from chemistry_agent.agents.chatgpt import ChatGPTClient, LoginAttempt
 from chemistry_agent.agents.chatgpt_plan import (
     ISSUER,
@@ -19,7 +21,6 @@ from chemistry_agent.agents.chatgpt_plan import (
 from chemistry_agent.agents.chatgpt_responses import PlanResponses
 from chemistry_agent.agents.model_settings import ModelSettingsStore
 from chemistry_agent.core.errors import AgentError
-from cryptography.hazmat.primitives.asymmetric import rsa
 
 
 @pytest.fixture

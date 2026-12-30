@@ -7,6 +7,7 @@ import time
 from typing import TYPE_CHECKING
 
 import aiosqlite
+
 from chemistry_agent.analysis.result_policy import public_settings
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.monitoring import continuation_index as ledger

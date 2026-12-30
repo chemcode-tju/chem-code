@@ -7,11 +7,12 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Literal
 from uuid import uuid4
 
+from filelock import FileLock
+from pydantic import BaseModel, ConfigDict, Field
+
 from chemistry_agent.compute.environments.registry import Environments
 from chemistry_agent.compute.ssh.ssh_profiles import write_private
 from chemistry_agent.core.errors import AgentError
-from filelock import FileLock
-from pydantic import BaseModel, ConfigDict, Field
 
 
 def validate_directory(value: str) -> str:

@@ -10,6 +10,9 @@ from pathlib import PurePosixPath
 from typing import Any
 from uuid import UUID, uuid4
 
+from fastapi import APIRouter, FastAPI, Request, WebSocket, WebSocketDisconnect
+from starlette.responses import FileResponse
+
 from chemistry_agent.agents.adapters.service import BackendSettings
 from chemistry_agent.compute.hosts.connection import connection
 from chemistry_agent.compute.hosts.native import RemoteNative, chosen_directory, workspace
@@ -17,8 +20,6 @@ from chemistry_agent.compute.hosts.registry import validate_directory
 from chemistry_agent.compute.routes import LOCAL_HOSTS, local_service
 from chemistry_agent.compute.slurm.slurm_jobs import queue_request
 from chemistry_agent.core.errors import AgentError
-from fastapi import APIRouter, FastAPI, Request, WebSocket, WebSocketDisconnect
-from starlette.responses import FileResponse
 
 router = APIRouter()
 

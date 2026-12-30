@@ -7,12 +7,13 @@ from uuid import uuid4
 import pytest
 from ase.build import bulk
 from ase.io import read, write
+from pydantic import ValidationError
+
 from chemistry_agent.agents.tools import ToolContext
 from chemistry_agent.compute.models import StructureInput
 from chemistry_agent.compute.plans.models import PlanDraft
 from chemistry_agent.conversations.calculations import CalculationChat, ImportInput
 from chemistry_agent.core.errors import AgentError
-from pydantic import ValidationError
 
 
 def structure_text(lattice=3.6):
@@ -189,8 +190,9 @@ def test_graph_validation_and_auto_dependencies():
 
 def test_agent_can_create_and_revise_executable_plan_through_conversation(settings_factory):
     import httpx
-    from chemistry_agent.api import create_app
     from fastapi.testclient import TestClient
+
+    from chemistry_agent.api import create_app
 
     settings = settings_factory(automation_enabled=True)
     engine = Engine(settings)

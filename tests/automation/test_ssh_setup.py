@@ -126,6 +126,7 @@ async def test_password_endpoint_is_local_and_not_an_agent_tool(
     tmp_path, settings_factory, monkeypatch
 ):
     import httpx
+
     from chemistry_agent.api import create_app
     from chemistry_agent.compute.ssh import ssh_keychain
     from chemistry_agent.compute.ssh.ssh_profiles import profile_path, write_private

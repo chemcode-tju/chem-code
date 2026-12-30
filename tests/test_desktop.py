@@ -3,14 +3,14 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from chemistry_agent.agents.adapters.antigravity_home import AntigravityHomes
-from chemistry_agent.agents.adapters.codex import CodexBackend
-from chemistry_agent.agents.adapters.codex_home import CodexHomes
-from chemistry_agent.api import create_app
 from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from chemistry_agent.agents.adapters.antigravity_home import AntigravityHomes
+from chemistry_agent.agents.adapters.codex import CodexBackend
+from chemistry_agent.agents.adapters.codex_home import CodexHomes
+from chemistry_agent.api import create_app
 from chemistry_agent.desktop import (
     COOKIE,
     TOKEN_HEADER,

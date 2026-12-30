@@ -10,6 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+
 from chemistry_agent.agents.adapters.acp_transport import ACPTransport
 from chemistry_agent.agents.adapters.antigravity import AntigravityBackend
 from chemistry_agent.agents.adapters.antigravity_home import AntigravityHomes

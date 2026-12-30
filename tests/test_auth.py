@@ -4,6 +4,8 @@ import time
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
+
 from chemistry_agent.api import create_app
 from chemistry_agent.core.auth import (
     COOKIE_NAME,
@@ -15,7 +17,6 @@ from chemistry_agent.core.auth import (
 from chemistry_agent.core.schemas import TokenUsage
 from chemistry_agent.storage.store import Store
 from chemistry_agent.storage.users import manage_account
-from fastapi.testclient import TestClient
 
 PASSWORD = "correct horse battery staple"
 

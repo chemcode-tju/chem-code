@@ -7,6 +7,8 @@ import re
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
+from pydantic import BaseModel, Field, model_validator
+
 from chemistry_agent.agents.adapters.handoff import HandoffScope, active_handoff
 from chemistry_agent.agents.adapters.service import BackendRouter, BackendSettings, speaker_binding
 from chemistry_agent.agents.agent import RunProgress
@@ -14,7 +16,6 @@ from chemistry_agent.agents.runtime.checkpoint import Checkpoint, current_checkp
 from chemistry_agent.compute.execution.task_agents import resolve
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import GroupContribution, ToolExecution
-from pydantic import BaseModel, Field, model_validator
 
 if TYPE_CHECKING:
     from chemistry_agent.storage.store import Store

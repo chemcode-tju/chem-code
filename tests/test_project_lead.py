@@ -9,12 +9,13 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from fastapi import FastAPI
+
 from chemistry_agent.api import create_app
 from chemistry_agent.core.auth import create_user_account
 from chemistry_agent.core.config import Settings
 from chemistry_agent.projects.reports import REVIEW_PROMPT
 from chemistry_agent.projects.scope import current_project
-from fastapi import FastAPI
 
 
 def reply(text: str = "", *actions: tuple[str, dict]) -> httpx.Response:

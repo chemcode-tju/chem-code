@@ -8,9 +8,10 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from chemistry_agent.core.auth import create_user_account
 from test_project_lead import create, workspace
 from test_project_wakeup import isolate_workbench as isolate_workbench
+
+from chemistry_agent.core.auth import create_user_account
 
 
 def no_model(request: httpx.Request) -> httpx.Response:

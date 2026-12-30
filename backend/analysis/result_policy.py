@@ -7,12 +7,13 @@ import json
 import time
 from typing import TYPE_CHECKING, Any, Literal
 
+from pydantic import Field, field_validator, model_validator
+
 from chemistry_agent.agents.adapters.service import BackendSettings
 from chemistry_agent.agents.model_runtime import ModelScope, current_model_scope
 from chemistry_agent.compute.models import StrictModel
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.projects.locations import agent_settings
-from pydantic import Field, field_validator, model_validator
 
 if TYPE_CHECKING:
     from chemistry_agent.storage.store import Store

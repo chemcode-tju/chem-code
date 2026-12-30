@@ -13,11 +13,12 @@ import tempfile
 from pathlib import Path
 
 import yaml
+from filelock import FileLock
+from pydantic import BaseModel, Field
+
 from chemistry_agent.compute.ssh.ssh_profiles import write_private
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.knowledge.openviking import relative_path
-from filelock import FileLock
-from pydantic import BaseModel, Field
 
 OFFICIAL_SOURCES = [
     {

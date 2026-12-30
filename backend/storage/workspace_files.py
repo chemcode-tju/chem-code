@@ -7,11 +7,12 @@ import stat
 from pathlib import Path, PurePosixPath
 from uuid import UUID, uuid4
 
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field
+
 from chemistry_agent.agents.tools import Tool, ToolContext
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.storage.attachments import text_preview
-from fastapi import APIRouter, Request
-from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/workspaces", tags=["workspace outputs"])
 OUTPUT_SUFFIXES = {

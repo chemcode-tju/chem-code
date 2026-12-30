@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Any, BinaryIO, Literal
 from uuid import UUID, uuid4
 
+from pydantic import Field, model_validator
+
 from chemistry_agent.agents.adapters.service import BackendSettings
 from chemistry_agent.agents.tools import Tool, ToolContext
 from chemistry_agent.compute.hosts.native import current_native
@@ -22,7 +24,6 @@ from chemistry_agent.projects.scope import ProjectScope, current_project
 from chemistry_agent.storage.local_files import child_path, create_child, open_child, remove_child
 from chemistry_agent.storage.store import Store
 from chemistry_agent.storage.workspace_files import INTERNAL_FILES, MAX_FILE_BYTES
-from pydantic import Field, model_validator
 
 
 class LibraryRequest(StrictModel):

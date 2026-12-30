@@ -4,9 +4,10 @@ import json
 from urllib.parse import urlsplit
 
 import httpx
+from pydantic import BaseModel, ConfigDict, Field
+
 from chemistry_agent.agents.tools import Tool, ToolContext
 from chemistry_agent.core.errors import AgentError
-from pydantic import BaseModel, ConfigDict, Field
 
 
 class SearchInput(BaseModel):

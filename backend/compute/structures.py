@@ -11,9 +11,10 @@ import numpy as np
 from ase import Atoms
 from ase.data import atomic_numbers
 from ase.io import iread, read
-from chemistry_agent.core.errors import AgentError
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import PlainTextResponse
+
+from chemistry_agent.core.errors import AgentError
 
 MAX_UPLOAD_BYTES = 32 * 1024 * 1024
 MAX_OUTPUT_BYTES = 64 * 1024 * 1024

@@ -5,9 +5,10 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from chemistry_agent.api import create_app
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
+
+from chemistry_agent.api import create_app
 
 
 async def test_late_guidance_and_side_question_have_independent_history(settings_factory):

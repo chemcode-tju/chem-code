@@ -2,6 +2,9 @@
 
 from uuid import UUID
 
+from fastapi import APIRouter, Query, Request
+from fastapi.responses import Response
+
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.knowledge.memory.models import (
     MemoryCompare,
@@ -12,8 +15,6 @@ from chemistry_agent.knowledge.memory.models import (
 from chemistry_agent.knowledge.memory.notes import save_note
 from chemistry_agent.knowledge.memory.platform_routes import router as platform_router
 from chemistry_agent.knowledge.memory.service import ResearchMemory, markdown
-from fastapi import APIRouter, Query, Request
-from fastapi.responses import Response
 
 router = APIRouter(tags=["research memory"])
 router.include_router(platform_router)

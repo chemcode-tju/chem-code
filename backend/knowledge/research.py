@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
+from fastapi import APIRouter, Query, Request
+
 from chemistry_agent.compute.execution.plan_index import (
     finite,
     load_indexed_plan,
@@ -15,7 +17,6 @@ from chemistry_agent.compute.routes import local_service
 from chemistry_agent.compute.slurm.slurm_remote import ionic_energy_points, scientific_snapshot
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.storage.store import Store
-from fastapi import APIRouter, Query, Request
 
 router = APIRouter(tags=["research"])
 

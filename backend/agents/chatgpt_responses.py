@@ -5,6 +5,7 @@ import json
 from typing import Any
 
 import httpx
+
 from chemistry_agent.agents.chatgpt_plan import RESOURCE, ChatGPTPlan
 from chemistry_agent.agents.provider import AssistantMessage, Completion
 from chemistry_agent.agents.runtime.live import StructuredPreview

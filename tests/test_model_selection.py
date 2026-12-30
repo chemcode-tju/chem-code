@@ -5,12 +5,13 @@ import json
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
+
 from chemistry_agent.agents.chatgpt import ChatGPTClient
 from chemistry_agent.agents.model_runtime import ModelScope, ProviderRouter, current_model_scope
 from chemistry_agent.agents.model_settings import ModelSettings
 from chemistry_agent.api import create_app
 from chemistry_agent.core.auth import create_user_account
-from fastapi.testclient import TestClient
 
 
 def config(**overrides) -> dict:

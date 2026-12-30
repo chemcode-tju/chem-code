@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+
 from chemistry_agent.api import create_app
 from chemistry_agent.compute.plans.task_files import relative_path
 from chemistry_agent.compute.service import AutomationService

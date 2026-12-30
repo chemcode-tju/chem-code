@@ -3,13 +3,14 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
+
 from chemistry_agent.agents.runtime.shell import ShellInput, remote_shell_tool
 from chemistry_agent.agents.tools import ToolContext
 from chemistry_agent.api import create_app
 from chemistry_agent.compute.slurm.slurm_jobs import SlurmJobs
 from chemistry_agent.compute.ssh.local_ssh import discover_aliases, enabled_aliases, save_aliases
 from chemistry_agent.core.errors import AgentError
-from fastapi.testclient import TestClient
 
 
 def test_alias_discovery_includes_and_selection(tmp_path):

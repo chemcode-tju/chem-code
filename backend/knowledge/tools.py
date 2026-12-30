@@ -2,12 +2,13 @@
 
 import asyncio
 
+from pydantic import BaseModel
+
 from chemistry_agent.agents.tools import Tool, ToolContext
 from chemistry_agent.knowledge.assets import ASSET_TOOLS
 from chemistry_agent.knowledge.config import KnowledgeQuery, KnowledgeRead, KnowledgeWrite
 from chemistry_agent.knowledge.memory.scope import resolve_scope
 from chemistry_agent.knowledge.plugins import SkillQuery, SkillRead
-from pydantic import BaseModel
 
 
 class SkillMaterialize(BaseModel):

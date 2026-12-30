@@ -2,13 +2,14 @@
 
 from uuid import UUID, uuid4
 
+from fastapi import APIRouter, Request
+from pydantic import Field, ValidationError
+
 from chemistry_agent.compute.execution.contracts import OperationContext
 from chemistry_agent.compute.models import StrictModel
 from chemistry_agent.compute.plans.authority import auto_request
 from chemistry_agent.compute.routes import local_service
 from chemistry_agent.core.errors import AgentError
-from fastapi import APIRouter, Request
-from pydantic import Field, ValidationError
 
 router = APIRouter(prefix="/api/platform", tags=["computation platform"])
 

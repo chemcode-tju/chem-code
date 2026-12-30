@@ -2,14 +2,15 @@
 
 from uuid import UUID
 
+from fastapi import APIRouter, Request
+from pydantic import BaseModel
+
 from chemistry_agent.agents.adapters.groups import GroupSelection, members, save_group
 from chemistry_agent.agents.adapters.service import BackendSettings, BackendUpdate, SessionSelection
 from chemistry_agent.compute.execution.task_agents import PresetInput, presets, save_preset
 from chemistry_agent.compute.hosts.routes import instance_models
 from chemistry_agent.compute.routes import local_service
 from chemistry_agent.core.errors import AgentError
-from fastapi import APIRouter, Request
-from pydantic import BaseModel
 
 router = APIRouter(prefix="/api/agents", tags=["agent backends"])
 

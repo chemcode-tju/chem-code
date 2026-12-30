@@ -1,10 +1,11 @@
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
+
 from chemistry_agent.compute.configuration import (
     PotentialSource,
 )
-from pydantic import ValidationError
 
 POSCAR = "Cu\n1\n3.6 0 0\n0 3.6 0\n0 0 3.6\nCu\n1\nDirect\n0 0 0\n"
 

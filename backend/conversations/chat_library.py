@@ -6,6 +6,9 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import aiosqlite
+from fastapi import APIRouter, Query, Request
+from pydantic import Field
+
 from chemistry_agent.conversations.conversation_search import (
     HEADING,
     POSITION,
@@ -15,8 +18,6 @@ from chemistry_agent.conversations.conversation_search import (
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import StrictModel
 from chemistry_agent.storage.store import utc_now
-from fastapi import APIRouter, Query, Request
-from pydantic import Field
 
 router = APIRouter(prefix="/api/chat-tools", tags=["chat library"])
 

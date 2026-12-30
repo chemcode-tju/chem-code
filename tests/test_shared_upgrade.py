@@ -12,10 +12,10 @@ from uuid import uuid4
 import httpx
 import pytest
 import uvicorn
-from chemistry_agent.api import create_app
-from chemistry_agent.core.schemas import TokenUsage
 
 from chemistry_agent import shared_upgrade
+from chemistry_agent.api import create_app
+from chemistry_agent.core.schemas import TokenUsage
 from chemistry_agent.shared_desktop import BundleUpgrade, stage_web
 from chemistry_agent.shared_upgrade import installed_build, restart_legacy, retry_later
 

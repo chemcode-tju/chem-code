@@ -9,10 +9,11 @@ import json
 from dataclasses import replace
 
 import pytest
+from PIL import Image
+
 from chemistry_agent.analysis import batch_summary, label_analysis
 from chemistry_agent.analysis.result_analysis import Analysis
 from chemistry_agent.analysis.result_fetch import FetchedFile, FetchResult
-from PIL import Image
 
 GROUP = {
     "id": "example",

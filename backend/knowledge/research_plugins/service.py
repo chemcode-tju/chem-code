@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID, uuid4
 
+from pydantic import Field
+
 from chemistry_agent.compute.execution.contracts import OperationContext
 from chemistry_agent.compute.models import StrictModel
 from chemistry_agent.compute.plans.models import PlanDraft
@@ -24,7 +26,6 @@ from chemistry_agent.knowledge.research_plugins.models import (
     WaitRead,
     WaitRegister,
 )
-from pydantic import Field
 
 
 class WorkflowStep(StrictModel):

@@ -9,13 +9,14 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
+
 from chemistry_agent.agents.adapters.antigravity import AntigravityBackend
 from chemistry_agent.agents.adapters.codex import CodexBackend
 from chemistry_agent.api import create_app
 from chemistry_agent.conversations.chat_branch import _excerpt
 from chemistry_agent.core.auth import create_user_account
 from chemistry_agent.core.config import Settings
-from fastapi.testclient import TestClient
 
 Factory = Callable[..., Settings]
 

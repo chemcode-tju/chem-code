@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from chemistry_agent import __version__
 from chemistry_agent.agents.adapters.executables import (
     prepend_executable_dir,
     resolve_codex_executable,
@@ -21,8 +22,6 @@ from chemistry_agent.agents.runtime.codex_stream import read_codex_turn
 from chemistry_agent.agents.runtime.live import current_answer
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import TokenUsage
-
-from chemistry_agent import __version__
 
 LOGIN_TIMEOUT = 900
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")

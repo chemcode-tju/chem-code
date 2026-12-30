@@ -1,6 +1,7 @@
 import httpx
-from chemistry_agent.api import create_app
 from fastapi.testclient import TestClient
+
+from chemistry_agent.api import create_app
 
 
 def test_frontend_assets_and_api_are_served_together(settings_factory):

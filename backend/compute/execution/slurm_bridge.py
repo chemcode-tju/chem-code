@@ -9,9 +9,10 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 import httpx
+from pydantic import BaseModel, Field, PositiveInt, model_validator
+
 from chemistry_agent.compute.slurm.slurm_remote import TERMINAL_STATES
 from chemistry_agent.core.config import Settings
-from pydantic import BaseModel, Field, PositiveInt, model_validator
 
 if TYPE_CHECKING:
     from chemistry_agent.storage.store import Store

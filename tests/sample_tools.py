@@ -2,8 +2,9 @@
 
 from typing import Literal
 
-from chemistry_agent.agents.tools import Tool
 from pydantic import BaseModel, ConfigDict
+
+from chemistry_agent.agents.tools import Tool
 
 
 class SampleInput(BaseModel):

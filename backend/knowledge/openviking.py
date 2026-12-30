@@ -5,6 +5,7 @@ import json
 from pathlib import PurePosixPath
 
 import httpx
+
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.knowledge.config import KnowledgeConfig
 from chemistry_agent.knowledge.memory.scope import MemoryScope

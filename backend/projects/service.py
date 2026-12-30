@@ -5,6 +5,9 @@ from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 import aiosqlite
+from fastapi import APIRouter, Query, Request
+from pydantic import Field, field_validator
+
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import StrictModel
 from chemistry_agent.projects.records import (
@@ -16,8 +19,6 @@ from chemistry_agent.projects.records import (
     require_idle,
     thread_rows,
 )
-from fastapi import APIRouter, Query, Request
-from pydantic import Field, field_validator
 
 if TYPE_CHECKING:
     from chemistry_agent.storage.store import Store

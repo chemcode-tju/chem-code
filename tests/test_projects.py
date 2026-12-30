@@ -1,9 +1,10 @@
 """Project persistence, non-destructive folder changes and account boundaries."""
 
 import httpx
+from fastapi.testclient import TestClient
+
 from chemistry_agent.api import create_app
 from chemistry_agent.core.auth import create_user_account
-from fastapi.testclient import TestClient
 
 
 def test_project_lifecycle_survives_restart_and_preserves_chat(settings_factory):

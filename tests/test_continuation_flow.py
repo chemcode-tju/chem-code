@@ -11,19 +11,19 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from fastapi import FastAPI
+from test_project_lead import content, create, reply, wait_for
+from test_project_wakeup import isolate_workbench as isolate_workbench
+
 from chemistry_agent.agents.runtime.shell import shell_grant
 from chemistry_agent.api import create_app
 from chemistry_agent.compute.plans.authority import auto_queue
 from chemistry_agent.compute.slurm.slurm_jobs import SlurmJobs
 from chemistry_agent.compute.ssh.ssh_profiles import write_private
+from chemistry_agent.desktop import COOKIE, TOKEN_HEADER, DesktopAccess, DesktopSettings
 from chemistry_agent.monitoring.continuation_snapshot import windows_lease
 from chemistry_agent.monitoring.desktop_wake import DesktopWake
 from chemistry_agent.projects.scope import current_project, external_review
-from fastapi import FastAPI
-from test_project_lead import content, create, reply, wait_for
-from test_project_wakeup import isolate_workbench as isolate_workbench
-
-from chemistry_agent.desktop import COOKIE, TOKEN_HEADER, DesktopAccess, DesktopSettings
 
 ENDPOINT = "/api/job-monitor/continuation"
 HOST = "simulation"

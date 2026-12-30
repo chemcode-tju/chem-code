@@ -15,6 +15,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 from uuid import UUID
 
+from pydantic import Field
+
 from chemistry_agent.agents.tools import Tool, ToolContext
 from chemistry_agent.compute.hosts.connection import connection
 from chemistry_agent.core.errors import AgentError
@@ -29,7 +31,6 @@ from chemistry_agent.storage.file_browser import (
     visible_name,
 )
 from chemistry_agent.storage.local_files import child_path, child_stat, open_child
-from pydantic import Field
 
 
 class ProjectFiles(StrictModel):

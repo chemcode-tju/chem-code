@@ -5,6 +5,7 @@ import asyncio
 import getpass
 
 import aiosqlite
+
 from chemistry_agent.core.auth import (
     create_user_account,
     hash_password,

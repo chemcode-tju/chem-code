@@ -4,6 +4,9 @@ import asyncio
 import json
 from uuid import uuid4
 
+from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel, Field
+
 from chemistry_agent.agents.adapters.service import BackendSettings, SessionSelection
 from chemistry_agent.compute.hosts.connection import discover
 from chemistry_agent.compute.hosts.folder_picker import choose_folder, desktop_picker_available
@@ -12,8 +15,6 @@ from chemistry_agent.compute.hosts.registry import AgentInstance, validate_direc
 from chemistry_agent.compute.routes import local_service
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.storage.file_browser import create_folder, list_folders
-from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/hosting", tags=["Agent locations"])
 

@@ -3,10 +3,9 @@
 import asyncio
 import json
 
+from chemistry_agent import __version__
 from chemistry_agent.agents.adapters.runtime import ManagedTransport
 from chemistry_agent.core.errors import AgentError
-
-from chemistry_agent import __version__
 
 
 class ACPTransport(ManagedTransport):

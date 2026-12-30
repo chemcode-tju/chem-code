@@ -4,14 +4,15 @@ import asyncio
 from typing import Annotated
 from uuid import UUID
 
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
 from chemistry_agent.compute.models import ServerCreate, StrictModel
 from chemistry_agent.compute.routes import local_service
 from chemistry_agent.compute.service import AutomationService
 from chemistry_agent.compute.ssh.local_ssh import discover_aliases, enabled_aliases, save_aliases
 from chemistry_agent.compute.ssh.ssh_profiles import check_path, load_profile
 from chemistry_agent.core.errors import AgentError
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 router = APIRouter(prefix="/api/automation", tags=["SSH"])
 Local = Annotated[AutomationService, Depends(local_service)]

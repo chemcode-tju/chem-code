@@ -9,6 +9,7 @@ from copy import deepcopy
 from types import SimpleNamespace
 
 import pytest
+
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.monitoring import monitor_worker
 from chemistry_agent.monitoring.monitor import MonitorPlacement

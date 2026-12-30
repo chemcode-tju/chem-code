@@ -7,13 +7,14 @@ from collections.abc import Callable
 from typing import Any, Literal
 from uuid import UUID
 
+from pydantic import Field, model_validator
+
 from chemistry_agent.agents.tools import Tool, ToolContext
 from chemistry_agent.compute.models import StrictModel
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.monitoring import batch_index
 from chemistry_agent.monitoring import continuation_index as ledger
 from chemistry_agent.projects.scope import current_project, external_review
-from pydantic import Field, model_validator
 
 
 class Milestone(StrictModel):

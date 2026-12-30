@@ -5,9 +5,10 @@ import sqlite3
 from urllib.parse import quote
 
 import httpx
+from fastapi.testclient import TestClient
+
 from chemistry_agent.api import create_app
 from chemistry_agent.core.auth import create_user_account
-from fastapi.testclient import TestClient
 
 
 def test_any_file_type_download_and_chat_history(settings_factory):

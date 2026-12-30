@@ -14,8 +14,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from chemistry_agent.core.errors import AgentError
 from filelock import FileLock, Timeout
+
+from chemistry_agent.core.errors import AgentError
 
 
 @contextmanager

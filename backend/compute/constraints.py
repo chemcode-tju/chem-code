@@ -7,6 +7,7 @@ import numpy as np
 from ase import Atoms
 from ase.constraints import FixAtoms, FixCartesian, FixScaled, dict2constraint
 from ase.io import write
+
 from chemistry_agent.core.errors import AgentError
 
 CONSTRAINT_KEY = "chem_agent_constraints"

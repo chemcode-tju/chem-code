@@ -5,11 +5,12 @@ import base64
 from typing import Literal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
+from pydantic import Field, model_validator
+
 from chemistry_agent.compute.execution.contracts import OperationContext
 from chemistry_agent.compute.job_models import artifact_path
 from chemistry_agent.compute.models import StrictModel
 from chemistry_agent.storage.store import utc_now
-from pydantic import Field, model_validator
 
 
 class ArtifactRegister(StrictModel):

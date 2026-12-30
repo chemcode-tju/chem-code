@@ -6,6 +6,9 @@ from contextlib import asynccontextmanager
 from typing import Any, Literal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
+from fastapi import APIRouter, Request
+from pydantic import Field, model_validator
+
 from chemistry_agent.agents.adapters.service import BackendSettings
 from chemistry_agent.agents.runtime.checkpoint import current_checkpoint
 from chemistry_agent.agents.tools import Tool, ToolContext
@@ -23,8 +26,6 @@ from chemistry_agent.projects.messages import inbox_excerpt
 from chemistry_agent.projects.records import add_member, changed, require_lead, thread_rows
 from chemistry_agent.projects.scope import ProjectScope, current_project
 from chemistry_agent.storage.store import Store, utc_now
-from fastapi import APIRouter, Request
-from pydantic import Field, model_validator
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 MAX_OUTSTANDING = 12

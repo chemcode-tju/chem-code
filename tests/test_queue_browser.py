@@ -4,11 +4,12 @@ import base64
 import subprocess
 from datetime import datetime, timedelta
 
+from fastapi.testclient import TestClient
+
 from chemistry_agent.api import create_app
 from chemistry_agent.compute.environments.registry import Environment, Environments
 from chemistry_agent.compute.environments.runner import RunnerOperations
 from chemistry_agent.compute.slurm import queue_remote
-from fastapi.testclient import TestClient
 
 
 def test_monitor_reads_live_job_directory_and_rejects_other_paths(settings_factory, monkeypatch):

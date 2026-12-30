@@ -12,9 +12,10 @@ from uuid import UUID, uuid4
 
 import aiosqlite
 import anyio
-from chemistry_agent.core.errors import AgentError
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, Response
+
+from chemistry_agent.core.errors import AgentError
 
 if TYPE_CHECKING:
     from chemistry_agent.storage.store import Store

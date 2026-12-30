@@ -1,8 +1,9 @@
 """Single writer lease for a persisted executor/inbox runtime."""
 
+from filelock import FileLock, Timeout
+
 from chemistry_agent.core.config import Settings
 from chemistry_agent.core.errors import AgentError
-from filelock import FileLock, Timeout
 
 
 class RuntimeLease:

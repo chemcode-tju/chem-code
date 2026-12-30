@@ -6,12 +6,13 @@ import logging
 from contextvars import Context
 from uuid import UUID, uuid5
 
+from fastapi import FastAPI
+
 from chemistry_agent.agents.adapters.service import BackendSettings
 from chemistry_agent.agents.adapters.side_chat import native_side_answer
 from chemistry_agent.agents.model_runtime import ModelScope, current_model_scope
 from chemistry_agent.projects.locations import require_binding
 from chemistry_agent.storage.store import Store, utc_now
-from fastapi import FastAPI
 
 logger = logging.getLogger(__name__)
 LABELS = {

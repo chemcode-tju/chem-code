@@ -9,9 +9,10 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
 import aiosqlite
-from chemistry_agent.core.errors import AgentError
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
+
+from chemistry_agent.core.errors import AgentError
 
 if TYPE_CHECKING:
     from chemistry_agent.storage.store import Store

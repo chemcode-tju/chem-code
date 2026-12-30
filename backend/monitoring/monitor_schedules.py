@@ -8,13 +8,14 @@ from contextlib import asynccontextmanager
 from typing import Annotated
 from uuid import UUID, uuid5
 
+from fastapi import APIRouter, Depends, Request
+from pydantic import Field, StringConstraints
+
 from chemistry_agent.compute.models import StrictModel
 from chemistry_agent.compute.routes import local_service
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import ChatRequest
 from chemistry_agent.storage.store import Store
-from fastapi import APIRouter, Depends, Request
-from pydantic import Field, StringConstraints
 
 logger = logging.getLogger(__name__)
 DEFAULT_INSTRUCTION = (

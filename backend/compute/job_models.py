@@ -4,8 +4,6 @@ from pathlib import PurePosixPath
 from typing import Literal
 from uuid import UUID
 
-from chemistry_agent.analysis.result_defaults import display_source
-from chemistry_agent.compute.models import Resources, StrictModel
 from pydantic import (
     Field,
     SerializerFunctionWrapHandler,
@@ -13,6 +11,9 @@ from pydantic import (
     model_serializer,
     model_validator,
 )
+
+from chemistry_agent.analysis.result_defaults import display_source
+from chemistry_agent.compute.models import Resources, StrictModel
 
 
 class DisplayOptions(StrictModel):

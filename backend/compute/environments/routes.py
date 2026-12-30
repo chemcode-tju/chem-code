@@ -3,10 +3,11 @@
 import asyncio
 import platform
 
-from chemistry_agent.compute.environments.registry import Environment, Environments
-from chemistry_agent.compute.routes import local_service
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
+
+from chemistry_agent.compute.environments.registry import Environment, Environments
+from chemistry_agent.compute.routes import local_service
 
 router = APIRouter(prefix="/api/environments", tags=["execution environments"])
 

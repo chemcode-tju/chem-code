@@ -5,6 +5,9 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from test_slurm_jobs import cluster as cluster_fixture
+from test_slurm_jobs import draft
+
 from chemistry_agent.agents.adapters.service import BackendRouter
 from chemistry_agent.agents.tools import ToolRegistry
 from chemistry_agent.compute.execution import dispatch
@@ -15,8 +18,6 @@ from chemistry_agent.monitoring.desktop_wake import DesktopWake
 from chemistry_agent.monitoring.job_events import record_events
 from chemistry_agent.monitoring.wait_ledger import WaitLedger
 from chemistry_agent.storage.store import Store
-from test_slurm_jobs import cluster as cluster_fixture
-from test_slurm_jobs import draft
 
 cluster = cluster_fixture
 

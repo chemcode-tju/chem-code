@@ -15,12 +15,13 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
+from test_result_fetch import Scheduler, _log_frame, _write_label
+from test_result_fetch import scheduler as scheduler
+
 from chemistry_agent.analysis.result_fetch import fetch_results, observe_history
 from chemistry_agent.analysis.result_materials import analyze
 from chemistry_agent.compute.slurm import result_remote, slurm_jobs, slurm_observation, slurm_remote
 from chemistry_agent.core.errors import AgentError
-from test_result_fetch import Scheduler, _log_frame, _write_label
-from test_result_fetch import scheduler as scheduler
 
 NUMBER = "32001_2"
 TITLE = "label_set"

@@ -12,6 +12,9 @@ from pathlib import Path
 from uuid import UUID
 
 import httpx
+from fastapi import APIRouter, Request, Response
+from pydantic import ValidationError
+
 from chemistry_agent.compute.routes import local_service
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.knowledge.assets import ASSET_TOOLS
@@ -22,8 +25,6 @@ from chemistry_agent.knowledge.memory.scope import MemoryScope
 from chemistry_agent.knowledge.memory.service import ResearchMemory
 from chemistry_agent.knowledge.plugins import SkillQuery, SkillRead
 from chemistry_agent.projects.service import require_project
-from fastapi import APIRouter, Request, Response
-from pydantic import ValidationError
 
 router = APIRouter()
 INPUTS = {

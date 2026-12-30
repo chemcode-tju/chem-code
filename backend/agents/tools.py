@@ -5,6 +5,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
+from pydantic import BaseModel, ValidationError
+
 from chemistry_agent.agents.adapters.handoff import active_handoff
 from chemistry_agent.agents.provider import ToolCall
 from chemistry_agent.compute.execution.contracts import OperationContext as ToolContext
@@ -12,7 +14,6 @@ from chemistry_agent.compute.execution.task_agents import TASK_TOOLS, current_ta
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import ToolExecution
 from chemistry_agent.projects.scope import current_project, external_review
-from pydantic import BaseModel, ValidationError
 
 
 @dataclass(frozen=True)

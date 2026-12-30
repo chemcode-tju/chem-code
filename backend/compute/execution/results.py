@@ -6,11 +6,12 @@ import time
 from typing import Literal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
+from pydantic import Field, FiniteFloat, model_validator
+
 from chemistry_agent.compute.models import StrictModel
 from chemistry_agent.compute.slurm.result_reader import result_file
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.storage.store import utc_now
-from pydantic import Field, FiniteFloat, model_validator
 
 
 class ResultStructure(StrictModel):

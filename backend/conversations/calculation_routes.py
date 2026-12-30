@@ -9,6 +9,9 @@ from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import FileResponse, Response
+
 from chemistry_agent.agents.tools import ToolContext
 from chemistry_agent.compute.execution.attention import pending_actions, reconcile_job
 from chemistry_agent.compute.execution.plan_index import plan_view_path, step_observation
@@ -27,8 +30,6 @@ from chemistry_agent.conversations.calculations import (
     ImportInput,
 )
 from chemistry_agent.core.errors import AgentError
-from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import FileResponse, Response
 
 router = APIRouter(prefix="/api/automation/chat", tags=["chat calculations"])
 
@@ -552,6 +553,7 @@ async def workflow_step(
     import io
 
     from ase.io import read
+
     from chemistry_agent.compute.constraints import poscar_text, restore_constraints
 
     chat = await session_chat(request, session_id)

@@ -7,6 +7,8 @@ from contextlib import nullcontext
 from typing import Any
 
 import aiosqlite
+from starlette.requests import Request
+
 from chemistry_agent.agents.adapters.groups import transcript
 from chemistry_agent.agents.model_runtime import ModelScope, ProviderRouter, current_model_scope
 from chemistry_agent.agents.runtime.checkpoint import (
@@ -21,7 +23,6 @@ from chemistry_agent.compute.routes import local_service
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import ChatRequest
 from chemistry_agent.storage.store import Store, utc_now
-from starlette.requests import Request
 
 # During a menu wake only the generated prefix of each project's inbox is
 # runnable. A user message cannot run unseen, and its successors cannot pass it.

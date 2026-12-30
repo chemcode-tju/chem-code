@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from ase import Atoms
 from ase.io import iread
+
 from chemistry_agent.compute.constraints import (
     poscar_text,
     positions_dof,

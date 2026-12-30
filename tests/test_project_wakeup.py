@@ -8,6 +8,9 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from test_project_lead import content, create, reply, wait_for, workspace
+from test_project_messages import _note, _worker
+
 from chemistry_agent.agents.runtime.checkpoint import current_checkpoint
 from chemistry_agent.agents.runtime.shell import shell_grant
 from chemistry_agent.compute.plans.authority import auto_queue
@@ -15,8 +18,6 @@ from chemistry_agent.compute.settings_tools import configuration_grant
 from chemistry_agent.core.auth import create_user_account
 from chemistry_agent.projects.records import add_member
 from chemistry_agent.projects.scope import current_project
-from test_project_lead import content, create, reply, wait_for, workspace
-from test_project_messages import _note, _worker
 
 
 @pytest.fixture(autouse=True)

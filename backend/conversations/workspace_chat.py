@@ -7,6 +7,9 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID, uuid5
 
+from fastapi import APIRouter, Request
+from pydantic import Field
+
 from chemistry_agent.agents.adapters.service import BackendSettings, SessionSelection
 from chemistry_agent.agents.adapters.side_chat import SIDE_PROMPT, native_side_answer
 from chemistry_agent.compute.execution.attention import pending_actions
@@ -14,8 +17,6 @@ from chemistry_agent.compute.execution.plan_index import read_plans
 from chemistry_agent.compute.routes import local_service
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import StrictModel
-from fastapi import APIRouter, Request
-from pydantic import Field
 
 router = APIRouter()
 

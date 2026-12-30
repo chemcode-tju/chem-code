@@ -3,12 +3,13 @@
 from typing import Literal
 from uuid import UUID
 
+from pydantic import Field
+
 from chemistry_agent.compute.execution.contracts import OperationContext
 from chemistry_agent.compute.execution.task_agents import current_task_agent
 from chemistry_agent.compute.models import StrictModel
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.storage.store import utc_now
-from pydantic import Field
 
 
 class StepReport(StrictModel):

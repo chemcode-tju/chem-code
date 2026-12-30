@@ -6,11 +6,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
+from fastapi.testclient import TestClient
+
 from chemistry_agent.api import create_app
 from chemistry_agent.compute.plans.service import CalculationPlans
 from chemistry_agent.compute.slurm.job_history import JobHistory
 from chemistry_agent.monitoring.monitor_policy import Timing
-from fastapi.testclient import TestClient
 
 LOCAL = {"base_url": "http://localhost", "client": ("127.0.0.1", 9090)}
 INBOX = "/api/automation/notifications"

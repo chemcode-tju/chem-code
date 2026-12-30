@@ -8,6 +8,8 @@ import sys
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
+
 from chemistry_agent.agents.tools import ToolContext
 from chemistry_agent.compute.job_models import FileReference
 from chemistry_agent.compute.plans.authority import auto_queue, repair_target
@@ -19,7 +21,6 @@ from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import TokenUsage
 from chemistry_agent.monitoring.job_events import job_event_target, record_events, wake
 from chemistry_agent.storage.store import Store
-from pydantic import ValidationError
 
 
 class NoAiida:
@@ -546,6 +547,7 @@ async def test_job_tool_context_and_cross_session_isolation(cluster):
 
 async def test_real_agent_loop_reads_output_then_extends_workflow(cluster):
     import httpx
+
     from chemistry_agent.api import create_app
 
     original, _, tmp = cluster

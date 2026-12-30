@@ -3,11 +3,12 @@
 from typing import Literal
 from uuid import UUID, uuid5
 
+from pydantic import Field, model_validator
+
 from chemistry_agent.agents.tools import Tool, ToolContext
 from chemistry_agent.compute.models import StrictModel
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.monitoring.monitor_schedules import Schedule, ScheduleFields, write_schedule
-from pydantic import Field, model_validator
 
 
 class ScheduleSet(ScheduleFields):

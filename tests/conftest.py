@@ -1,4 +1,5 @@
 import pytest
+
 from chemistry_agent.core.config import Settings
 
 
@@ -27,8 +28,9 @@ def settings_factory(tmp_path):
 @pytest.fixture
 def sample_tool(monkeypatch: pytest.MonkeyPatch) -> None:
     """Add a test-only record lookup to apps whose simulated provider requests it."""
-    from chemistry_agent.agents.tools import Tool, ToolRegistry
     from sample_tools import sample_record
+
+    from chemistry_agent.agents.tools import Tool, ToolRegistry
 
     register = ToolRegistry.__init__
 

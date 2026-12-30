@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID, uuid4, uuid5
 
+from pydantic import Field, model_validator
+
 from chemistry_agent.agents.tools import Tool, ToolContext
 from chemistry_agent.compute.execution.records import RecordRepository
 from chemistry_agent.compute.modeling import execute_model
@@ -17,7 +19,6 @@ from chemistry_agent.compute.models import (
 from chemistry_agent.compute.progress import ProgressStore
 from chemistry_agent.compute.service import AutomationService
 from chemistry_agent.core.errors import AgentError
-from pydantic import Field, model_validator
 
 if TYPE_CHECKING:
     from chemistry_agent.storage.store import Store
@@ -151,6 +152,7 @@ class CalculationChat:
             import io
 
             from ase.io import read
+
             from chemistry_agent.compute.constraints import poscar_text, restore_constraints
 
             atoms = read(io.StringIO(original["extxyz"]), format="extxyz")

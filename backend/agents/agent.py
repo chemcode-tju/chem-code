@@ -4,6 +4,8 @@ import operator
 from dataclasses import dataclass, field
 from typing import Annotated, Any, TypedDict
 
+from langgraph.graph import END, START, StateGraph
+
 from chemistry_agent.agents.provider import Completion, DeepSeekClient, ToolCall
 from chemistry_agent.agents.runtime.checkpoint import Checkpoint, current_checkpoint
 from chemistry_agent.agents.runtime.live import LiveAnswer, current_answer, public_steps
@@ -13,7 +15,6 @@ from chemistry_agent.conversations.context import ContextManager
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import ContextUsage, TokenUsage, ToolExecution
 from chemistry_agent.projects.scope import ProjectScope, current_project
-from langgraph.graph import END, START, StateGraph
 
 SYSTEM_PROMPT = """你是 Chem Code，帮助用户分析化学问题和文献。
 默认用中文回答，用户要求其他语言时遵循用户要求。

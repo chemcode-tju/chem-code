@@ -15,10 +15,11 @@ from uuid import uuid4
 
 import httpx
 import jwt
-from chemistry_agent.agents.model_settings import ModelSettingsStore
-from chemistry_agent.core.errors import AgentError
 from filelock import FileLock
 from filelock import Timeout as FileLockTimeout
+
+from chemistry_agent.agents.model_settings import ModelSettingsStore
+from chemistry_agent.core.errors import AgentError
 
 ISSUER = "https://auth.openai.com"
 RESOURCE = "https://api.openai.com/v1"

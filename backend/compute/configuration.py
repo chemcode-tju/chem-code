@@ -4,10 +4,11 @@ import json
 from pathlib import Path
 from uuid import UUID
 
-from chemistry_agent.compute.models import Name, PreviewRequest, Resources, StrictModel
-from chemistry_agent.core.errors import AgentError
 from filelock import FileLock
 from pydantic import Field, field_validator
+
+from chemistry_agent.compute.models import Name, PreviewRequest, Resources, StrictModel
+from chemistry_agent.core.errors import AgentError
 
 
 class PotentialPath(StrictModel):

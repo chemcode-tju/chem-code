@@ -11,6 +11,8 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
+
 from chemistry_agent.agents.adapters.service import BackendSettings
 from chemistry_agent.agents.adapters.transport import CodexTransport
 from chemistry_agent.api import create_app
@@ -24,7 +26,6 @@ from chemistry_agent.compute.hosts.native import (
 from chemistry_agent.compute.hosts.registry import AgentInstance
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.storage.workspace_files import WorkspaceFiles
-from fastapi.testclient import TestClient
 
 
 @pytest.fixture

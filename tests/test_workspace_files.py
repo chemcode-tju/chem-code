@@ -9,6 +9,8 @@ import pytest
 from ase import Atoms
 from ase.constraints import FixAtoms
 from ase.io import read, write
+from fastapi.testclient import TestClient
+
 from chemistry_agent.agents.adapters.service import BackendRouter
 from chemistry_agent.agents.tools import ToolRegistry
 from chemistry_agent.api import create_app
@@ -16,7 +18,6 @@ from chemistry_agent.compute.service import AutomationService
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.storage.store import Store
 from chemistry_agent.storage.workspace_files import WorkspaceFiles
-from fastapi.testclient import TestClient
 
 
 def test_publish_originals_versions_reuse_and_session_boundary(settings_factory, monkeypatch):

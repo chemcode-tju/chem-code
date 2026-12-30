@@ -3,8 +3,9 @@
 from typing import Literal
 from uuid import UUID
 
-from chemistry_agent.compute.models import StrictModel
 from pydantic import Field, model_validator
+
+from chemistry_agent.compute.models import StrictModel
 
 
 class WaitCondition(StrictModel):

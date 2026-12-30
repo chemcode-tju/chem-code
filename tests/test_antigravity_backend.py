@@ -4,11 +4,12 @@ import asyncio
 import json
 
 import pytest
+from fastapi.testclient import TestClient
+
 from chemistry_agent.agents.adapters.antigravity import AntigravityBackend, model_catalog
 from chemistry_agent.agents.adapters.mcp_bridge import PlatformMCPBridge
 from chemistry_agent.api import create_app
 from chemistry_agent.core.errors import AgentError
-from fastapi.testclient import TestClient
 
 OPTIONS = [
     {

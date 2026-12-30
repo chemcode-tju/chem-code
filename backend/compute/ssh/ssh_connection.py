@@ -8,11 +8,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import asyncssh
+from filelock import FileLock
+
 from chemistry_agent.compute.models import ServerCreate
 from chemistry_agent.compute.ssh.ssh_keychain import load_password
 from chemistry_agent.compute.ssh.ssh_profiles import pin_path, write_private
 from chemistry_agent.core.errors import AgentError
-from filelock import FileLock
 
 
 @dataclass(frozen=True)

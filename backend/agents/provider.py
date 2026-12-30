@@ -1,12 +1,13 @@
 from typing import Any, Literal
 
 import httpx
+from pydantic import BaseModel, Field, ValidationError, field_validator
+
 from chemistry_agent.agents.runtime.completion_stream import read_chat_stream
 from chemistry_agent.agents.runtime.live import current_answer
 from chemistry_agent.core.config import Settings
 from chemistry_agent.core.errors import AgentError, retry_after_seconds
 from chemistry_agent.core.schemas import TokenUsage
-from pydantic import BaseModel, Field, ValidationError, field_validator
 
 
 class FunctionCall(BaseModel):

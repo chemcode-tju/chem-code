@@ -2,11 +2,12 @@
 
 import asyncio
 
+from pydantic import Field
+
 from chemistry_agent.compute.models import StrictModel
 from chemistry_agent.compute.slurm.job_history import RETRY_SECONDS, SYNC_SECONDS
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.storage.store import Store
-from pydantic import Field
 
 PLAN_SWEEP_SECONDS = 5
 QUEUE_INTERVALS = (0, 30, 60, 120, 300, 900, 1800, 3600)

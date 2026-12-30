@@ -4,11 +4,10 @@ import asyncio
 import json
 from pathlib import Path
 
+from chemistry_agent import __version__
 from chemistry_agent.agents.runtime.live import StructuredPreview
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import TokenUsage
-
-from chemistry_agent import __version__
 
 
 async def read_codex_turn(

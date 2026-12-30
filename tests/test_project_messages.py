@@ -8,6 +8,9 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from starlette.datastructures import State
+from test_project_lead import content, create, reply, wait_for, workspace
+
 from chemistry_agent.agents.adapters.service import BackendSettings
 from chemistry_agent.agents.runtime.checkpoint import Checkpoint, current_checkpoint
 from chemistry_agent.agents.runtime.shell import shell_grant
@@ -27,8 +30,6 @@ from chemistry_agent.projects.messages import (
 )
 from chemistry_agent.projects.records import add_member
 from chemistry_agent.projects.scope import current_project
-from starlette.datastructures import State
-from test_project_lead import content, create, reply, wait_for, workspace
 
 
 async def _worker(state: State, project: dict, title: str = "bridge") -> str:

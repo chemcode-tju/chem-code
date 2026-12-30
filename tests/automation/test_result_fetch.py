@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
+
 from chemistry_agent.analysis.result_fetch import _decode, fetch_results, validate_patterns
 from chemistry_agent.analysis.result_materials import analyze, first_metric
 from chemistry_agent.compute.slurm import result_remote, slurm_jobs, slurm_remote

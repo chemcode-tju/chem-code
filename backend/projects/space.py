@@ -12,6 +12,10 @@ from urllib.parse import quote
 from uuid import UUID, uuid4
 
 import aiosqlite
+from fastapi import APIRouter, Request
+from fastapi.responses import Response, StreamingResponse
+from pydantic import Field, field_validator
+
 from chemistry_agent.analysis import result_store
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import StrictModel
@@ -21,9 +25,6 @@ from chemistry_agent.projects.service import require_project
 from chemistry_agent.storage.attachments import save_upload
 from chemistry_agent.storage.store import utc_now
 from chemistry_agent.storage.workspace_files import MAX_FILE_BYTES
-from fastapi import APIRouter, Request
-from fastapi.responses import Response, StreamingResponse
-from pydantic import Field, field_validator
 
 if TYPE_CHECKING:
     from chemistry_agent.storage.store import Store

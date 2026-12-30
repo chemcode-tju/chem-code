@@ -4,8 +4,9 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from chemistry_agent.compute.ssh.ssh_profiles import write_private
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+
+from chemistry_agent.compute.ssh.ssh_profiles import write_private
 
 
 class KnowledgeSettings(BaseModel):

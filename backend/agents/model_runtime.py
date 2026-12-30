@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
+
 from chemistry_agent.agents.chatgpt import ChatGPTClient
 from chemistry_agent.agents.chatgpt_responses import model_window
 from chemistry_agent.agents.model_settings import ModelSettings, ModelSettingsStore

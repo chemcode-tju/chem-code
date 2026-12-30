@@ -6,12 +6,13 @@ from typing import TYPE_CHECKING, Annotated, Any
 from uuid import UUID, uuid4, uuid5
 
 import aiosqlite
+from fastapi import APIRouter, Query, Request
+from pydantic import Field
+
 from chemistry_agent.agents.runtime.checkpoint import current_checkpoint
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import StrictModel
 from chemistry_agent.projects.scope import ProjectScope, current_project
-from fastapi import APIRouter, Query, Request
-from pydantic import Field
 
 if TYPE_CHECKING:
     from chemistry_agent.agents.tools import Tool

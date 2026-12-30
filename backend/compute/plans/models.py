@@ -3,10 +3,11 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
+from pydantic import Field, StringConstraints, model_validator
+
 from chemistry_agent.compute.job_models import FileReference, JobSettings
 from chemistry_agent.compute.models import Resources, StrictModel
 from chemistry_agent.projects.scope import assign_plan_hosts
-from pydantic import Field, StringConstraints, model_validator
 
 
 class InputReference(StrictModel):

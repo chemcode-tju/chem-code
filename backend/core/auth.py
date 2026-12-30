@@ -8,12 +8,13 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 import aiosqlite
-from chemistry_agent.agents.model_runtime import ModelScope, current_model_scope
-from chemistry_agent.core.config import Settings
-from chemistry_agent.core.errors import AgentError
 from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+
+from chemistry_agent.agents.model_runtime import ModelScope, current_model_scope
+from chemistry_agent.core.config import Settings
+from chemistry_agent.core.errors import AgentError
 
 if TYPE_CHECKING:
     from chemistry_agent.storage.store import Store

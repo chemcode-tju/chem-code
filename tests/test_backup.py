@@ -1,6 +1,7 @@
 import sqlite3
 
 import pytest
+
 from chemistry_agent.storage.backup import backup_database
 
 

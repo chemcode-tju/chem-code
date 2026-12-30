@@ -4,11 +4,12 @@ import base64
 from typing import Literal
 from uuid import UUID
 
+from pydantic import Field
+
 from chemistry_agent.compute.execution.contracts import OperationContext as ToolContext
 from chemistry_agent.compute.job_models import JobAdopt
 from chemistry_agent.compute.models import StrictModel
 from chemistry_agent.compute.plans.task_files import relative_path
-from pydantic import Field
 
 
 class JobFileQuery(StrictModel):

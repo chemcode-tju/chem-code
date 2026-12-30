@@ -6,6 +6,9 @@ from pathlib import PurePosixPath
 from typing import Annotated
 from uuid import UUID, uuid4
 
+from fastapi import APIRouter, Depends, Request
+from pydantic import Field
+
 from chemistry_agent.analysis import result_policy, result_store
 from chemistry_agent.compute.models import Name, StrictModel
 from chemistry_agent.compute.routes import local_service
@@ -15,8 +18,6 @@ from chemistry_agent.monitoring import batch_index
 from chemistry_agent.monitoring import continuation_index as ledger
 from chemistry_agent.monitoring.continuation import Continuation, watch_description
 from chemistry_agent.monitoring.continuation_snapshot import AssistantSnapshot, clean
-from fastapi import APIRouter, Depends, Request
-from pydantic import Field
 
 router = APIRouter(prefix="/api/job-monitor/continuation", tags=["queue monitor"])
 

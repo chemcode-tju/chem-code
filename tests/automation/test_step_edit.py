@@ -4,14 +4,15 @@ import asyncio
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
+from test_slurm_jobs import cluster as cluster_fixture
+from test_slurm_jobs import job, tick
+
 from chemistry_agent.api import create_app
 from chemistry_agent.compute.plans.generic_step import inspect_generic_step
 from chemistry_agent.compute.plans.models import PlanDraft, PlanQuery
 from chemistry_agent.compute.plans.step_edit import StepEdit, edit_step
 from chemistry_agent.core.errors import AgentError
-from fastapi.testclient import TestClient
-from test_slurm_jobs import cluster as cluster_fixture
-from test_slurm_jobs import job, tick
 
 cluster = cluster_fixture
 

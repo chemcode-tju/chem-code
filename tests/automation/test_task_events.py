@@ -117,8 +117,9 @@ def test_event_and_agent_wakeup_survive_restart_together(tmp_path):
 
 
 def test_notification_routes_respect_local_boundary(settings_factory, tmp_path):
-    from chemistry_agent.api import create_app
     from fastapi.testclient import TestClient
+
+    from chemistry_agent.api import create_app
 
     app = create_app(settings_factory(automation_enabled=True))
     with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 5000)) as client:

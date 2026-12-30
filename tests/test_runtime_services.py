@@ -4,6 +4,8 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from test_agent_api import completion, tool_call
+
 from chemistry_agent.agents.runtime.completion_stream import read_chat_stream
 from chemistry_agent.agents.runtime.live import LiveAnswer, StructuredPreview, current_answer
 from chemistry_agent.agents.runtime.search import SearchInput, web_search_tool
@@ -18,7 +20,6 @@ from chemistry_agent.agents.tools import ToolContext
 from chemistry_agent.api import create_app
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.tokens import TokenCounter
-from test_agent_api import completion, tool_call
 
 CONTEXT = ToolContext("test-session", "test-run")
 

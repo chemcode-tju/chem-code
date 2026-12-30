@@ -5,10 +5,11 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Literal, Protocol
 
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
 from chemistry_agent.agents.adapters.delivery import BackendDeliveries
 from chemistry_agent.agents.adapters.runtime import NativeSessions
 from chemistry_agent.core.errors import AgentError
-from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # Each group speaker starts a fresh native thread over the shared platform history.
 speaker_binding: ContextVar[dict | None] = ContextVar("speaker_binding", default=None)

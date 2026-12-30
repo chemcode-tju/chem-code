@@ -6,11 +6,12 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx
+from filelock import FileLock
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+
 from chemistry_agent.compute.ssh.local_ssh import discover_aliases, enabled_aliases
 from chemistry_agent.compute.ssh.ssh_profiles import load_profile, shell_profiles, write_private
 from chemistry_agent.core.errors import AgentError
-from filelock import FileLock
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 
 class Environment(BaseModel):

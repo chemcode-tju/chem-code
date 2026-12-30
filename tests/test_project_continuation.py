@@ -9,6 +9,10 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from test_project_lead import content, create, reply, wait_for, workspace
+from test_project_messages import _worker
+from test_project_wakeup import isolate_workbench as isolate_workbench
+
 from chemistry_agent.agents.model_runtime import ModelScope, current_model_scope
 from chemistry_agent.agents.runtime.shell import shell_grant
 from chemistry_agent.compute.plans.authority import auto_queue
@@ -22,9 +26,6 @@ from chemistry_agent.monitoring.wait_models import WaitCondition, WaitRegister
 from chemistry_agent.projects.continuation import reconcile
 from chemistry_agent.projects.messages import Message, _send
 from chemistry_agent.projects.scope import current_project
-from test_project_lead import content, create, reply, wait_for, workspace
-from test_project_messages import _worker
-from test_project_wakeup import isolate_workbench as isolate_workbench
 
 
 async def enable(state: Any, project: dict, instruction: str = "") -> None:

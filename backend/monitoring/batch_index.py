@@ -9,13 +9,14 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, Annotated
 from uuid import NAMESPACE_URL, UUID, uuid5
 
+from pydantic import Field, field_validator, model_validator
+
 from chemistry_agent.analysis import result_fetch
 from chemistry_agent.compute.models import Name, StrictModel
 from chemistry_agent.compute.slurm.slurm_remote import TERMINAL_STATES
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.monitoring import continuation_index as ledger
 from chemistry_agent.monitoring.continuation_snapshot import AssistantSnapshot
-from pydantic import Field, field_validator, model_validator
 
 if TYPE_CHECKING:
     from chemistry_agent.monitoring.continuation import Continuation

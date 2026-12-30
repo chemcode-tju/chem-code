@@ -10,10 +10,11 @@ from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID
 
-from chemistry_agent.conversations.session_titles import first_prompt
-from chemistry_agent.core.schemas import StrictModel
 from fastapi import APIRouter, Request
 from pydantic import Field
+
+from chemistry_agent.conversations.session_titles import first_prompt
+from chemistry_agent.core.schemas import StrictModel
 
 router = APIRouter(prefix="/api/chat-tools", tags=["conversation search"])
 VISIBLE = """

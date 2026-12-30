@@ -6,11 +6,12 @@ from contextvars import ContextVar
 from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from chemistry_agent.agents.tools import Tool, ToolContext
 from chemistry_agent.compute.ssh.local_ssh import enabled_aliases
 from chemistry_agent.compute.ssh.ssh_profiles import load_profile, shell_profiles
 from chemistry_agent.core.errors import AgentError
-from pydantic import BaseModel, ConfigDict, Field
 
 SSH_ALIAS = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 shell_grant: ContextVar[str | None] = ContextVar("shell_grant", default=None)

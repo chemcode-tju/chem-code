@@ -6,12 +6,13 @@ from collections.abc import Callable
 from uuid import uuid4
 
 import httpx
+from test_project_lead import content, create, reply, start, wait_for, workspace
+from test_project_messages import _note, _worker
+
 from chemistry_agent.agents.runtime.shell import shell_grant
 from chemistry_agent.compute.execution.adapters.chat import ChatAgentAdapter
 from chemistry_agent.compute.execution.contracts import Delivery
 from chemistry_agent.projects.scope import current_project
-from test_project_lead import content, create, reply, start, wait_for, workspace
-from test_project_messages import _note, _worker
 
 
 async def test_project_prompt_remains_minimal_with_all_workbench_tools(

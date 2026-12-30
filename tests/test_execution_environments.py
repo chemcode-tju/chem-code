@@ -6,13 +6,14 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
+
 from chemistry_agent.agents.provider import FunctionCall, ToolCall
 from chemistry_agent.agents.runtime.shell import remote_shell_tool
 from chemistry_agent.agents.tools import ToolContext, ToolRegistry
 from chemistry_agent.compute.environments.registry import Environment, Environments
 from chemistry_agent.compute.environments.runner import RunnerOperations, create_runner
 from chemistry_agent.core.errors import AgentError
-from fastapi.testclient import TestClient
 
 
 async def test_local_receipt_replay_and_unknown_restart(tmp_path):

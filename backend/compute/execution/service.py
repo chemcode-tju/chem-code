@@ -2,6 +2,8 @@
 
 from uuid import UUID
 
+from pydantic import Field
+
 from chemistry_agent.compute.execution.artifacts import (
     ArtifactOperations,
     ArtifactRead,
@@ -22,7 +24,6 @@ from chemistry_agent.compute.plans.models import NodeRepair, PlanDraft, PlanExte
 from chemistry_agent.compute.plans.stop import PlanStop
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.monitoring.wait_models import WaitControl, WaitRegister
-from pydantic import Field
 
 
 class PlanConfirmation(StrictModel):

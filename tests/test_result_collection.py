@@ -14,6 +14,13 @@ import httpx
 import pytest
 from automation.test_slurm_jobs import LocalSlurm, draft, job, tick
 from automation.test_slurm_jobs import cluster as cluster
+from test_continuation_flow import ENDPOINT, JOB, launched, snapshot
+from test_desktop_continuation import allocation, configure, observe
+from test_desktop_continuation import desktop as desktop
+from test_project_continuation import outcome
+from test_project_lead import content, create, reply, wait_for
+from test_project_wakeup import isolate_workbench as isolate_workbench
+
 from chemistry_agent.agents.tools import ToolContext
 from chemistry_agent.analysis import result_fetch, result_model, result_queue
 from chemistry_agent.analysis.result_fetch import FetchedFile, FetchResult
@@ -22,18 +29,11 @@ from chemistry_agent.compute.slurm.slurm_jobs import SlurmJobs
 from chemistry_agent.compute.slurm.slurm_remote import TERMINAL_STATES
 from chemistry_agent.compute.ssh.ssh_profiles import write_private
 from chemistry_agent.core.errors import AgentError
+from chemistry_agent.desktop import DesktopSettings
 from chemistry_agent.monitoring import continuation_index as ledger
 from chemistry_agent.monitoring.desktop_wake import DesktopWake
 from chemistry_agent.projects.library import LibraryRequest, _files
 from chemistry_agent.projects.scope import ProjectScope, current_project
-from test_continuation_flow import ENDPOINT, JOB, launched, snapshot
-from test_desktop_continuation import allocation, configure, observe
-from test_desktop_continuation import desktop as desktop
-from test_project_continuation import outcome
-from test_project_lead import content, create, reply, wait_for
-from test_project_wakeup import isolate_workbench as isolate_workbench
-
-from chemistry_agent.desktop import DesktopSettings
 
 RAW = b"epoch,train_loss,val_loss\n1,0.4,0.51\n2,0.3,0.43\n3,0.2,0.33\n"
 CHOICE = {"backend": "antigravity", "instance_id": "local-antigravity", "model": "gemini-4-neon"}

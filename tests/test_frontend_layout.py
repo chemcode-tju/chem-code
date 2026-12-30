@@ -4,10 +4,10 @@ import os
 import re
 from pathlib import Path
 
-from chemistry_agent.api import create_app
 from fastapi.testclient import TestClient
 
 from chemistry_agent import WEB_DIRECTORY
+from chemistry_agent.api import create_app
 
 REFERENCES = re.compile(
     r"""(?:\bfrom\s+|\bimport\s*\(?\s*|(?:src|href)=|@import\s+|url\(\s*)"""

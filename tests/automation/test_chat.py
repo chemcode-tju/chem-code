@@ -3,11 +3,12 @@ import sys
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
+
 from chemistry_agent.api import create_app
 from chemistry_agent.compute import modeling
 from chemistry_agent.compute.modeling import execute_model
 from chemistry_agent.core.errors import AgentError
-from fastapi.testclient import TestClient
 
 
 @pytest.mark.parametrize("origin", ["http://evil.example", None])

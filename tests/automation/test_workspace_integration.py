@@ -4,8 +4,9 @@ import json
 from uuid import uuid4
 
 import httpx
-from chemistry_agent.api import create_app
 from fastapi.testclient import TestClient
+
+from chemistry_agent.api import create_app
 
 
 def test_workspace_preserves_attachments_structures_models_and_routes(settings_factory):

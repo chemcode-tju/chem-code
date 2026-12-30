@@ -11,6 +11,12 @@ from uuid import UUID, uuid4
 from weakref import WeakValueDictionary
 
 import httpx
+from fastapi import FastAPI, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+from chemistry_agent import WEB_DIRECTORY, __version__
 from chemistry_agent.agents.adapters.groups import run_group, turn_members
 from chemistry_agent.agents.adapters.handoff import HandoffInput, handoff
 from chemistry_agent.agents.adapters.routes import router as backend_router
@@ -96,12 +102,6 @@ from chemistry_agent.storage.file_browser import router as file_browser_router
 from chemistry_agent.storage.store import Store
 from chemistry_agent.storage.workspace_files import WorkspaceFiles, workspace_tools
 from chemistry_agent.storage.workspace_files import router as workspace_router
-from fastapi import FastAPI, Query, Request, Response
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
-
-from chemistry_agent import WEB_DIRECTORY, __version__
 
 logger = logging.getLogger(__name__)
 

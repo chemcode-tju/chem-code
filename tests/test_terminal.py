@@ -15,12 +15,13 @@ from urllib.parse import urlencode
 from uuid import uuid4
 
 import pytest
+from fastapi import WebSocketDisconnect
+from fastapi.testclient import TestClient
+
 from chemistry_agent.api import create_app
 from chemistry_agent.compute.hosts import terminal
 from chemistry_agent.core.config import Settings
 from chemistry_agent.storage import file_browser
-from fastapi import WebSocketDisconnect
-from fastapi.testclient import TestClient
 
 ORIGIN = "http://localhost:9081"
 WS = "ws://localhost:9081"

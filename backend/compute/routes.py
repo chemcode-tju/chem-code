@@ -1,14 +1,15 @@
 from typing import Annotated
 from uuid import UUID
 
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import RedirectResponse
+
 from chemistry_agent.compute.configuration import (
     CalculationConfiguration,
 )
 from chemistry_agent.compute.service import AutomationService
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.monitoring import notifications as notices
-from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import RedirectResponse
 
 router = APIRouter(tags=["automation"])
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}

@@ -3,9 +3,10 @@
 from contextvars import ContextVar
 from dataclasses import dataclass
 
+from pydantic import Field
+
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import StrictModel
-from pydantic import Field
 
 
 class HandoffInput(StrictModel):

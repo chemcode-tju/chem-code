@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
 from chemistry_agent.compute.hosts.registry import Hosting
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.knowledge.asset_io import FILE_LIMIT, TOTAL_LIMIT, asset_path, digest, folder
@@ -14,7 +16,6 @@ from chemistry_agent.knowledge.asset_vasp import HEAD_BYTES, TAIL_BYTES, VASP_FI
 from chemistry_agent.knowledge.memory.models import MemoryDocument, MemorySearch
 from chemistry_agent.knowledge.memory.scope import MemoryScope
 from chemistry_agent.knowledge.memory.service import ResearchMemory
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 BUNDLE = "chem-asset.json"
 OUTCAR_HEADER = "OUTCAR.head.txt"

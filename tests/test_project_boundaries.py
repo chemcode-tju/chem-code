@@ -6,13 +6,14 @@ from collections.abc import Callable
 from uuid import uuid4
 
 import httpx
+from test_project_lead import content, create, reply, start, wait_for, workspace
+
 from chemistry_agent.agents.model_settings import ModelSettings
 from chemistry_agent.agents.runtime.shell import shell_grant
 from chemistry_agent.compute.plans.authority import auto_queue
 from chemistry_agent.compute.settings_tools import configuration_grant
 from chemistry_agent.projects.reports import append_event
 from chemistry_agent.projects.scope import current_project
-from test_project_lead import content, create, reply, start, wait_for, workspace
 
 
 async def test_large_inbox_before_first_lead_question(settings_factory: Callable) -> None:

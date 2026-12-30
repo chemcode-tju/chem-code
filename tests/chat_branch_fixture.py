@@ -10,9 +10,10 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 import httpx
+from fastapi.testclient import TestClient
+
 from chemistry_agent.api import create_app
 from chemistry_agent.core.config import Settings
-from fastapi.testclient import TestClient
 
 
 def seed_session(client: TestClient, db: Path) -> str:

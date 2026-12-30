@@ -4,11 +4,10 @@ import asyncio
 import json
 import os
 
+from chemistry_agent import __version__
 from chemistry_agent.agents.adapters.executables import prepend_executable_dir
 from chemistry_agent.agents.adapters.runtime import ManagedTransport
 from chemistry_agent.core.errors import AgentError
-
-from chemistry_agent import __version__
 
 
 class CodexTransport(ManagedTransport):

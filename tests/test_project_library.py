@@ -11,6 +11,10 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from pydantic import ValidationError
+from starlette.datastructures import State
+from test_project_lead import content, create, reply, wait_for, workspace
+
 from chemistry_agent.agents.adapters.approvals import current_tool_approval
 from chemistry_agent.agents.adapters.service import BackendRouter, BackendSettings
 from chemistry_agent.agents.provider import FunctionCall, ToolCall
@@ -26,9 +30,6 @@ from chemistry_agent.projects.scope import ProjectScope, current_project
 from chemistry_agent.storage.attachments import session_file, text_preview
 from chemistry_agent.storage.store import Store
 from chemistry_agent.storage.workspace_files import MAX_FILE_BYTES, WorkspaceFiles
-from pydantic import ValidationError
-from starlette.datastructures import State
-from test_project_lead import content, create, reply, wait_for, workspace
 
 
 async def test_lead_upload_worker_reads_and_reports_back(settings_factory: Callable) -> None:

@@ -2,12 +2,13 @@
 
 from uuid import UUID
 
+from fastapi import APIRouter, Request
+from pydantic import Field
+
 from chemistry_agent.agents.runtime.checkpoint import UNSTARTED_CHECKPOINT
 from chemistry_agent.compute.routes import local_service
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import StrictModel
-from fastapi import APIRouter, Request
-from pydantic import Field
 
 router = APIRouter(prefix="/sessions/{session_id}/chat-requests/{request_id}")
 

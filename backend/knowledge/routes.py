@@ -4,15 +4,15 @@ import asyncio
 import sys
 from uuid import UUID, uuid4
 
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, ValidationError
+
+from chemistry_agent import MODULE_ROOT
 from chemistry_agent.agents.tools import ToolContext
 from chemistry_agent.compute.routes import local_service
 from chemistry_agent.knowledge.config import KnowledgeUpdate
 from chemistry_agent.knowledge.plugins import OFFICIAL_SOURCES, PluginInstall, SkillRead
 from chemistry_agent.knowledge.tools import knowledge_tools
-from fastapi import APIRouter, Request
-from pydantic import BaseModel, ValidationError
-
-from chemistry_agent import MODULE_ROOT
 
 router = APIRouter(prefix="/api/knowledge", tags=["knowledge and skills"])
 MCP_MODULE_ROOT = str(MODULE_ROOT)

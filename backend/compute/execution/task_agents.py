@@ -9,16 +9,18 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
+from pydantic import Field
+
 from chemistry_agent.compute.execution.contracts import OperationContext
 from chemistry_agent.compute.job_models import FileReference, JobSettings
 from chemistry_agent.compute.models import StrictModel
 from chemistry_agent.compute.plans.models import PlanDraft, PlanNode
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.storage.store import utc_now
-from pydantic import Field
 
 if TYPE_CHECKING:
     from aiosqlite import Connection
+
     from chemistry_agent.agents.adapters.service import BackendRouter, BackendSettings
     from chemistry_agent.compute.plans.service import CalculationPlans
     from chemistry_agent.storage.store import Store

@@ -3,13 +3,14 @@
 from typing import Literal
 from uuid import UUID
 
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field
+
 from chemistry_agent.agents.model_runtime import ProviderRouter
 from chemistry_agent.agents.model_settings import ModelSettings
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import SessionModelUpdate
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field
 
 
 def protect_settings(request: Request) -> None:

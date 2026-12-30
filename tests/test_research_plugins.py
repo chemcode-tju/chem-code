@@ -3,13 +3,14 @@
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
+
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.knowledge.research_plugins.daemon import create_app
 from chemistry_agent.knowledge.research_plugins.ledger import MonitorLedger
 from chemistry_agent.knowledge.research_plugins.models import JobRegister, WaitControl, WaitRegister
 from chemistry_agent.knowledge.research_plugins.observer import observe_slurm, scheduler_row
 from chemistry_agent.knowledge.research_plugins.service import ResearchService
-from fastapi.testclient import TestClient
 
 
 def register(ledger: MonitorLedger, workspace: str, key: str, **kwargs) -> dict:

@@ -3,6 +3,9 @@
 import time
 
 import pytest
+from test_agent_backends import fake_codex as codex_fixture
+from test_antigravity_backend import fake_acp as acp_fixture
+
 from chemistry_agent.agents.adapters.service import BackendRouter, BackendSettings
 from chemistry_agent.agents.agent import RunProgress
 from chemistry_agent.agents.runtime.checkpoint import current_checkpoint
@@ -10,8 +13,6 @@ from chemistry_agent.agents.tools import ToolRegistry
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.monitoring.wait_ledger import EventCheckpoint, WaitLedger
 from chemistry_agent.storage.store import Store
-from test_agent_backends import fake_codex as codex_fixture
-from test_antigravity_backend import fake_acp as acp_fixture
 
 fake_codex = codex_fixture
 fake_acp = acp_fixture

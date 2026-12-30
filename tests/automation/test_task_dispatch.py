@@ -4,6 +4,8 @@ import asyncio
 from uuid import uuid4
 
 import pytest
+from test_slurm_jobs import cluster as cluster_fixture
+
 from chemistry_agent.agents.adapters.service import BackendRouter
 from chemistry_agent.agents.tools import ToolRegistry
 from chemistry_agent.compute.execution import dispatch
@@ -18,7 +20,6 @@ from chemistry_agent.core.schemas import TokenUsage
 from chemistry_agent.monitoring.job_events import record_events
 from chemistry_agent.monitoring.wait_ledger import WaitLedger
 from chemistry_agent.storage.store import Store
-from test_slurm_jobs import cluster as cluster_fixture
 
 cluster = cluster_fixture
 

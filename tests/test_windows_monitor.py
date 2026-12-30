@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+
 from chemistry_agent.compute.ssh.ssh_profiles import write_private
 from chemistry_agent.monitoring.continuation_snapshot import (
     read_object,

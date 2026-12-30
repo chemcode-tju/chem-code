@@ -5,6 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+
 from chemistry_agent.knowledge.research_plugins.dispatcher import Dispatcher
 from chemistry_agent.knowledge.research_plugins.service import ResearchService
 

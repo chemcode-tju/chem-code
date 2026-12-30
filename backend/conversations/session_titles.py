@@ -5,10 +5,11 @@ import re
 from uuid import UUID
 
 import aiosqlite
-from chemistry_agent.core.errors import AgentError
-from chemistry_agent.core.schemas import StrictModel
 from fastapi import APIRouter, Request
 from pydantic import Field
+
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.core.schemas import StrictModel
 
 router = APIRouter()
 

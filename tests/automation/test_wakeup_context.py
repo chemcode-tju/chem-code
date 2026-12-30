@@ -6,6 +6,9 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from test_slurm_jobs import LocalSlurm, job, tick
+from test_slurm_jobs import cluster as cluster_fixture
+
 from chemistry_agent.agents.tools import ToolContext
 from chemistry_agent.api import create_app
 from chemistry_agent.compute.execution.event_context import build_wakeup_message
@@ -14,8 +17,6 @@ from chemistry_agent.compute.plans.models import PlanDraft
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.monitoring.job_events import wake
 from chemistry_agent.monitoring.wait_models import WaitRegister
-from test_slurm_jobs import LocalSlurm, job, tick
-from test_slurm_jobs import cluster as cluster_fixture
 
 cluster = cluster_fixture
 
