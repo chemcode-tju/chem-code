@@ -159,8 +159,8 @@ body {display:grid;place-items:center;height:100dvh;padding:24px;}
 }
 #font-catalog[open] {display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;}
 #font-sample {
-  margin:0 16px 8px;padding:10px 12px;line-height:1.625;overflow-wrap:anywhere;
-  font-variant-numeric:tabular-nums;background:var(--hover);border-radius:var(--radius-control);
+  margin:0 16px 8px;padding:4px;line-height:1.625;overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
 }
 #font-sample span+span {color:var(--secondary-ink);}
 #font-sample code {display:block;font:inherit;}
@@ -174,7 +174,11 @@ body {display:grid;place-items:center;height:100dvh;padding:24px;}
 #font-catalog h2 {margin:0;font:500 16px/1.5 var(--font-ui);}
 #font-catalog footer {justify-content:flex-end;}
 .font-query { padding:0 16px 10px; }
-#font-query { width:100%; min-height:var(--button-size); }
+#font-query {width:100%;min-height:var(--button-size);font-size:var(--font-size-secondary);border:0;}
+#font-query:focus-visible {outline:1px solid var(--secondary-ink);outline-offset:0;}
+@media (forced-colors:active) {
+  #font-query:focus-visible {outline:2px solid Highlight;outline-offset:1px;}
+}
 #font-advice { margin:9px 0 0; }
 #font-advice:empty { display:none; }
 #font-choices { min-height:0; padding:0 10px 10px; overflow:auto; overscroll-behavior:contain; }
@@ -186,7 +190,7 @@ body {display:grid;place-items:center;height:100dvh;padding:24px;}
 #font-choices button:hover { background:var(--hover); }
 #font-choices button[aria-pressed=true] { background:var(--selected); }
 #font-choices button span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#font-choices button small {font-size:var(--font-size-ui);color:var(--secondary-ink);}
+#font-choices button small {font-size:var(--font-size-secondary);color:var(--secondary-ink);}
 #font-choices button .icon { color:var(--accent); }
 #font-choices button[aria-pressed=false] .icon { visibility:hidden; }
 @container appearance (max-width:430px) {
@@ -370,7 +374,11 @@ html:not(.local-agent-settings) [data-local-agent-settings] { display:none; }
 .task-preset-row .icon-button {flex:none;}
 .task-preset-row .agent-identity {flex:1;min-width:0;overflow:hidden;}
 .task-preset-row .agent-model {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.task-preset-empty {margin:0;padding:16px 0;color:var(--muted);font-size:var(--font-size-secondary);}
+.task-preset-card:has(.task-preset-empty):has(form[hidden]) {padding-inline:0;}
+.task-preset-card:has(form:not([hidden])) .task-preset-empty {display:none;}
+.task-preset-empty,#node-list>.server-empty:only-child {
+  margin:0;padding:6px 0;color:var(--secondary-ink);font-size:var(--font-size-secondary);line-height:20px;
+}
 #task-agent-settings textarea {width:100%;}
-#task-agent-settings [role=status] {margin:0;padding:8px 0;color:var(--muted);font-size:13px;}
+#task-agent-settings [role=status] {margin:0;padding:8px 0;color:var(--muted);font-size:var(--font-size-secondary);}
 #task-agent-settings [role=status]:empty {display:none;}

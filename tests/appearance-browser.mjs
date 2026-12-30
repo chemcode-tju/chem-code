@@ -30,6 +30,11 @@ async function serve(route) {
   if (path === "/api/projects" || path === "/sessions") return respond([]);
   if (path === "/api/chat/activity") return respond({version:1, running:[]});
   if (path.endsWith("/models")) return respond({models:[{id:agent.model}], configured:true});
+  if (path === "/api/agents/presets") return respond({items:[]});
+  if (path === "/api/agents/settings") return respond({settings:{},backends:[]});
+  if (path === "/api/hosting/monitors") return respond({monitors:[]});
+  if (path === "/api/environments") return respond({environments:[],platform_host:"workspace.test",ssh_choices:[]});
+  if (path === "/api/knowledge/plugins") return respond({packages:[]});
   if (path.startsWith("/api/agents/")) return respond(agent);
   return respond({items:[], hosts, workflows:[], projects:[], jobs:[], batches:[], entries:[]});
 }
@@ -138,6 +143,45 @@ async function sidebar(page, {width,native,touch}) {
   assert.equal(await page.locator("#message-input").inputValue(),draft);
 }
 
+async function settingsTabs(sheet) {
+  const panel = sheet.locator("[data-panel]:visible");
+  async function checkWidth(name) {
+    const widths = await panel.evaluate(node => {
+      const main = node.closest("main");
+      return [main.scrollWidth-main.clientWidth,node.scrollWidth-node.clientWidth];
+    });
+    assert.ok(widths.every(value=>value<=1), name + " overflow " + widths.join(","));
+  }
+  const background = selector => sheet.locator(selector).evaluate(el=>getComputedStyle(el).backgroundColor);
+  await sheet.locator("#tab-appearance").press("ArrowRight");
+  await sheet.locator("#tab-agent[aria-selected=true]").waitFor();
+  await sheet.locator(".task-preset-empty").waitFor();
+  assert.equal(await background(".task-preset-card"),"rgba(0, 0, 0, 0)");
+  await checkWidth("agent");
+  await sheet.locator("[data-add-preset]").click();
+  await sheet.locator("#preset-name").waitFor();
+  assert.equal(await sheet.locator(".task-preset-empty").isVisible(),false);
+  await checkWidth("preset form");
+  await sheet.locator("[data-cancel-preset]").click();
+  await sheet.locator(".task-preset-empty").waitFor();
+  await sheet.locator("#tab-knowledge").click();
+  await sheet.locator("#skills-empty").waitFor();
+  await checkWidth("knowledge");
+  await sheet.locator("#tab-automation").click();
+  await sheet.locator("#compute-steps .overview-item").first().waitFor();
+  assert.equal(await sheet.locator("#runtime-host").textContent(),"workspace.test");
+  await checkWidth("overview");
+  await sheet.locator("#tab-automation").press("End");
+  await sheet.locator("#node-list .server-empty").waitFor();
+  assert.equal(await background("#node-list"),"rgba(0, 0, 0, 0)");
+  await sheet.locator("#node-new").click();
+  await sheet.locator("#node-name").waitFor();
+  await checkWidth("server form");
+  await sheet.locator("#node-cancel").click();
+  await sheet.locator("#tab-servers").press("Home");
+  await sheet.locator("#tab-appearance[aria-selected=true]").waitFor();
+}
+
 async function appearance(page, {native,language}) {
   await page.locator("#workspace-preferences").click();
   const sheet = page.frameLocator("#workspace-settings iframe");
@@ -231,6 +275,7 @@ async function appearance(page, {native,language}) {
     [...el.querySelectorAll("section,button")].filter(node=>node.clientWidth && node.scrollWidth>node.clientWidth+1)
       .map(node=>[node.tagName,node.className,node.innerText,node.scrollWidth,node.clientWidth]));
   assert.deepEqual(overflow,[]);
+  await settingsTabs(sheet);
   await sheet.locator(".close-settings").click();
   await page.locator("#workspace-settings").waitFor({state:"hidden"});
   assert.equal(await page.locator("#message-input").inputValue(), draft);
