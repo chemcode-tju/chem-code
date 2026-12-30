@@ -10,6 +10,15 @@ let browser,page;
 const el=selector=>page.locator(selector);
 const click=selector=>el(selector).first().click();
 const visible=selector=>el(selector).first().waitFor({state:"visible"});
+async function markAnswer(index) {
+  await click(`[data-answer-index="${index}"] [data-answer-more]`);
+  await el(".answer-menu").getByRole("menuitem",{name:"保存摘录"}).click();
+}
+async function highlights() {
+  if (!await el("#sidebar-content").isVisible()) await click("#sidebar-toggle");
+  if (!await el("#marks-entry").isVisible()) await click("#extra-workspaces summary");
+  await click("#marks-entry");
+}
 const draft="#message-input", dialog="#chat-tools-dialog", save=dialog+" button[type=submit]";
 const tab=name=>'[data-tool-tab="'+name+'"]';
 const close=async()=>{await page.keyboard.press("Escape");await el(dialog).waitFor({state:"hidden"});};
@@ -19,7 +28,7 @@ const search=async query=>{
 };
 const screenshot=async name=>{
   const bad=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(
-    "#chat-tools-dialog,#chat-tools-dialog header,#chat-tools-dialog footer,.tool-panel,.tool-results,.tool-scroll,.tool-filters,.tool-editor,.composer-toolbar,.workspace-rail")]
+    "#chat-tools-dialog,#chat-tools-dialog header,#chat-tools-dialog footer,.tool-panel,.tool-results,.tool-scroll,.tool-filters,.tool-editor,.composer-toolbar,.sidebar-header,.sidebar-footer")]
     .filter(node=>node.clientWidth && node.scrollWidth>node.clientWidth+1).map(node=>[node.id||node.className,node.scrollWidth,node.clientWidth]));
   assert.deepEqual(bad,[],name);
   if (output) await page.screenshot({path:join(output,name+".png"),animations:"disabled"});
@@ -46,7 +55,7 @@ async function workspace(width,locale,source,colorScheme) {
   page=await context.newPage();
   page.on("pageerror",error=>errors.push(String(error)));
   await page.goto(site+"/?session="+source);
-  await visible("[data-chat-mark='1']");
+  await visible("[data-answer-index='1'] [data-answer-more]");
   return context;
 }
 
@@ -87,7 +96,8 @@ try {
   await click("[data-chat-quote='0']");
   assert.match(await el(draft).inputValue(),/^保留我已有的草稿\n\n> 按构型分组/);
   await el(draft).fill(original);
-  await click("#prompt-picker");
+  await click("#composer-add");
+  await click("#prompt-upload");
   await visible("[data-use-prompt]");
   await screenshot("prompts-1440");
   await click("[data-from-draft]");
@@ -113,17 +123,17 @@ try {
   await screenshot("prompt-fill-1440");
   await click(save);
   assert.equal(await el(draft).inputValue(),original+"\n请核对 Cu(100) 的 0.046 eV/Å，再复核 Cu(100) 的单位。");
-  await click("[data-chat-mark='1']");
+  await markAnswer(1);
   const note="与低覆盖度验证集分开比较。";
   await el("textarea[name=note]").fill(note);
   await el(dialog+" input[name=tag]").fill("力误差");
   await screenshot("note-1440");
   await click(save);
-  await visible('[data-chat-mark="1"][data-saved=true]');
-  await click("[data-chat-mark='0']");
+  await visible('[data-answer-index="1"][data-marked]');
+  await markAnswer(0);
   await click(save);
-  await visible('[data-chat-mark="0"][data-saved=true]');
-  await click("#marks-entry");
+  await visible('[data-answer-index="0"][data-marked]');
+  await highlights();
   await visible("[data-open-mark]");
   assert.equal(await el("[data-open-mark]").count(),2);
   await el("#mark-search").fill("低覆盖度");
@@ -158,19 +168,19 @@ try {
   assert.ok(part.includes("0.046 eV/Å"));
   await close();
   await page.reload();
-  await visible('[data-chat-mark="1"][data-saved=true]');
+  await visible('[data-answer-index="1"][data-marked]');
   await screenshot("conversation-1440");
   await desktop.close();
 
   for (const [width,locale,mode] of [[768,"en","dark"],[390,"zh-CN","dark"],[320,"en","light"]]) {
     const context=await workspace(width,locale,source,mode);
-    await visible('[data-chat-mark="1"][data-saved=true]');
+    await visible('[data-answer-index="1"][data-marked]');
     await screenshot("conversation-"+width);
     if (width<500) {
-      assert.equal(await el("#prompt-picker").isVisible(),false);
+      assert.equal(await el("#prompt-upload").isVisible(),false);
       await click("#composer-add");
       await click("#prompt-upload");
-    } else await page.keyboard.press("Control+/");
+    } else await page.keyboard.press("Control+Shift+/");
     await visible("[data-edit]");
     await screenshot("prompts-"+width);
     await click("[data-use-prompt]");
@@ -182,7 +192,7 @@ try {
     await el("#library-find").press("ArrowDown");
     await el("#library-find").press("Enter");
     await visible(".located-message");
-    await click("#marks-entry");
+    await highlights();
     await click("[data-all]");
     await screenshot("marks-"+width);
     await click("[data-open-mark]");

@@ -16,7 +16,7 @@ export function initSettingsDialog({onOpen, onClose}) {
     onOpen();
     frame = document.createElement("iframe");
     frame.title = document.documentElement.lang === "en" ? "Settings" : "设置";
-    const options = new URLSearchParams({embed:"1", tab:location.hash.slice(1) || "general"});
+    const options = new URLSearchParams({embed:"1", tab:location.hash.slice(1) || "appearance"});
     const source = new URLSearchParams(location.search);
     for (const key of ["session", "host"]) {
       if (source.has(key)) options.set(key, source.get(key));
@@ -43,7 +43,7 @@ export function initSettingsDialog({onOpen, onClose}) {
     const target = new URL(link.href);
     const session = new URLSearchParams(location.search).get("session");
     if (session && !target.searchParams.has("session")) target.searchParams.set("session", session);
-    open(target.hash.slice(1) || "general", target.searchParams.get("session"), target.searchParams.get("host"));
+    open(target.hash.slice(1) || "appearance", target.searchParams.get("session"), target.searchParams.get("host"));
   });
   function restoreLinkedSettings() {
     if (location.pathname !== "/settings") return;

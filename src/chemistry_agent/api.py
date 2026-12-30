@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager, nullcontext
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import urlencode
 from uuid import UUID, uuid4
 from weakref import WeakValueDictionary
@@ -518,8 +518,11 @@ def create_app(
         request: Request,
         limit: int = Query(default=20, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
+        ids: Annotated[list[UUID] | None, Query(max_length=100)] = None,
     ):
-        return await request.app.state.store.list_sessions(limit, offset, request.state.user_id)
+        return await request.app.state.store.list_sessions(
+            limit, offset, request.state.user_id, ids=[str(item) for item in ids] if ids else None
+        )
 
     @app.get("/sessions/{session_id}", response_model=SessionDetail, tags=["sessions"])
     async def get_session(session_id: UUID, request: Request):

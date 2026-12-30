@@ -1,21 +1,11 @@
 /* Shared command palette, template editor, highlights and transcript exports. */
-.message-actions .tool-action[data-saved=true] { color:var(--accent); }
-.composer-area { position:relative; }
 #jump-latest {
   position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);z-index:2;
   background:var(--opaque-popover);border:1px solid var(--border);box-shadow:var(--glass-shadow);
   width:max(36px,var(--button-size));height:max(36px,var(--button-size));border-radius:50%;color:var(--text);
 }
 #jump-latest:hover { background:var(--opaque-panel); }
-.new-session #jump-latest,#prompt-upload:not([hidden]) { display:none; }
-@container (max-width:600px) {
-  #prompt-picker:not([hidden]) {display:none;}
-  #composer-upload-menu #prompt-upload:not([hidden]) {display:flex;}
-}
-@media (max-width:650px) {
-  #prompt-picker:not([hidden]) {display:none;}
-  #composer-upload-menu #prompt-upload:not([hidden]) {display:flex;}
-}
+.new-session #jump-latest {display:none;}
 #chat-tools-dialog {
   --tool-pad:20px;width:min(760px,calc(100vw - 36px));height:min(660px,calc(100dvh - 68px));
   padding:0;overflow:hidden;line-height:1.5;font-size:var(--font-size-ui);color:var(--text);

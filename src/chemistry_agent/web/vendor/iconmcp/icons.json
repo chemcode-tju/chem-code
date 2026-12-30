@@ -1,0 +1,23 @@
+{
+  "arrow": "generic/arrow-up",
+  "bell": "generic/bell",
+  "chevron": "generic/chevron-right",
+  "chevron-down": "generic/chevron-down",
+  "close": "generic/close",
+  "columns": "interface/layout-columns",
+  "copy": "generic/copy",
+  "expand": "arrows/expand-diagonal",
+  "filter": "generic/sliders",
+  "find": "generic/search",
+  "folder": "generic/folder",
+  "folder-open": "files/folder-open",
+  "folder-plus": "files/folder-plus",
+  "keys": "devices/keyboard",
+  "laptop": "devices/laptop",
+  "library": "files/library",
+  "message-square-text": "communication/message-circle",
+  "plus": "generic/plus",
+  "radar": "communication/broadcast",
+  "reply": "communication/reply",
+  "settings": "generic/settings"
+}

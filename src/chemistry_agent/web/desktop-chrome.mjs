@@ -1,7 +1,7 @@
 // The page owns navigation and form state. AppKit only mirrors controls from the
 // active workspace, and sends their commands back through the same checked paths.
 const controls = {
-  chat: {buttons:['tools-toggle']},
+  chat: {buttons:['chat-summary-toggle','tools-toggle']},
   research: {buttons:['research-reload']},
   monitor: {buttons:['queue-refresh'], scope:'queue-host'},
   tasks: {buttons:['wake-refresh'], scope:'wake-scope'},
@@ -10,6 +10,7 @@ const controls = {
 };
 const $ = id => document.getElementById(id);
 const label = element => element.getAttribute('aria-label') || element.title || element.textContent.trim();
+const navigation = ['sidebar-toggle', 'navigate-back', 'navigate-forward'];
 
 export function toolbarScope(select) {
   if (!select || select.hidden) return null;
@@ -27,11 +28,21 @@ export function installDesktopToolbar(workspaces, currentWorkspace) {
   const bridge = window.webkit?.messageHandlers?.chemDesktop;
   if (window !== window.top || !bridge || root.dataset.appkit !== '1') return null;
   let previous = '', queued = false;
+  function visibleButtons(workspace) {
+    const page = controls[workspace].buttons.filter(id => {
+      if (id !== 'chat-summary-toggle') return true;
+      return root.dataset.summaryTitle === '1' && !$(id).hidden && !$(id).disabled;
+    });
+    if (root.dataset.navigationItems !== '1') return page;
+    const compact = $('sidebar-toggle').getAttribute('aria-expanded') !== 'true';
+    return [...navigation, ...(compact ? ['quick-new-chat'] : []), ...page];
+  }
   function sync() {
     queued = false;
     if (!$('login-screen').hidden) return;
     const workspace = currentWorkspace();
-    const {buttons,scope} = controls[workspace];
+    const {scope} = controls[workspace];
+    const buttons = visibleButtons(workspace);
     const actions = buttons.map(id => ({id, label:label($(id)), disabled:$(id).disabled}));
     const settings = $('workspace-settings').querySelector('iframe');
     const snapshot = {
@@ -53,11 +64,11 @@ export function installDesktopToolbar(workspaces, currentWorkspace) {
   // Observe the small control surfaces only. Streaming messages and canvas
   // mutations should never cause a native toolbar rebuild.
   const observer = new MutationObserver(schedule);
-  for (const el of document.querySelectorAll('.queue-toolbar,.topbar,.sidebar-header')) {
+  for (const el of document.querySelectorAll('.queue-toolbar,.topbar,.window-navigation')) {
     observer.observe(el,{childList:true,characterData:true,subtree:true,attributes:true,
       attributeFilter:['disabled','hidden','aria-label','aria-expanded','selected']});
   }
-  for (const el of document.querySelectorAll('dialog,.workspace-rail a,#login-screen,body')) {
+  for (const el of document.querySelectorAll('dialog,.sidebar-destinations a,#login-screen,body')) {
     observer.observe(el,{attributes:true,attributeFilter:['aria-current','hidden','class','open']});
   }
   for (const {scope} of Object.values(controls)) if (scope) $(scope).addEventListener('change', schedule);
@@ -67,7 +78,7 @@ export function installDesktopToolbar(workspaces, currentWorkspace) {
 
   return (command, choice) => {
     const workspace = currentWorkspace();
-    const {buttons,scope} = controls[workspace];
+    const {scope} = controls[workspace];
     if (scope && command === scope) {
       const select = $(scope);
       const option = Array.from(select.options).find(item => item.value === choice);
@@ -77,7 +88,8 @@ export function installDesktopToolbar(workspaces, currentWorkspace) {
       }
       return true;
     }
-    if (!buttons.includes(command)) return false;
+    if (!visibleButtons(workspace).includes(command)) return false;
+    if (command === 'chat-summary-toggle') $(command).dataset.anchorX = choice || '';
     if (!$(command).disabled) $(command).click();
     return true;
   };

@@ -7,8 +7,9 @@ const paletteButton = ({ id, name, swatch }) => {
   button.type = "button";
   button.dataset.palette = id;
   button.style.setProperty("--chip", swatch);
-  button.innerHTML = `<span class="color-chip" aria-hidden="true"><svg class="icon"><use href="/assets/ui-icons.svg#i-check"/></svg></span><span></span>`;
+  button.innerHTML = `<span class="color-chip" aria-hidden="true"><svg class="icon"><use href="/assets/ui-icons.svg#i-check"/></svg></span><span class="sr-only"></span>`;
   button.lastElementChild.textContent = t(name);
+  button.title = t(name);
   return button;
 };
 
@@ -56,6 +57,7 @@ export function initAppearance() {
     const value = theme.read();
     showMode(value.mode);
     showPalette(value.palette);
+    $("active-palette").textContent = options.querySelector("[aria-pressed=true]")?.textContent || "";
     font.value = String(value.fontSize);
     refreshFonts();
     custom.style.setProperty("--chip", value.customColor);

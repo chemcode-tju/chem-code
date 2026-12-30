@@ -260,7 +260,8 @@ async def overview(store: "Store", project: str, owner: str | None) -> dict:
     if not row:
         raise AgentError("project_not_found", "项目不存在。", 404)
     async with store.db.execute(
-        "SELECT s.id,coalesce(s.summary_title,s.title) title,m.project_id FROM sessions s "
+        "SELECT s.id,coalesce(s.summary_title,s.title) title,m.project_id, "
+        "s.created_at,s.updated_at FROM sessions s "
         "JOIN project_sessions m ON m.session_id=s.id WHERE m.project_id=? AND s.owner_id IS ? "
         "ORDER BY s.updated_at DESC",
         (project, owner),

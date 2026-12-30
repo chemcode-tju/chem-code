@@ -2,16 +2,10 @@ import {createCascadeMenu} from './agent-menu.mjs';
 import {createFolderDialog} from './folder-dialog.mjs';
 import {t} from './i18n.mjs';
 
-export const folderLabel = path => path ? path.replace(/\/$/,'').split('/').at(-1) || '/' : '文件夹';
-
-/** Sidebar membership and the chat's working directory load independently. */
-export function syncFolderCaption(coordinated) {
-  const button = document.getElementById('folder-picker');
-  if (coordinated !== undefined) button.toggleAttribute('data-coordinated', coordinated);
-  if (button.dataset.empty !== 'true') return;
-  const label = t(button.hasAttribute('data-coordinated') ? '选择工作目录' : '选择项目');
-  document.getElementById('composer-folder').textContent = label;
-  button.setAttribute('aria-label',label);
+export function folderLabel(path) {
+  if (!path) return t('文件夹');
+  const parts = path.split(/[\\/]/).filter(Boolean);
+  return parts.at(-1) || path;
 }
 
 export function selectHost(current, host, agents) {
@@ -49,11 +43,14 @@ export function createChatLocationPicker({api,current,locations,loadLocations,ch
     folderButton.dataset.empty=String(!value.directory);
     clearFolder.hidden=!value.directory || !useNativePicker(host);
     visibleFolder.toggleAttribute('data-no-i18n',Boolean(value.directory));
-    folderButton.title=value.directory || t('选择工作文件夹');
+    folderButton.title=value.directory || t('选择工作目录');
     if (value.directory) {
       visibleFolder.textContent=folderLabel(value.directory);
       folderButton.setAttribute('aria-label',`${t('选择文件夹')} · ${value.directory}`);
-    } else syncFolderCaption();
+    } else {
+      visibleFolder.textContent = t('选择工作目录');
+      folderButton.setAttribute('aria-label', visibleFolder.textContent);
+    }
     folderButton.querySelector('use').setAttribute('href',`/assets/ui-icons.svg#i-${value.directory?'folder-open':'folder'}`);
     const monitor = $('composer-monitor');
     const pinned = value.monitor_host && value.monitor_host !== 'auto';

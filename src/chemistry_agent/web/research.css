@@ -1,7 +1,3 @@
-/* Shared shell and reading column for the chat entry point and research index. */
-.new-session .chat-workspace {overflow-y:auto;}
-.new-session .composer-area {padding-block:clamp(20px,5dvh,52px);}
-.new-session .welcome {margin-bottom:26px;}
 .research-content button:not(.secondary) {
   display:flex; min-height:var(--control-height); align-items:center; gap:8px;
   font:inherit; border:none; background:transparent; color:inherit;
@@ -9,10 +5,6 @@
 }
 .research-content .icon {width:18px;height:18px;flex:none;color:var(--muted);}
 .research-content button:not(.secondary):hover {background:var(--hover);color:var(--text);}
-@media (max-height:600px) {
-  .new-session .welcome {margin-bottom:12px;}
-}
-
 #research-page {font-size:var(--font-size-ui);min-width:0;}
 #research-page .queue-toolbar {flex:none;}
 .research-sheet {flex:1;min-height:0;overflow:auto;container-type:inline-size;scrollbar-gutter:stable;}

@@ -1,6 +1,8 @@
-/* The project action stays beside the title, including below AppKit's native toolbar. */
-#project-context:has(#project-continuation:not([hidden])) {grid-template-columns:minmax(0,1fr) auto auto;}
-#project-continuation {display:flex;align-items:center;min-width:0;}
+#project-continuation {
+  display:flex;align-items:center;justify-content:space-between;min-width:0;
+  padding:6px 2px;border-block-end:1px solid var(--line-soft);
+}
+#project-continuation-open {color:var(--text);}
 :is(#project-continuation-toggle,#collection-toggle) {
   display:grid;place-items:center;min-width:40px;min-height:var(--button-size);
   padding:0 4px;background:transparent;border:0;
@@ -16,13 +18,6 @@
 }
 :is(#project-continuation-toggle,#collection-toggle)[aria-checked=true] span {background:var(--primary);}
 :is(#project-continuation-toggle,#collection-toggle)[aria-checked=true] span::after {background:var(--on-primary);transform:translateX(14px);}
-@container conversation (max-width:630px) {
-  #project-continuation-open span {display:none;}
-  #project-continuation-open {width:var(--button-size);}
-}
-@container conversation (max-width:480px) {
-  #project-context:has(#project-continuation:not([hidden])) :is(#project-activity,#project-return span) {display:none;}
-}
 @media (pointer:coarse) {
   :is(#project-continuation-toggle,#collection-toggle) {min-width:44px;}
 }

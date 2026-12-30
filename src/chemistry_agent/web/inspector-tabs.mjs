@@ -13,6 +13,7 @@ export function restoreDockSelection(saved, available) {
 export function initInspectorTabs(setVisible, closeStructure = () => {}) {
   const tabs = new Map([...document.querySelectorAll("[data-inspector-tab]")].map(tab => [tab.dataset.inspectorTab, tab]));
   const permanent = new Map(tabs);
+  const unavailable = new Set(["project"]);
   const documents = new Map();
   const add = document.getElementById("inspector-add");
   const frame = document.getElementById("structure-viewer-frame");
@@ -42,30 +43,55 @@ export function initInspectorTabs(setVisible, closeStructure = () => {}) {
       tab.tabIndex = selected ? 0 : -1;
       document.getElementById(tab.getAttribute("aria-controls")).hidden = !selected;
     }
-    for (const option of add.options) option.hidden = !option.value || opened.includes(option.value);
+    for (const option of add.options) option.hidden = !option.value || unavailable.has(option.value) || opened.includes(option.value);
+    for (const choice of launcher.children) choice.hidden = unavailable.has(choice.dataset.launchTab);
     add.value = "";
-    add.disabled = [...permanent.keys()].every(name => opened.includes(name));
+    add.disabled = [...permanent.keys()].every(name => unavailable.has(name) || opened.includes(name));
     document.getElementById("dock-count").textContent = String(opened.length);
     const toggle = document.getElementById("tools-toggle");
     toggle.title = t(toggle.getAttribute("aria-expanded") === "true" ? "收起研究面板" : "展开研究面板");
     toggle.setAttribute("aria-label", toggle.title);
+    const chosen = tabs.get(active);
+    if (chosen && !document.getElementById("inspector").inert) reveal(chosen);
+  }
+
+  function reveal(tab) {
+    // Restrict scrolling to the tab list so a tab change doesn't move the chat.
+    const chip = tab.closest(".dock-tab");
+    const area = tablist.getBoundingClientRect(), bounds = chip.getBoundingClientRect();
+    if (bounds.left < area.left) tablist.scrollLeft += bounds.left - area.left;
+    else if (bounds.right > area.right) tablist.scrollLeft += bounds.right - area.right;
   }
 
   function loadActive() {
+    if (tabs.has(active)) reveal(tabs.get(active));
     if (active === "structure" && !frame.hasAttribute("src")) frame.src = frame.dataset.src;
   }
   function focusActive() {
-    (tabs.get(active) || launcher.firstElementChild).focus({preventScroll:true});
+    (tabs.get(active) || launcher.querySelector("button:not([hidden])"))?.focus({preventScroll:true});
   }
-  function select(name) {
-    if (!tabs.has(name)) return;
+  function select(name, {focus = true, persist = true} = {}) {
+    if (!tabs.has(name) || unavailable.has(name)) return;
     if (!opened.includes(name)) opened.push(name);
     active = name;
     render();
-    setVisible(true);
+    setVisible(true, {persist});
+    if (!focus) return;
     const tab = tabs.get(name);
     tab.focus({preventScroll:true});
-    tab.scrollIntoView({block:"nearest", inline:"nearest"});
+    reveal(tab);
+  }
+  function setAvailable(name, allowed) {
+    if (!permanent.has(name)) return;
+    const changed = allowed === unavailable.has(name);
+    if (allowed) unavailable.delete(name);
+    else unavailable.add(name);
+    if (!allowed && opened.includes(name)) {
+      opened = opened.filter(id => id !== name);
+      if (active === name) active = opened.at(-1) || null;
+      render();
+      if (!active) setVisible(false, {persist:false});
+    } else if (changed) render();
   }
   function remove(name) {
     const index = opened.indexOf(name);
@@ -78,7 +104,7 @@ export function initInspectorTabs(setVisible, closeStructure = () => {}) {
     setVisible(Boolean(active));
     if (active) {
       tabs.get(active).focus({preventScroll:true});
-      tabs.get(active).scrollIntoView({block:"nearest", inline:"nearest"});
+      reveal(tabs.get(active));
     }
     else document.getElementById("tools-toggle").focus({preventScroll:true});
   }
@@ -152,8 +178,9 @@ export function initInspectorTabs(setVisible, closeStructure = () => {}) {
     button.addEventListener("click", () => select(button.dataset.openInspector));
   });
   window.addEventListener("languagechange", render);
+  new ResizeObserver(() => { if (tabs.has(active)) reveal(tabs.get(active)); }).observe(tablist);
   restore();
-  return {select, restore, loadActive, focusActive, registerDocument, clearDocuments, active:() => active,
+  return {select, setAvailable, restore, loadActive, focusActive, registerDocument, clearDocuments, active:() => active,
     snapshot() {
       const names = opened.filter(name => permanent.has(name));
       return {version:2, tabs:names, tab:permanent.has(active) ? active : names.at(-1) || null};

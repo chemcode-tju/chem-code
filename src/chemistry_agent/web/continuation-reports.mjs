@@ -141,12 +141,18 @@ export function createReportDialog(save) {
 const toolIcons={report:'book-open',progress:'timeline',cancel:'stop',retry:'refresh',chat:'chat'};
 const action=(name,label,disabled=false)=>`<button type="button" class="quiet-button" data-cont-action="batch-${name}"${disabled?' disabled':''}>${icon(toolIcons[name])}${t(label)}</button>`;
 
+export function batchStatus(batch, now=Date.now()/1000) {
+  const {status,done,total,report_after:after}=batch;
+  const timed=after && after>now && !['failed','delivered','cancelled'].includes(status);
+  const label=timed && done===total && status==='watching' ? t('等待汇报时间') : batchLabel(status);
+  return {timed,label};
+}
+
 export function reportRow(batch,stale=false) {
   const {id,title,status,host,job_ids:ids,done,total,report_after:after}=batch;
   const failed=status==='failed', delivered=status==='delivered', stopped=status==='cancelled';
   const state=failed?'blocked':delivered?'completed':stopped?'':'running';
-  const timed=after && after>Date.now()/1000 && !failed && !delivered && !stopped;
-  const label=timed && done===total && status==='watching' ? t('等待汇报时间') : batchLabel(status);
+  const {timed,label}=batchStatus(batch);
   const detail=batch.detail!==`已结束 ${done}/${total} 个作业` ? batch.detail : '';
   const actions=[];
   if (batch.report_id) actions.push(action('report','查看批次报告'));

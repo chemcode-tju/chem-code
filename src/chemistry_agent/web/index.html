@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/assets/theme.css">
   <link rel="stylesheet" href="/assets/styles.css">
   <link rel="stylesheet" href="/assets/projects.css">
+  <link rel="stylesheet" href="/assets/project-desk.css">
   <link rel="stylesheet" href="/assets/file-browser.css">
   <link rel="stylesheet" href="/assets/file-compare.css">
   <link rel="stylesheet" href="/assets/chat-workspace.css">
@@ -24,14 +25,15 @@
   <script src="/assets/vendor/katex/katex.min.js" defer></script>
   <script src="/assets/vendor/texmath/texmath.js" defer></script>
   <script type="module" src="/assets/app.mjs?v=harness-ui"></script>
-<link rel="stylesheet" href="/assets/choices.css">
+  <link rel="stylesheet" href="/assets/choices.css">
   <script type="module" src="/assets/choices.mjs"></script>
-<link rel="stylesheet" href="/assets/agent-controls.css">
+  <link rel="stylesheet" href="/assets/agent-controls.css">
+  <link rel="stylesheet" href="/assets/composer.css">
+  <link rel="stylesheet" href="/assets/chat-summary.css">
   <link rel="stylesheet" href="/assets/chat-surface.css">
   <link rel="stylesheet" href="/assets/chat-branch.css">
   <link rel="stylesheet" href="/assets/chat-tools.css">
   <link rel="stylesheet" href="/assets/research.css">
-  <link rel="stylesheet" href="/assets/solid-glass.css">
   <link rel="stylesheet" href="/assets/job-monitor.css">
   <link rel="stylesheet" href="/assets/continuation.css">
   <link rel="stylesheet" href="/assets/project-space.css">
@@ -39,6 +41,8 @@
   <link rel="stylesheet" href="/assets/material-table.css">
   <link rel="stylesheet" href="/assets/job-board.css">
   <link rel="stylesheet" href="/assets/memory.css">
+  <link rel="stylesheet" href="/assets/sidebar.css">
+  <link rel="stylesheet" href="/assets/solid-glass.css">
 </head>
 <body class="auth-checking workspace-shell">
 
@@ -46,132 +50,208 @@
 
 
   <button class="screen-overlay" id="screen-overlay" aria-label="关闭侧栏" hidden></button>
-  <aside class="sidebar" id="sidebar" aria-label="功能区">
-    <nav class="workspace-rail" aria-label="功能区">
-      <a id="rail-brand" class="icon-button workspace-rail-brand" href="/" aria-label="Chem Code 首页" title="Chem Code"><svg class="icon brand-icon" viewBox="2 15 94 72" aria-hidden="true"><use href="/assets/favicon.svg?v=cat-02#chem-code"/></svg></a>
-      <button id="sidebar-toggle" class="icon-button" type="button" title="展开侧栏" aria-label="展开侧栏" aria-controls="sidebar-content" aria-expanded="false" aria-keyshortcuts="Meta+\ Control+\">
-        <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-panel-left-open"/></svg>
-      </button>
-      <a id="chat-workspace-entry" hidden class="icon-button" href="/" aria-label="对话" title="对话"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chat"/></svg></a>
-      <button id="chat-search" hidden class="icon-button" type="button" aria-haspopup="dialog" aria-label="搜索对话与命令" aria-keyshortcuts="Meta+Shift+P Control+Shift+P" title="搜索对话与命令"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-find"/></svg></button>
-      <a id="research-entry" class="icon-button" href="/research" aria-label="研究台账" title="研究台账" aria-keyshortcuts="Meta+k Control+k"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-list-checks"/></svg></a>
-      <div class="workspace-rail-section">
-        <a id="job-monitor-entry" class="icon-button" href="/monitor" title="作业监控" aria-label="作业监控" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-activity"/></svg></a>
-        <a id="monitor-tasks-entry" class="icon-button" href="/monitor/tasks" title="监控任务" aria-label="监控任务" aria-controls="monitor-tasks-page" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-clock-check"/></svg></a>
-        <a id="job-board-entry" class="icon-button" href="/monitor/board" title="作业看板" aria-label="作业看板" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-layout-dashboard"/></svg></a>
-        <a id="open-terminal" hidden class="icon-button" href="/terminal" target="_blank" rel="noopener noreferrer" title="服务器终端" aria-label="服务器终端" aria-keyshortcuts="Meta+Alt+T Control+Alt+T"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-terminal"/></svg></a>
-        <button id="marks-entry" type="button" hidden class="icon-button" aria-haspopup="dialog" aria-label="研究摘录" title="研究摘录"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-bookmark"/></svg></button>
-        <a id="memory-entry" class="icon-button" href="/memory" aria-controls="memory-page" aria-label="科研记忆" title="科研记忆"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-memory"/></svg></a>
-      </div>
-      <div class="workspace-rail-footer">
-        <button class="icon-button inbox-entry" id="notification-entry" type="button" data-dialog="notification-panel" aria-label="通知" title="通知" hidden><svg class="icon"><use href="/assets/ui-icons.svg#i-bell"/></svg><small aria-hidden="true" id="unread-count"></small></button>
-        <a class="icon-button workspace-rail-settings" href="/settings" title="设置" aria-label="设置"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-settings"/></svg></a>
-      </div>
+  <aside class="sidebar" id="sidebar" aria-label="工作区导航">
+    <nav class="window-navigation" id="window-navigation" aria-label="窗口导航">
+      <button id="sidebar-toggle" class="icon-button" type="button" title="展开侧栏" aria-label="展开侧栏" aria-controls="sidebar-content" aria-expanded="false" aria-keyshortcuts="Meta+B Control+B Meta+\ Control+\"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-panel-left-open"/></svg></button>
+      <button id="navigate-back" class="icon-button" type="button" title="后退" aria-label="后退" aria-keyshortcuts="Meta+[ Control+[" disabled><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-left"/></svg></button>
+      <button id="navigate-forward" class="icon-button" type="button" title="前进" aria-label="前进" aria-keyshortcuts="Meta+] Control+]" disabled><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron"/></svg></button>
+      <button id="quick-new-chat" class="icon-button" type="button" title="新聊天" aria-label="新聊天" aria-keyshortcuts="Meta+N Control+N"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-edit"/></svg></button>
     </nav>
-    <section class="sidebar-content" id="sidebar-content" aria-label="会话导航" hidden>
-      <div class="sidebar-header">
-        <a class="brand" href="/" aria-label="Chem Code 首页">
-          <strong>Chem Code</strong>
+    <div class="sidebar-content" id="sidebar-content" hidden>
+      <header class="sidebar-header">
+        <a class="brand" id="sidebar-home" href="/" aria-label="Chem Code 首页">
+          <svg class="icon brand-icon" viewBox="2 15 94 72" aria-hidden="true"><use href="/assets/favicon.svg?v=cat-02#chem-code"/></svg>
+          <strong data-no-i18n>Chem Code</strong>
         </a>
-      </div>
-      <button class="new-chat" id="new-chat" type="button" title="新聊天">
-        <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-edit"/></svg>
-        <span class="nav-label">新聊天</span><kbd class="new-chat-shortcut" aria-hidden="true"></kbd>
+        <button id="session-options" class="icon-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="对话显示选项" title="对话显示选项"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-filter"/></svg></button>
+        <button id="chat-search" hidden class="icon-button" type="button" aria-haspopup="dialog" aria-label="搜索对话与命令" aria-keyshortcuts="Meta+K Control+K Meta+Shift+P Control+Shift+P" title="搜索对话与命令"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-find"/></svg></button>
+        <button id="sidebar-dismiss" class="icon-button" type="button" title="关闭侧栏" aria-label="关闭侧栏"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button>
+      </header>
+      <button class="sidebar-link new-chat" id="new-chat" type="button" title="新聊天" aria-keyshortcuts="Meta+N Control+N">
+        <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-edit"/></svg><span>新聊天</span><kbd aria-hidden="true"></kbd>
       </button>
       <div class="sidebar-scroll" id="sidebar-scroll">
+        <nav class="sidebar-destinations" aria-label="工作区">
+          <a id="chat-workspace-entry" hidden class="sidebar-link" href="/" aria-label="对话" title="对话"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chat"/></svg><span>对话</span></a>
+          <a id="research-entry" class="sidebar-link" href="/research" aria-label="研究台账" title="研究台账" aria-keyshortcuts="Meta+Shift+K Control+Shift+K"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-list-checks"/></svg><span>研究台账</span></a>
+          <a id="job-monitor-entry" class="sidebar-link" href="/monitor" title="作业监控" aria-label="作业监控" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-activity"/></svg><span>作业监控</span></a>
+          <details id="extra-workspaces">
+            <summary class="sidebar-link"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-more"/></svg><span>更多</span><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-down"/></svg></summary>
+            <a id="monitor-tasks-entry" class="sidebar-link" href="/monitor/tasks" title="监控任务" aria-label="监控任务" aria-controls="monitor-tasks-page" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-clock-check"/></svg><span>监控任务</span></a>
+            <a id="job-board-entry" class="sidebar-link" href="/monitor/board" title="作业看板" aria-label="作业看板" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-layout-dashboard"/></svg><span>作业看板</span></a>
+            <a id="open-terminal" hidden class="sidebar-link" href="/terminal" target="_blank" rel="noopener noreferrer" title="服务器终端" aria-label="服务器终端" aria-keyshortcuts="Meta+Alt+T Control+Alt+T"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-terminal"/></svg><span>服务器终端</span></a>
+            <button id="marks-entry" type="button" hidden class="sidebar-link" aria-haspopup="dialog" aria-label="研究摘录" title="研究摘录"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-bookmark"/></svg><span>研究摘录</span></button>
+            <a id="memory-entry" class="sidebar-link" href="/memory" aria-controls="memory-page" aria-label="科研记忆" title="科研记忆"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-memory"/></svg><span>科研记忆</span></a>
+          </details>
+        </nav>
         <details id="attention-list" hidden><summary>待处理 <span id="attention-count"></span></summary><nav id="attention-items"></nav></details>
-        <div class="history-heading"><span>项目</span><button class="icon-button" id="new-project" aria-label="新建项目" title="新建项目"><svg class="icon"><use href="/assets/ui-icons.svg#i-folder-plus"/></svg></button></div>
-        <nav id="project-list" aria-label="项目文件夹"></nav>
-        <div class="history-heading"><span>聊天</span></div>
-        <nav class="session-list" id="session-list" aria-label="历史会话"><p class="sidebar-empty">正在读取会话…</p></nav>
-        <button class="load-more" id="load-more" hidden>加载更多对话</button>
+        <button type="button" id="reset-session-filter" hidden><span></span><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button>
+        <section class="history-section" id="pinned-group" hidden>
+          <div class="history-heading">
+            <button class="section-toggle" type="button" data-section="pinned" aria-expanded="true" aria-controls="pinned-items"><span>置顶</span><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-down"/></svg></button>
+          </div>
+          <div id="pinned-items">
+            <nav id="pinned-list" aria-label="置顶对话"></nav>
+          </div>
+        </section>
+        <section class="history-section" id="project-group">
+          <div class="history-heading">
+            <button class="section-toggle" type="button" data-section="project" aria-expanded="true" aria-controls="project-items"><span>项目</span><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-down"/></svg></button>
+            <button class="icon-button" id="new-project" type="button" aria-label="新建项目" aria-haspopup="dialog" title="新建项目"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-folder-plus"/></svg></button>
+          </div>
+          <div id="project-items">
+            <nav id="project-list" aria-label="项目文件夹"></nav>
+          </div>
+        </section>
+        <section class="history-section" id="recent-group">
+          <div class="history-heading">
+            <button class="section-toggle" type="button" data-section="recent" aria-expanded="true" aria-controls="recent-items"><span>最近对话</span><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-down"/></svg></button>
+          </div>
+          <div id="recent-items">
+            <nav class="session-list" id="session-list" aria-label="最近对话"><p class="sidebar-empty">正在读取会话…</p></nav>
+            <button class="load-more" type="button" id="load-more" hidden>加载更多对话</button>
+          </div>
+        </section>
       </div>
-    </section>
+      <footer class="sidebar-footer">
+        <a class="sidebar-link" id="workspace-preferences" href="/settings" title="设置" aria-keyshortcuts="Meta+, Control+,"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-settings"/></svg><span>设置</span></a>
+        <button class="icon-button" id="shortcuts-entry" type="button" aria-controls="keyboard-help" aria-haspopup="dialog" aria-label="键盘快捷键" aria-keyshortcuts="Meta+/ Control+/" title="键盘快捷键"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-keys"/></svg></button>
+        <button class="icon-button inbox-entry" id="notification-entry" type="button" data-dialog="notification-panel" aria-label="通知" title="通知" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-bell"/></svg><small aria-hidden="true" id="unread-count"></small></button>
+      </footer>
+    </div>
+    <div id="sidebar-grip" role="separator" tabindex="0" aria-label="调整侧栏宽度" aria-controls="sidebar-content" aria-orientation="vertical" aria-valuenow="280" aria-valuemin="232" aria-valuemax="420"></div>
   </aside>
+
+  <dialog id="keyboard-help" aria-labelledby="keyboard-help-title">
+    <form method="dialog">
+      <header>
+        <h2 id="keyboard-help-title">键盘快捷键</h2>
+        <button class="icon-button toolbar-button" type="submit" autofocus aria-label="关闭" title="关闭"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button>
+      </header>
+      <dl id="keyboard-list"></dl>
+    </form>
+  </dialog>
+  <dialog id="rename-session" aria-labelledby="rename-session-label">
+    <form id="rename-session-form">
+      <label id="rename-session-label" for="rename-session-title">重命名对话</label>
+      <input id="rename-session-title" type="text" autocomplete="off" maxlength="200" required data-no-i18n>
+      <p role="alert" id="rename-session-error" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="quiet-button" id="rename-session-cancel">取消</button>
+        <button type="submit" class="primary" id="rename-session-save">保存</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="queue-edit-dialog"><form id="queue-edit-form"><label for="queue-edit-text">修改排队消息</label>
     <textarea id="queue-edit-text" rows="4" maxlength="20000" required></textarea>
     <div class="queue-actions"><button type="button" id="queue-edit-cancel">取消</button><button class="primary" type="submit">保存</button></div></form></dialog>
+  <span id="native-summary-anchor" aria-hidden="true" hidden></span>
+  <section id="chat-summary" class="agent-menu" role="dialog" aria-labelledby="chat-summary-title" tabindex="-1" hidden>
+    <header>
+      <h2 id="chat-summary-title" data-no-i18n></h2>
+      <button type="button" class="icon-button" id="summary-copy" aria-label="复制路径" title="复制路径" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-copy"/></svg></button>
+      <button type="button" class="icon-button" id="summary-adjust" aria-label="调整运行位置" title="调整运行位置" aria-controls="summary-location" aria-expanded="false" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-pencil"/></svg></button>
+      <button type="button" class="icon-button" id="summary-close" aria-label="关闭" title="关闭"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button>
+    </header>
+    <dl id="summary-values"></dl>
+    <p id="summary-status" role="status" hidden></p>
+    <div id="summary-location" hidden></div>
+  </section>
+
   <main class="main-panel new-session" id="chat-panel">
     <header class="topbar">
-      <div class="breadcrumb"><h1 id="conversation-title" tabindex="-1">新对话</h1></div>
+      <div class="breadcrumb">
+        <button id="project-open" hidden type="button" class="quiet-button" aria-haspopup="menu" aria-expanded="false" title="项目菜单">
+          <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-folder-open"/></svg>
+          <span id="project-context-name" data-no-i18n></span>
+          <span id="project-activity" class="sr-only"></span>
+          <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-down"/></svg>
+        </button>
+        <h1><button type="button" id="chat-summary-toggle" class="quiet-button" aria-haspopup="dialog" aria-controls="chat-summary" aria-expanded="false" title="对话摘要" hidden>
+          <span id="conversation-title" data-no-i18n>新对话</span>
+          <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-down"/></svg>
+        </button></h1>
+      </div>
+      <nav id="project-context" aria-label="当前项目" hidden>
+        <button type="button" id="project-materials" class="icon-button toolbar-button" title="资料空间" aria-label="资料空间" aria-haspopup="dialog" aria-controls="project-space">
+          <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-library"/></svg>
+        </button>
+        <button id="project-return" type="button" class="icon-button toolbar-button" title="返回主对话" aria-label="返回主对话">
+          <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-left"/></svg>
+        </button>
+        <button id="project-delegate" type="button" class="icon-button toolbar-button" aria-haspopup="dialog" aria-controls="project-dialog" title="新建子任务" aria-label="新建子任务">
+          <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-branch-plus"/></svg>
+        </button>
+        <button id="project-pane-toggle" type="button" class="icon-button toolbar-button" title="项目概览" aria-label="项目概览" aria-controls="inspector-panel-project" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-columns"/></svg>
+        </button>
+      </nav>
       <div class="topbar-actions">
-        <button class="icon-button tools-toggle" id="tools-toggle" aria-controls="inspector" title="展开研究面板" aria-label="展开研究面板" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-panel-right-open"/></svg><span id="dock-count" class="sr-only" aria-hidden="true">0</span></button></div>
+        <button class="icon-button tools-toggle" id="tools-toggle" aria-keyshortcuts="Meta+Alt+I Control+Alt+I" aria-controls="inspector" title="展开研究面板" aria-label="展开研究面板" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-panel-right-open"/></svg><span id="dock-count" class="sr-only" aria-hidden="true">0</span></button></div>
     </header>
 
     <div class="chat-workspace">
-    <nav id="project-context" aria-label="当前项目" hidden>
-      <button id="project-open" type="button" class="quiet-button" aria-haspopup="dialog" aria-controls="project-dialog" title="项目概览">
-        <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-folder-open"/></svg>
-        <span id="project-context-name" data-no-i18n></span>
-        <span id="project-activity"></span>
-        <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-down"/></svg>
-      </button>
-      <button type="button" id="project-materials" class="quiet-button" title="资料空间" aria-label="资料空间" aria-haspopup="dialog" aria-controls="project-space">
-        <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-library"/></svg><span>资料空间</span>
-      </button>
-      <div id="project-continuation" hidden>
-        <button id="project-continuation-open" type="button" class="quiet-button" aria-controls="monitor-tasks-page" title="主对话接续" aria-label="主对话接续">
-          <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-workflow"/></svg>
-          <span>自动接续</span>
-        </button>
-        <button id="project-continuation-toggle" type="button" role="switch" aria-checked="false" aria-label="自动接续" hidden><span class="settings-switch"></span></button>
-      </div>
-      <button id="project-return" type="button" class="quiet-button" title="返回主对话" aria-label="返回主对话">
-        <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-left"/></svg>
-        <span>主对话</span>
-      </button>
-      <button id="project-delegate" type="button" class="quiet-button" aria-haspopup="dialog" aria-controls="project-dialog" title="新建子任务" aria-label="新建子任务">
-        <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-branch-plus"/></svg>
-        <span>子任务</span>
-      </button>
-      <span id="project-execution" class="project-meta" data-no-i18n hidden></span>
-    </nav>
-    <div class="chat-scroll" id="chat-scroll">
+    <div class="chat-scroll" id="chat-scroll" aria-keyshortcuts="Meta+F Control+F">
       <div class="content-frame">
         <section id="conversation" class="conversation" aria-label="对话消息" aria-live="polite" aria-relevant="additions text" hidden></section>
       </div>
     </div>
 
+    <section class="welcome" id="welcome" aria-label="新对话">
+      <svg class="icon brand-icon" viewBox="2 15 94 72" aria-hidden="true"><use href="/assets/favicon.svg?v=cat-02#chem-code"/></svg>
+      <h1 id="welcome-title">今天想研究什么？</h1>
+    </section>
     <div class="composer-area">
       <button id="jump-latest" type="button" hidden class="icon-button" aria-label="回到最新消息" title="回到最新消息"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-arrow-down"/></svg></button>
-      <section class="welcome" id="welcome" aria-label="新对话">
-        <h1><svg class="icon brand-icon" viewBox="2 15 94 72" aria-hidden="true"><use href="/assets/favicon.svg?v=cat-02#chem-code"/></svg><span>Chem Code</span></h1>
-      </section>
       <form class="composer" id="chat-form">
-        <div class="composer-header" role="group" aria-label="对话运行位置">
+        <div class="composer-header" id="location-choices" role="group" aria-label="对话运行位置" hidden>
           <button type="button" class="toolbar-button composer-choice" id="host-picker" aria-label="选择服务器" title="选择服务器" aria-haspopup="menu" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-laptop"/></svg><span class="composer-value" id="composer-host">此计算机</span></button>
           <div class="composer-folder-control">
-            <button type="button" class="toolbar-button composer-choice" id="folder-picker" aria-label="选择项目" title="选择工作文件夹" data-empty="true" aria-haspopup="dialog" aria-controls="folder-dialog" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-folder"/></svg><span class="composer-value" id="composer-folder">选择项目</span></button>
+            <button type="button" class="toolbar-button composer-choice" id="folder-picker" aria-label="选择工作目录" title="选择工作目录" data-empty="true" aria-haspopup="dialog" aria-controls="folder-dialog" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-folder"/></svg><span class="composer-value" id="composer-folder">选择工作目录</span></button>
             <button type="button" class="icon-button toolbar-button" id="folder-clear" aria-label="不设置文件夹" title="不设置文件夹" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button>
           </div>
           <button type="button" class="toolbar-button composer-choice" id="monitor-picker" aria-label="选择作业监控位置" title="作业监控" aria-haspopup="menu" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-radar"/></svg><span id="composer-monitor" class="composer-value">作业监控</span></button>
         </div>
         <div class="composer-content">
+          <section id="agent-approvals" aria-live="polite" hidden></section>
           <button id="revision-chip" type="button" hidden title="移除修改目标"></button>
           <div id="structure-attachments" class="structure-attachments"></div>
           <div id="attachment-list" class="attachment-list" aria-live="polite" hidden></div>
+          <div id="upload-progress" class="upload-progress" hidden>
+            <span role="status"><span>正在上传…</span> <span id="upload-count" data-no-i18n></span></span>
+            <button type="button" class="quiet-button" data-cancel-upload>取消上传</button>
+          </div>
           <div class="delivery-controls" id="delivery-controls" hidden><select id="delivery-mode" aria-label="投递方式"><option value="steer">引导本轮</option><option value="queue">下一轮再做</option></select></div>
-          <label class="sr-only" for="message-input">输入化学问题</label>
-          <textarea id="message-input" rows="1" maxlength="20000" placeholder="输入研究问题…" required></textarea>
+          <div class="draft-editor">
+            <label class="sr-only" for="message-input">输入研究问题</label>
+            <textarea id="message-input" rows="1" maxlength="20000" placeholder="输入研究问题…" required></textarea>
+            <button type="button" id="expand-draft" class="icon-button" aria-label="展开输入框" title="展开输入框" aria-controls="message-input" aria-expanded="false" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-expand"/></svg></button>
+          </div>
+          <span id="draft-limit" hidden></span>
           <div class="composer-toolbar">
             <div class="composer-actions composer-left" role="group" aria-label="附件与权限">
-              <button type="button" class="icon-button toolbar-button" id="composer-add" aria-controls="composer-upload-menu" aria-label="添加附件或工具" title="添加附件或工具" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-paperclip"/></svg></button>
-              <button id="prompt-picker" type="button" hidden class="icon-button toolbar-button" aria-haspopup="dialog" aria-label="常用提示词" aria-keyshortcuts="Meta+/ Control+/" title="常用提示词"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-clipboard-list"/></svg></button>
-              <div class="agent-menu upload-menu" id="composer-upload-menu" role="group" aria-labelledby="composer-add" hidden><button type="button" data-upload>上传文件</button><button id="prompt-upload" type="button" aria-haspopup="dialog" hidden>常用提示词</button><div id="shell-options"></div></div>
-              <button type="button" class="toolbar-button composer-choice" id="permission-picker" aria-label="执行权限" title="执行权限" aria-haspopup="menu" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-hand"/></svg><span class="composer-value" id="composer-permission">请求批准</span></button>
+              <button type="button" class="icon-button toolbar-button" id="composer-add" aria-controls="composer-upload-menu" aria-label="添加附件或工具" title="添加附件或工具" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-plus"/></svg></button>
+              <div class="agent-menu upload-menu" id="composer-upload-menu" role="group" aria-labelledby="composer-add" hidden>
+                <button type="button" data-upload><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-paperclip"/></svg>上传文件</button>
+                <button type="button" data-open-inspector="file"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-files"/></svg>浏览工作区文件</button>
+                <button id="prompt-upload" type="button" aria-keyshortcuts="Meta+Shift+/ Control+Shift+/" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-clipboard-list"/></svg>常用提示词</button>
+                <button type="button" id="draft-command"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-command"/></svg>查看命令<kbd>/</kbd></button>
+                <div id="shell-options"></div>
+              </div>
+              <button type="button" class="toolbar-button composer-choice" id="permission-picker" data-permission="user" aria-label="执行权限" title="执行权限" aria-haspopup="menu" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-hand"/></svg><span class="composer-value" id="composer-permission">请求批准</span></button>
             </div>
             <div class="composer-right">
               <button id="context-ring" class="icon-button toolbar-button" type="button" data-dialog="context-panel" aria-haspopup="dialog" aria-controls="context-panel" aria-expanded="false" aria-label="上下文用量" title="上下文用量"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.8"/><circle class="context-used" cx="8" cy="8" r="5.8" pathLength="100" transform="rotate(-90 8 8)"/></svg></button>
-              <button type="button" id="agent-picker" class="toolbar-button composer-choice" aria-label="Agent、模型与推理强度" title="Agent、模型与推理强度" aria-haspopup="dialog" aria-controls="conversation-model-panel" aria-expanded="false"><svg class="icon agent-logo" aria-hidden="true"><use href="/assets/ui-icons.svg#i-model"/></svg><span class="composer-value" id="composer-model" data-no-i18n></span><span class="composer-effort" id="composer-effort" hidden></span><svg class="icon composer-chevron" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-down"/></svg></button>
+              <button type="button" id="agent-picker" class="toolbar-button composer-choice" aria-label="Agent、模型与推理强度" title="Agent、模型与推理强度" aria-haspopup="dialog" aria-controls="conversation-model-panel" aria-expanded="false"><span class="composer-value" id="composer-model" data-no-i18n></span><span class="composer-effort" id="composer-effort" hidden></span><svg class="icon composer-chevron" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-down"/></svg></button>
               <a href="/settings#agent" class="icon-button toolbar-button model-status" id="model-status" title="Agent 与模型设置" aria-label="Agent 与模型设置" aria-describedby="model-label"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-alert"/></svg><span class="sr-only" id="model-label">正在连接…</span></a>
               <button class="icon-button toolbar-button primary send-button" id="send-button" type="submit" disabled aria-label="发送消息" title="发送消息"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-arrow"/></svg></button>
             </div>
           </div>
-          <section id="agent-approvals" aria-live="polite" hidden></section>
         </div>
       </form>
       <input type="file" id="file-picker" multiple hidden>
+      <div id="attachment-drop" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-file-up"/></svg><span>松开以添加附件</span></div>
     </div>
     </div>
   </main>
@@ -572,11 +652,15 @@
   </main>
 
   <aside class="inspector" id="inspector" aria-label="研究工具与计算结果">
-    <div id="dock-grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="调整右栏宽度" aria-valuemin="300" aria-valuenow="360"></div>
+    <div id="dock-grip" role="separator" aria-controls="inspector" tabindex="0" aria-orientation="vertical" aria-label="调整右栏宽度" aria-valuemin="300" aria-valuenow="360"></div>
 
     <header class="inspector-strip">
       <div class="dock-tab-row">
         <div class="inspector-tabs" role="tablist" aria-label="研究面板">
+          <div class="dock-tab" data-dock-tab="project" role="presentation" hidden>
+            <button type="button" role="tab" id="inspector-tab-project" data-inspector-tab="project" aria-controls="inspector-panel-project" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-folder-open"/></svg><span>项目概览</span></button>
+            <button type="button" class="tab-close" data-close-tab="project" aria-label="关闭项目概览" title="关闭项目概览"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button>
+          </div>
           <div class="dock-tab" data-dock-tab="calculation" role="presentation" hidden>
             <button type="button" role="tab" id="inspector-tab-calculation" data-inspector-tab="calculation" aria-controls="inspector-panel-calculation" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-map"/></svg><span>方案</span></button>
             <button type="button" class="tab-close" data-close-tab="calculation" aria-label="关闭方案标签" title="关闭方案标签"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button>
@@ -606,6 +690,7 @@
       </div>
       <div class="inspector-actions">
         <label class="dock-add" title="添加标签页"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-plus"/></svg><select id="inspector-add" aria-label="添加标签页"><option value="" hidden>添加标签页</option>
+          <option value="project" hidden>项目概览</option>
           <option value="calculation">方案</option>
           <option value="structure">结构</option>
           <option value="events">进度</option>
@@ -613,13 +698,64 @@
           <option value="side">侧边对话</option>
           <option value="file">打开文件</option>
         </select></label>
-        <span class="dock-action-divider" aria-hidden="true"></span>
         <button class="icon-button" id="dock-max" aria-label="最大化面板" title="最大化面板" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-expand"/></svg></button>
         <button class="icon-button inspector-close" id="inspector-close" title="收起研究面板" aria-controls="inspector" aria-expanded="false" aria-label="收起研究面板"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-panel-right-close"/></svg></button>
       </div>
     </header>
     <div class="inspector-body">
     <nav id="inspector-launcher" class="inspector-launcher" aria-label="研究工具"></nav>
+    <section id="inspector-panel-project" hidden role="tabpanel" aria-labelledby="inspector-tab-project">
+      <div class="desk-narrow-header">
+        <button type="button" class="quiet-button" data-desk="close"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-left"/></svg>返回对话</button>
+        <span id="desk-name" data-no-i18n></span>
+      </div>
+      <div class="desk-toolbar">
+        <nav id="project-desk-tabs" role="tablist" aria-label="项目内容">
+          <button type="button" role="tab" id="desk-tab-threads" aria-selected="true" aria-controls="desk-threads" data-desk-tab="threads">子任务<span id="desk-thread-count"></span></button>
+          <button type="button" role="tab" id="desk-tab-materials" tabindex="-1" aria-selected="false" aria-controls="desk-materials" data-desk-tab="materials">资料</button>
+          <button type="button" role="tab" id="desk-tab-watch" tabindex="-1" aria-selected="false" aria-controls="desk-watch" data-desk-tab="watch" hidden>接续</button>
+        </nav>
+        <button type="button" id="desk-new-task" class="icon-button toolbar-button" data-desk="task" aria-label="新建子任务" title="新建子任务" aria-haspopup="dialog">
+          <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-branch-plus"/></svg>
+        </button>
+        <div id="desk-file-actions" hidden>
+          <button type="button" class="icon-button toolbar-button" data-desk="space" title="资料空间" aria-label="资料空间" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-library"/></svg></button>
+          <button type="button" class="icon-button toolbar-button" data-desk="reload" title="刷新资料" aria-label="刷新资料"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-refresh"/></svg></button>
+        </div>
+      </div>
+      <div class="project-desk-scroll" id="desk-scroll">
+        <section id="desk-threads" role="tabpanel" aria-labelledby="desk-tab-threads">
+          <label id="desk-search-label" hidden>
+            <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-find"/></svg>
+            <input type="search" id="desk-search" placeholder="筛选子任务" aria-label="筛选子任务">
+          </label>
+          <div id="desk-thread-list"></div>
+          <div id="desk-detail" hidden>
+            <button type="button" data-desk="back" class="quiet-button"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-left"/></svg><span>所有子任务</span></button>
+            <div id="desk-thread-detail"></div>
+          </div>
+        </section>
+        <section id="desk-materials" role="tabpanel" aria-labelledby="desk-tab-materials" hidden>
+          <div id="desk-files"></div>
+          <div id="desk-resources"></div>
+        </section>
+        <section id="desk-watch" role="tabpanel" aria-labelledby="desk-tab-watch" hidden>
+          <div id="project-continuation" hidden>
+            <button id="project-continuation-open" type="button" class="quiet-button" aria-controls="monitor-tasks-page" title="主对话接续" aria-label="主对话接续">
+              <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-workflow"/></svg>
+              <span>自动接续</span>
+            </button>
+            <button id="project-continuation-toggle" type="button" role="switch" aria-checked="false" aria-label="自动接续" hidden><span class="settings-switch"></span></button>
+          </div>
+          <div id="desk-watches"></div>
+        </section>
+      </div>
+      <footer id="desk-footer">
+        <button type="button" class="icon-button toolbar-button" data-desk="memory" title="项目记忆" aria-label="项目记忆" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-memory"/></svg></button>
+        <button type="button" class="icon-button toolbar-button" data-desk="mail" title="消息" aria-label="消息" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-bell"/></svg></button>
+        <button type="button" class="icon-button toolbar-button" data-desk="settings" title="项目设置" aria-label="项目设置" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-settings"/></svg></button>
+      </footer>
+    </section>
     <section class="inspector-scroll" id="inspector-panel-calculation" hidden role="tabpanel" aria-labelledby="inspector-tab-calculation" tabindex="0">
       <div id="plan-overview"><div id="calculation-cards" class="calculation-workspace" hidden></div>
       <p class="inspector-empty" id="plan-status" role="status">暂无计算方案</p></div>
@@ -684,10 +820,10 @@
     <section class="inspector-scroll" id="inspector-panel-results" role="tabpanel" aria-labelledby="inspector-tab-results" hidden><div id="session-results"></div></section>
     <section class="side-chat" id="inspector-panel-side" role="tabpanel" aria-labelledby="inspector-tab-side" hidden>
       <div id="side-history" aria-live="polite"></div>
-      <form id="side-form"><textarea id="side-input" aria-label="旁问" placeholder="就当前对话追问…" rows="2" maxlength="4000" required></textarea>
+      <form id="side-form"><textarea id="side-input" aria-label="旁问" placeholder="就当前对话追问…" rows="1" maxlength="4000" required></textarea>
         <div class="side-actions">
           <button type="button" id="side-model" aria-haspopup="menu" aria-expanded="false" aria-label="侧聊模型"><span>跟随主对话</span><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron-down"/></svg></button>
-          <button type="submit" class="icon-button" id="side-submit" title="发送旁问" aria-label="发送旁问"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-arrow-right"/></svg></button>
+          <button type="submit" class="icon-button" id="side-submit" title="发送旁问" aria-label="发送旁问"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-arrow"/></svg></button>
         </div>
         <small id="side-context" hidden>发送时会附带近期主对话和侧聊摘录。</small>
       </form>
@@ -854,7 +990,7 @@
   <dialog id="project-dialog" aria-labelledby="project-dialog-title">
     <header>
       <h2 id="project-dialog-title">新建项目</h2>
-      <button id="project-materials-manager" type="button" class="quiet-button" aria-label="资料空间" title="资料空间" aria-controls="project-space" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-document"/></svg><span>资料空间</span></button>
+      <button id="project-materials-manager" type="button" class="icon-button toolbar-button" aria-label="资料空间" title="资料空间" aria-controls="project-space" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-library"/></svg></button>
       <button id="project-refresh" type="button" class="icon-button toolbar-button" title="刷新项目" aria-label="刷新项目" hidden><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-refresh"/></svg></button>
       <button id="project-close" type="button" class="icon-button toolbar-button" title="关闭" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button>
     </header>
@@ -886,23 +1022,29 @@
         <span>启用主对话<small>新建一个主对话，保留已有对话。</small></span>
       </label>
       <div id="project-fields">
-        <div id="project-position">
-          <label for="project-host">项目主机</label>
-          <select id="project-host"><option value="local">本机</option></select>
-          <label for="project-directory">项目目录（可选）</label>
+        <div id="project-position" role="group" aria-labelledby="project-location-label">
+          <span id="project-location-label">项目位置</span>
           <div class="project-directory-row">
-            <input id="project-directory" maxlength="2048" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="留空使用独立项目目录">
-            <button id="project-browse" type="button" class="secondary" aria-haspopup="dialog" aria-controls="folder-dialog" aria-expanded="false" hidden>浏览</button>
+            <select id="project-host" aria-label="项目主机" title="项目主机"><option value="local">本机</option></select>
+            <div class="project-path-field">
+              <input id="project-directory" maxlength="2048" spellcheck="false" autocapitalize="off" autocomplete="off"
+                aria-label="项目目录（可选）" title="留空使用独立项目目录" placeholder="独立项目目录">
+              <button id="project-browse" type="button" class="icon-button toolbar-button" title="浏览文件夹" aria-label="浏览文件夹"
+                aria-haspopup="dialog" aria-controls="folder-dialog" aria-expanded="false" hidden>
+                <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-folder-open"/></svg>
+              </button>
+            </div>
           </div>
           <p id="project-location-note" class="project-hint" hidden>更改位置只影响后续工作，不会移动已有文件或切换主对话的 Agent。</p>
         </div>
         <div id="project-instructions-row" hidden>
           <label for="project-instructions">自定义指令（可选）</label>
-          <textarea id="project-instructions" rows="3" maxlength="4000" placeholder="例如，汇报吸附能时注明参考态和构型编号。"></textarea>
+          <textarea id="project-instructions" rows="3" maxlength="4000"></textarea>
         </div>
-        <label id="project-review-row" class="project-option" hidden>
+        <label id="project-review-row" class="project-option" title="调用主模型只读汇总。关闭后仍会收到子任务回报。" hidden>
           <input id="project-review" type="checkbox">
-          <span>自动汇总子任务<small>调用主模型只读汇总。关闭后仍会收到子任务回报。</small></span>
+          <span>由主模型自动汇总子任务</span>
+          <small class="sr-only">调用主模型只读汇总。关闭后仍会收到子任务回报。</small>
         </label>
       </div>
       <div class="dialog-actions">

@@ -317,19 +317,17 @@ export function createResearch({api, open, navigate, toast}) {
     });
   }
 
-  document.addEventListener('keydown', event => {
-    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k'
-        || document.querySelector('dialog[open]') || !byId('login-screen').hidden) return;
-    event.preventDefault();
+  function shortcut() {
     if (page.hidden) navigate();
     else {
       if (comparing) void compare();
       focus();
     }
-  });
+  }
   window.addEventListener('languagechange', () => { if (!page.hidden) draw(); });
 
   return {
+    shortcut,
     activate() { update(); focus(); },
     deactivate:cancel,
     filterSession(id) {

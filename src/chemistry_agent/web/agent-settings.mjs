@@ -2,11 +2,7 @@ import { effortLabel } from "./agent-menu.mjs";
 import {t} from "./i18n.mjs";
 import {readConnectionCheck, saveConnectionCheck, clearConnectionCheck, checkLifetime} from './connection-checks.mjs';
 
-export function backendCardPatch(values, makeDefault=false) {
-  return {executable:values.executable,model:values.model,effort:values.effort,make_default:makeDefault};
-}
-
-export function createAgentSettings(api, {saveBuiltin} = {}) {
+export function createAgentSettings(api) {
   const $ = id => document.getElementById(id);
   const agents = {codex: {name:'Codex', executable:'codex'}, antigravity: {name:'Antigravity', executable:'agy'}};
   let saved = {}, catalogs = {}, descriptors = {}, probes = {}, loaded = false, busy = false, builtin = null, builtinDirty = false;
@@ -60,15 +56,6 @@ export function createAgentSettings(api, {saveBuiltin} = {}) {
       : '';
   }
   function markers() {
-    document.querySelectorAll('[data-default-for]').forEach(node => {
-      node.hidden = node.dataset.defaultFor !== saved.default_backend;
-      node.textContent = t('默认');
-    });
-    document.querySelectorAll('[data-default-choice]').forEach(input => {
-      const selected = input.dataset.defaultChoice === saved.default_backend;
-      input.checked = selected;
-      input.disabled = busy || !loaded;
-    });
     document.querySelector('[data-dirty-for="builtin"]').hidden=!builtinDirty;
     for (const [id, agent] of Object.entries(agents)) {
       document.querySelector(`[data-dirty-for="${id}"]`).hidden=!loaded || !dirty(id);
@@ -128,15 +115,14 @@ export function createAgentSettings(api, {saveBuiltin} = {}) {
   async function act(fn) {
     if (busy) return;
     busy = true;
-    const buttons = Object.keys(agents).flatMap(id => [$(`${id}-save`),$(`${id}-probe`)]);
-    buttons.forEach(button => button.disabled = true);
-    document.querySelectorAll('[data-default-choice]').forEach(button => button.disabled = true);
+    const controls = document.querySelectorAll("[data-local-agent-settings].agent-row :is(button,input,select)");
+    controls.forEach(control => control.disabled = true);
     notify();
     try { await fn(); } catch (error) {
       notify(error.message,true);
     } finally {
       busy = false;
-      buttons.forEach(button => button.disabled = !loaded);
+      controls.forEach(control => control.disabled = !loaded);
       markers();
     }
   }
@@ -177,35 +163,21 @@ export function createAgentSettings(api, {saveBuiltin} = {}) {
     }));
     $(`${id}-save`).addEventListener('click',()=>act(()=>saveCard(id)));
   }
-  async function saveCard(id, makeDefault=false) {
-    // Built-in model credentials have their own API. A failed default save stays visibly failed.
-    const builtinSaved=id==='builtin' && builtinDirty;
-    if(builtinSaved) await saveBuiltin();
-    const body=id==='builtin'?{make_default:makeDefault}:backendCardPatch(values(id),makeDefault);
-    try {saved=await api(`/api/agents/settings/${id}`,{method:'PATCH',body:JSON.stringify(body)});}
-    catch(error) {
-      if(builtinSaved)throw new Error(t('Chem Agent 配置已保存，但默认 Agent 未更新。')+' '+error.message);
-      throw error;
-    }
-    if(agents[id]) {
-      const path=saved[`${id}_executable`],probe=currentCheck(id,path);
-      if(probe)probes[id]=saveConnectionCheck(checkStorage,id,path,probe,probe.checkedAt);
-      else clearConnectionCheck(checkStorage,id);
-    }
-    notify(t(makeDefault?'配置已保存，并设为新对话默认':'已保存模型设置'));
-    document.dispatchEvent(new Event('chem:agent-settings-updated'));
+  async function saveCard(id) {
+    // Saving a model never changes which Agent a new conversation uses.
+    const body={...values(id), make_default:false};
+    saved=await api(`/api/agents/settings/${id}`,{method:'PATCH',body:JSON.stringify(body)});
+    const path=saved[`${id}_executable`], probe=currentCheck(id,path);
+    if (probe) probes[id]=saveConnectionCheck(checkStorage,id,path,probe,probe.checkedAt);
+    else clearConnectionCheck(checkStorage,id);
+    notify(t('已保存模型设置'));
   }
-  document.querySelectorAll('[data-default-choice]').forEach(input=>input.addEventListener('change',()=>{
-    const id=input.dataset.defaultChoice;markers();void act(()=>saveCard(id,true));
-  }));
   window.addEventListener('languagechange', () => {markers();if(builtin) builtinSummary(builtin);});
   return { async load() {
     if (loaded) return;
     await act(async () => {
       const result = await api('/api/agents/settings'); saved = result.settings;
       descriptors = Object.fromEntries((result.backends || []).map(item => [item.id, {...item,executable:saved[`${item.id}_executable`] || agents[item.id]?.executable}]));
-      try { $('agent-runtime-host').textContent=(await api('/api/environments')).agent_host; }
-      catch { $('agent-runtime-host').textContent=t('无法读取运行位置'); }
       for (const id of Object.keys(agents)) {
         $(`${id}-executable`).value = saved[`${id}_executable`] || agents[id].executable;
         const cached=readConnectionCheck(checkStorage,id,$(`${id}-executable`).value);

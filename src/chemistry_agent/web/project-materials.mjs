@@ -235,9 +235,5 @@ export function projectMaterials({api,state,toast,markdown,current,locked,naviga
     input.onchange=()=>saveFiles(Array.from(input.files));
     input.click();
   }
-  $('conversation').addEventListener('click',event=>{
-    const button=event.target.closest('[data-collect-report]');
-    if (button) report(Number(button.dataset.collectReport));
-  });
-  return {open:page.open,reset(){ transferring?.abort(); transferring=null; viewer.reset(); page.reset(); }};
+  return {open:page.open,report,reset(){ transferring?.abort(); transferring=null; viewer.reset(); page.reset(); }};
 }

@@ -19,15 +19,18 @@ body.workspace-shell {background:var(--surface);padding:0;transition:none;}
 .workspace-shell :is(.sidebar,.main-panel,.inspector,.topbar,.inspector-strip) {
   background:transparent;border:0;box-shadow:none;
 }
-.workspace-shell .topbar {height:var(--workspace-header-height,44px);min-height:var(--workspace-header-height,44px);flex:none;}
-.workspace-shell:not(.inspector-open) .topbar {height:44px;min-height:44px;}
+/* Keep the three independent header rows on one centerline. */
+.workspace-shell :is(.window-navigation,.sidebar-header,.topbar,.inspector-actions,.queue-toolbar) :is(.icon-button,.dock-add) {
+  flex:none;width:var(--button-size);height:var(--button-size);padding:0;
+  border-radius:var(--radius-control);
+}
 .chat-workspace {container:conversation / size;}
 .chat-workspace,.inspector-body {
   display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;
   background:var(--surface);overflow:hidden;
 }
 @media(min-width:688px) {
-  .workspace-shell.inspector-open:not(.dock-max) #inspector {border-inline-start:1px solid var(--border);}
+  .workspace-shell.inspector-open:not(.dock-max) #inspector {border-inline-start:1px solid var(--line-soft);}
 }
 @media(max-width:687px) {
   .workspace-shell.inspector-open #inspector {border-block-start:1px solid var(--border);}
@@ -47,57 +50,31 @@ body.workspace-shell {background:var(--surface);padding:0;transition:none;}
 }
 #dock-grip:focus-visible::after {width:2px;}
 .workspace-shell .sidebar {
-  padding-top:0;background:var(--sidebar-fill);box-shadow:inset -1px 0 0 var(--line-soft);
+  padding-top:0;background:var(--sidebar-fill);box-shadow:none;
 }
-.workspace-shell .workspace-rail {box-shadow:inset -1px 0 0 var(--line-soft);}
-.workspace-shell.sidebar-collapsed .workspace-rail {box-shadow:none;}
-.workspace-shell.sidebar-open .sidebar {background:var(--opaque-panel);}
-.rail-hint {
-  position:fixed;z-index:52;display:flex;gap:14px;align-items:center;
-  max-width:calc(100vw - 76px);padding:6px 10px;pointer-events:none;
-  font-size:var(--font-size-secondary);line-height:20px;font-weight:500;
-  background:var(--raised);color:var(--text);border-radius:var(--radius-control);box-shadow:var(--floating-shadow);
+.workspace-shell.sidebar-open .sidebar {
+  background:var(--sidebar-fill);
+  box-shadow:1px 0 0 var(--sg-popover-edge),16px 0 40px -12px var(--sg-glass-shade);
 }
-.rail-hint kbd {color:var(--muted);font:inherit;font-weight:400;}
-@media (forced-colors:active) {
-  .rail-hint {border:1px solid CanvasText;}
-  .workspace-shell .workspace-rail .icon-button[aria-current=page],
-  .workspace-shell .sidebar .session-button.active {outline:1px solid Highlight;outline-offset:-2px;}
-}
-.workspace-shell .sidebar-header {
-  height:var(--workspace-header-height,44px);min-height:var(--workspace-header-height,44px);
-  flex:none;padding-block:0;margin-bottom:4px;
-}
-.workspace-shell:not(.inspector-open) .sidebar-header {height:44px;min-height:44px;}
 .workspace-shell :is(#tools-toggle,#inspector-close) {
-  width:32px;height:32px;padding:0;border:0;background:transparent;box-shadow:none;
+  border:0;background:transparent;box-shadow:none;
   border-radius:var(--radius-control);color:var(--muted);
 }
 .workspace-shell :is(#tools-toggle,#inspector-close):hover {background:var(--hover);color:var(--text);}
-.workspace-shell :is(#tools-toggle,#inspector-close) .icon {width:19px;height:19px;}
-.workspace-shell .sidebar-content #new-chat {
-  background:var(--card);color:var(--text);border:0;box-shadow:var(--control-shadow),0 1px 2px var(--line-soft);
-}
-.workspace-shell .sidebar-content #new-chat:enabled:hover {
-  background:var(--card);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-edge);
-}
-.workspace-shell .sidebar-content #new-chat:enabled:active {background:var(--control-pressed);}
+.workspace-shell :is(#tools-toggle,#inspector-close) .icon {width:var(--icon-size);height:var(--icon-size);}
 .research-sheet {background:var(--surface);}
 .research-query :is(.research-search,select) {background:var(--input-fill);box-shadow:var(--field-shadow);}
 .workspace-shell .inspector-launcher {gap:8px;}
 .workspace-shell .inspector-launcher button {border:0;background:var(--control-fill);border-radius:var(--radius-control);}
 .workspace-shell .inspector-launcher button:hover {background:var(--selected);}
-.dock-add .icon {width:18px;height:18px;}
+/* Keep the current tool named. More tabs remain reachable by scrolling or keyboard. */
 @container dockchrome (max-width:520px) {
-  .inspector-tabs:not([data-documents]):not([data-count="1"],[data-count="2"]) .dock-tab [role=tab] {justify-content:center;padding-inline:4px;gap:0;}
-  .inspector-tabs:not([data-documents]):not([data-count="1"],[data-count="2"]) .dock-tab [role=tab] span {display:none;}
-  .inspector-tabs:not([data-documents]):not([data-count="1"],[data-count="2"]) .dock-tab .tab-close {display:grid;width:18px;margin-right:2px;visibility:hidden;}
-  .inspector-tabs:not([data-documents]):not([data-count="1"],[data-count="2"]) .dock-tab:has([aria-selected=true]) .tab-close {visibility:visible;}
-}
-@container dockchrome (max-width:340px) {
-  .inspector-tabs[data-count="5"] .dock-tab {gap:0;}
-  .inspector-tabs[data-count="5"] .dock-tab [role=tab] {padding-inline:0;}
-  .inspector-tabs[data-count="5"] .dock-tab .tab-close {width:14px;margin-inline-end:1px;}
+  .inspector-tabs:not([data-documents]):not([data-count="1"],[data-count="2"])
+    .dock-tab:not(:has([aria-selected=true])) {min-width:34px;flex:0 0 34px;}
+  .inspector-tabs:not([data-documents]):not([data-count="1"],[data-count="2"])
+    .dock-tab:not(:has([aria-selected=true])) :is(span,.tab-close) {display:none;}
+  .inspector-tabs:not([data-documents]):not([data-count="1"],[data-count="2"])
+    .dock-tab:not(:has([aria-selected=true])) [role=tab] {justify-content:center;padding-inline:4px;}
 }
 svg:has(>use[href$="#i-cite"]) {width:14px;height:14px;flex:none;}
 @media(forced-colors:active) {
@@ -106,8 +83,7 @@ svg:has(>use[href$="#i-cite"]) {width:14px;height:14px;flex:none;}
 
 /* Card thickness: no second border between the inset rim and outer hairline.
    Repeated graph/list cards use the same material without per-card blur. */
-.map-board,.settings-card,.agent-service-list,.server-cards,.setup-list,.config-editor,.compatibility,
-.agent-approval,.task-notifications {
+.map-board,.agent-approval {
   background:var(--card);border:0;border-radius:var(--radius-panel);box-shadow:var(--glass-shadow);
 }
 .map-board .map-node,.map-board .kanban-card {
@@ -126,18 +102,25 @@ svg:has(>use[href$="#i-cite"]) {width:14px;height:14px;flex:none;}
 .kanban-empty {border-color:var(--border);}
 .map-grip {background:var(--panel);}
 
-/* One input surface. Menus and attachments can still extend beyond its edge. */
-.composer {
-  background:var(--composer-input-fill);border-radius:var(--radius-dialog);
-  box-shadow:var(--glass-shadow),var(--composer-shadow);
+/* The context rests behind one draft surface. Only the editable surface casts a shadow. */
+.composer-header {
+  background:var(--composer-context-fill);
+  border-radius:calc(var(--draft-radius) - 4px) calc(var(--draft-radius) - 4px) 0 0;
+  padding-bottom:calc(3px + var(--draft-radius));
+  margin-bottom:calc(-1 * var(--draft-radius));
+}
+.composer-content,#side-form {
+  background:var(--composer-input-fill);border-radius:var(--draft-radius);
+  box-shadow:inset 0 0 0 1px var(--draft-outline),var(--composer-shadow);
   transition:box-shadow var(--motion-fast) ease;
 }
-.composer:focus-within {box-shadow:var(--field-shadow),var(--composer-shadow);}
-.composer:has(textarea:focus-visible) {
-  box-shadow:inset 0 0 0 1px var(--accent-edge),0 0 0 3px var(--accent-soft),var(--composer-shadow);
-  outline:1px solid var(--accent);outline-offset:-1px;
+.composer-content:has(textarea:focus-visible),#side-form:has(textarea:focus-visible) {
+  box-shadow:inset 0 0 0 1px var(--strong-border),var(--composer-shadow);
 }
-.user-bubble {background:var(--bubble);border-radius:var(--radius-dialog);box-shadow:none;}
+@container conversation (max-height:250px) and (min-width:480px) {
+  .composer-header {padding-bottom:4px;margin-bottom:0;border-radius:var(--radius-panel);}
+}
+.user-bubble,.side-question {background:var(--bubble);border-radius:var(--speech-radius);box-shadow:none;}
 
 /* The thickest panes: popup content remains almost opaque over dense text. */
 .choice-menu,.agent-menu,.map-pop,.tool-card,.floating-panel,
@@ -150,7 +133,6 @@ dialog.map-dialog {background:var(--surface);}
 
 /* One state: hovered, selected and held-open controls share one material.
    Actual status colours and keyboard focus remain independent. */
-.session-button:is(:hover,.active),.settings-sidebar nav button:is(:hover,[aria-selected=true]),
 .memory-sidebar nav a:is(:hover,[aria-current=page]),.result-card:is(:hover,[aria-pressed=true]),
 .toolbar-button:not(.primary):not(:disabled):is(:hover,[aria-expanded=true]),
 .choice-menu [role=option]:is(:hover,[data-active],[aria-selected=true]),
@@ -161,46 +143,35 @@ dialog.map-dialog {background:var(--surface);}
 }
 .plan-view-switch {background:var(--control-fill);border-radius:var(--radius-control);}
 .map-board .plan-view-switch button {border-radius:calc(var(--radius-control) - 2px);}
-.session-button {border-radius:var(--radius-control);}
 .inspector-strip .inspector-tabs:not([data-documents]) .dock-tab {max-width:148px;border-radius:var(--radius-control);}
 .inspector-strip .dock-tab:has([aria-selected=true]) {background:var(--selected);box-shadow:none;}
+.inspector-strip .inspector-tabs[data-count="1"]:not([data-documents]) .dock-tab {
+  background:transparent;flex:0 1 auto;max-width:100%;
+}
+@media (pointer:fine) and (hover:hover) {
+  .inspector-tabs[data-count="1"]:not([data-documents]) .dock-tab:not(:hover,:focus-within) .tab-close {
+    opacity:0;pointer-events:none;
+  }
+}
 @media (max-width:687px) {
   body.inspector-open:not(.dock-max):has(#inspector-panel-calculation:not([hidden]) #step-screen:not([hidden]),#inspector-panel-side:not([hidden]),#inspector-panel-file:not([hidden])) {
     grid-template-rows:minmax(0,1fr) min(61dvh,600px,max(32dvh,100dvh - 320px));
   }
 }
 
-@container conversation (max-height:380px) {
-  .workspace-shell .composer-area {padding-block:6px max(8px,env(safe-area-inset-bottom));}
-  .workspace-shell .welcome {margin-bottom:12px;}
-  .composer-header {padding-top:4px;}
-  .composer-content {padding-bottom:6px;}
-  .composer-content .attachment-list {flex-wrap:nowrap;margin-block:2px 4px;}
-  .composer-content .attachment-chip {flex:none;padding-block:6px;}
-  .composer-toolbar {margin-top:4px;}
-}
-@container conversation (max-height:250px) {
-  .workspace-shell .welcome {display:none;}
-  .workspace-shell .composer-area {max-height:100%;}
-}
-
 /* Fields and disclosure bars use the same quiet edge; a pressed button loses
    its lift instead of changing hue or shifting its label. */
 input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not(.search-field input),select,textarea,
 .agent-fields input:not([type=checkbox]),.agent-fields select,
-#model-form input:not([type=checkbox]),#model-form select,.search-field {
+.search-field {
   background-color:var(--sg-field);border-color:transparent;box-shadow:var(--field-shadow);border-radius:var(--radius-control);
 }
-.composer-content>textarea,.search-field input,.map-subtools select {background:transparent;border:0;box-shadow:none;}
+#message-input,.search-field input,.map-subtools select {background:transparent;border:0;box-shadow:none;}
 .map-subtools select {border-radius:var(--radius-control);}
-.config-editor>summary,.compatibility>summary {
-  background:var(--panel);border:0;border-radius:var(--radius-control);box-shadow:var(--control-shadow);
-}
 /* Keep the resize target wide without painting a second rail beside the inspector. */
 .inspector-body :is(.inspector-scroll,#side-history),#step-screen {scrollbar-width:thin;scrollbar-color:var(--strong-border) transparent;}
 
-.agent-fields,.builtin-actions {background:transparent;}
-.agent-row[open]>summary {background:var(--sg-glass-state);}
+.agent-row[open]>summary {background:var(--hover);}
 
 .primary,.tool-submit,
 #snapshot-save:not(:disabled) {
@@ -219,8 +190,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
 .workbench :where(button,.icon-button,.toolbar-button,.project-folder>summary,.quiet-button) {
   transition:background-color var(--motion-fast),color var(--motion-fast),box-shadow var(--motion-fast);
 }
-.workbench :where(.icon:not(.brand-icon)) {stroke-width:1.75;}
-.workbench :where(input,textarea,select):not([type="checkbox"],[type="radio"],[type="range"],#message-input):focus-visible {
+.workbench :where(input,textarea,select):not([type="checkbox"],[type="radio"],[type="range"],#message-input,#side-input):focus-visible {
   outline:2px solid var(--accent);outline-offset:1px;
 }
 .workbench input::placeholder,.workbench textarea::placeholder {color:var(--faint);opacity:1;}
@@ -282,38 +252,23 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 /* Unified macOS desktop chrome: traffic lights sit inside the single neutral shell. */
 html[data-desktop="macos"] {
-  --desktop-titlebar-height:44px;
+  --desktop-titlebar-height:var(--workspace-header-height);
   --desktop-traffic-lights-right:66px;
   --desktop-traffic-lights-clearance:calc(var(--desktop-traffic-lights-right) + 14px);
-  --desktop-rail-overlap:max(0px, calc(var(--desktop-traffic-lights-clearance) - var(--workspace-rail-width, 56px)));
 }
 html[data-desktop="macos"][data-desktop-fullscreen="1"] {
   --desktop-traffic-lights-right:0px;
   --desktop-traffic-lights-clearance:0px;
-  --desktop-rail-overlap:0px;
 }
 html[data-desktop="macos"] .auth-loading { background:var(--opaque-panel); }
-html[data-desktop="macos"] :is(.workspace-rail,.sidebar-header,.topbar,.queue-toolbar,.inspector-strip,
+html[data-desktop="macos"] :is(.window-navigation,.sidebar-header,.topbar,.queue-toolbar,.inspector-strip,
   .sidebar-content :is(button,summary,.history-heading),.settings-header,.settings-sidebar) {
   -webkit-user-select:none;
   user-select:none;
 }
-html[data-desktop="macos"] .workspace-shell :is(.topbar,.sidebar-header,.queue-toolbar,.inspector-strip) {
+html[data-desktop="macos"]:not([data-native-toolbar="1"]) .workspace-shell :is(.topbar,.window-navigation,.queue-toolbar,.inspector-strip) {
   height:var(--desktop-titlebar-height);
   min-height:var(--desktop-titlebar-height);
-}
-html[data-desktop="macos"]:not([data-desktop-fullscreen="1"]) .workspace-shell .workspace-rail {
-  padding-top:var(--desktop-titlebar-height);
-}
-html[data-desktop="macos"]:not([data-desktop-fullscreen="1"]) .workspace-shell .workspace-rail .workspace-rail-brand {
-  margin-top:2px;
-}
-html[data-desktop="macos"]:not([data-desktop-fullscreen="1"]) .workspace-shell .sidebar-content .sidebar-header {
-  padding-inline-start:var(--desktop-rail-overlap);
-}
-html[data-desktop="macos"]:not([data-desktop-fullscreen="1"]) .workspace-shell.sidebar-collapsed .topbar,
-html[data-desktop="macos"]:not([data-desktop-fullscreen="1"]) .workspace-shell .queue-toolbar {
-  padding-inline-start:var(--desktop-rail-overlap);
 }
 html[data-desktop="macos"]:not([data-desktop-fullscreen="1"]) .workspace-shell.dock-max.inspector-open .inspector-strip {
   padding-inline-start:max(8px, calc(var(--desktop-traffic-lights-clearance) - 8px));
@@ -340,15 +295,6 @@ html[data-desktop="macos"]:not(.embedded-settings) .settings-header {
 html[data-desktop="macos"]:not(.embedded-settings):not([data-desktop-fullscreen="1"]) .settings-header {
   padding-inline-start:var(--desktop-traffic-lights-clearance);
 }
-@media (max-width:1023px) {
-  html[data-desktop="macos"]:not([data-desktop-fullscreen="1"]) .workspace-shell .sidebar-content {
-    border-left:0;
-    box-shadow:1px 0 0 var(--sg-popover-edge), 16px 0 40px -12px var(--sg-glass-shade);
-  }
-  html[data-desktop="macos"]:not([data-desktop-fullscreen="1"]) .workspace-shell.sidebar-open .workspace-rail {
-    z-index:41;
-  }
-}
 @media (max-width:767px) {
   html[data-desktop="macos"]:not([data-desktop-fullscreen="1"]) #workspace-settings {
     margin:var(--desktop-titlebar-height) 0 0;
@@ -361,36 +307,24 @@ html[data-desktop="macos"]:not(.embedded-settings):not([data-desktop-fullscreen=
    guide, including in fullscreen. Detached windows retain the compact shell. */
 html[data-native-toolbar="1"] {
   --desktop-traffic-lights-clearance:0px;
-  --desktop-rail-overlap:0px;
-  --desktop-titlebar-height:44px;
 }
-html[data-native-toolbar="1"] .workspace-shell :is(.topbar,.queue-toolbar,.sidebar-header) {
-  position:absolute;inline-size:1px;block-size:1px;min-height:0;
-  overflow:hidden;clip-path:inset(50%);pointer-events:none;
+html[data-native-toolbar="1"] .workspace-shell .topbar {
+  width:min(calc(100% - 16px),calc(var(--reading-measure) + 16px));
+  padding:0;align-self:center;
 }
-html[data-native-toolbar="1"] .workspace-shell :is(.topbar,.queue-toolbar,.sidebar-header) :is(button,a,select,label),
-html[data-native-toolbar="1"] .workspace-shell .workspace-rail-brand {display:none;}
+html[data-native-toolbar="1"] .workspace-shell :is(.queue-toolbar,.topbar:has(#project-context[hidden]),.topbar-actions,.breadcrumb h1),
+html[data-native-toolbar="1"][data-navigation-items="1"] .workspace-shell .window-navigation {display:none;}
+html[data-native-toolbar="1"]:not([data-navigation-items="1"]) .workspace-shell.sidebar-collapsed > main {padding-block-start:44px;}
 html[data-native-toolbar="1"] body.workspace-shell {padding-top:0;}
-html[data-native-toolbar="1"] .workspace-shell > .sidebar {padding-top:8px;}
-html[data-native-toolbar="1"] .workspace-shell > .main-panel {padding-top:8px;}
-html[data-native-toolbar="1"] .workspace-shell > .sidebar .workspace-rail {padding-top:0;scrollbar-width:none;}
-html[data-native-toolbar="1"] #inspector .inspector-strip {height:44px;min-height:44px;}
+html[data-native-toolbar="1"] .workspace-shell > .main-panel {padding-top:0;}
 @media(min-width:688px) {
   html[data-native-toolbar="1"] .inspector-strip #inspector-close {display:none;}
-}
-@media(max-width:1023px) {
-  html[data-native-toolbar="1"] .workspace-shell.sidebar-open .sidebar-content {padding-top:8px;}
 }
 @media(max-width:767px) {
   html[data-desktop="macos"][data-native-toolbar="1"] body #workspace-settings {
     height:100dvh;margin:0;border-radius:0;
   }
 }
-@media(max-height:445px) {
-  html[data-native-toolbar="1"] .workspace-rail :is(.workspace-rail-section,.workspace-rail-footer),
-  html[data-native-toolbar="1"] .workspace-shell > .sidebar .workspace-rail {gap:3px;}
-}
-
 .server-setup:not([hidden]) {
   display:grid;justify-items:center;gap:14px;max-width:32em;
   padding:clamp(32px,19dvh,200px) 16px 24px;margin-inline:auto;text-align:center;
@@ -455,23 +389,23 @@ html[data-native-toolbar="1"] #inspector .inspector-strip {height:44px;min-heigh
 .workspace-shell .memory-page .result-card .card-title {line-height:1.5;margin-block:5px;}
 .workspace-shell .memory-page .result-card {padding:12px;}
 .workspace-shell .memory-page .search-field {border:0;background:var(--input-fill);box-shadow:var(--field-shadow);}
-.workspace-shell .new-session .welcome h1 {font-size:25px;letter-spacing:-.035em;}
-.workspace-shell .new-session .welcome .brand-icon {height:33px;width:44px;}
-.workspace-shell .new-session .composer-area {max-width:720px;}
 html[data-native-toolbar="1"] :is(#notification-panel,#monitor-preferences,#workspace-settings) {border-radius:var(--radius-dialog);}
 html[data-native-toolbar="1"] .notice-group h3 {font-weight:550;}
-html[data-native-sheet="1"] .settings-header {border:0;padding:0 16px 0 22px;}
-html[data-native-sheet="1"] .settings-header h1 {font-size:16px;}
-html[data-native-sheet="1"] .settings-sidebar {background:transparent;padding-top:2px;}
-html[data-native-sheet="1"] .settings-sidebar nav button {min-height:36px;padding-block:7px;}
-.settings-panel-body .settings-card {box-shadow:var(--glass-shadow);}
-.settings-sidebar nav button[aria-selected=true] .icon,
-.settings-sidebar nav button[aria-selected=true] {color:var(--accent);}
-.settings-sidebar nav button[aria-selected=true] {font-weight:550;}
-.settings-sidebar nav button .icon {width:17px;height:17px;}
-html:not(.compact-settings) .settings-sidebar {box-shadow:inset -1px 0 0 var(--line-soft);}
-.settings-sidebar .settings-group-title {font-weight:500;}
-#appearance .settings-card {box-shadow:var(--glass-shadow),0 2px 6px -4px var(--line-soft);}
+/* Settings use whitespace to group related controls. No nested glass sheets. */
+.settings-sheet .config-editor>summary:hover {background:var(--hover);}
+.settings-sheet .config-editor>summary {border-radius:var(--radius-control);}
+.settings-sheet :is(.settings-card,.settings-section>.config-editor,.hosting-form,#node-editor-home>.node-editor) {
+  background:var(--hover);box-shadow:none;border-radius:var(--radius-control);
+}
+.settings-form :is(input:not([type=checkbox]),select,textarea) {
+  border:0;box-shadow:inset 0 0 0 1px var(--border);background-color:var(--surface);
+}
+.settings-form :is(input:not([type=checkbox]),select,textarea):hover {box-shadow:var(--field-shadow);}
+#appearance .settings-card-body {background:transparent;}
+#appearance :is(.settings-language,.font-row) select {
+  background-color:var(--hover);box-shadow:none;border:0;border-radius:var(--radius-control);
+}
+#appearance :is(.settings-language,.font-row) select:is(:hover,:focus-visible,[aria-expanded=true]) {background-color:var(--selected);}
 @media (min-width:768px) {
   html[data-native-toolbar="1"] #workspace-settings {
     width:min(880px,calc(100vw - 64px));height:min(766px,calc(100dvh - 48px));

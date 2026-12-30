@@ -1,4 +1,5 @@
 import {t} from "./i18n.mjs";
+import {createCascadeMenu} from "./agent-menu.mjs";
 import {fileIcon as icon} from "./file-actions.mjs";
 import {endpoint,glyph,label,feedback} from "./chat-toolkit.mjs";
 import {mountSearch} from "./chat-search.mjs";
@@ -26,7 +27,7 @@ export function canMark(turn) {
     (!turn.event || /^(project|project-review|project-message|plan|continuation):/.test(turn.event)));
 }
 
-export function createChatTools({api,state,toast,go,projects,activate,commands,closeMenu,markdown}) {
+export function createChatTools({api,state,toast,go,projects,activate,commands,closeMenu,markdown,branches,materials}) {
   const field=$("message-input"),conversation=$("conversation");
   const dialog=document.createElement("dialog");
   dialog.id="chat-tools-dialog";
@@ -104,36 +105,57 @@ export function createChatTools({api,state,toast,go,projects,activate,commands,c
         }
         insertText(text,range);
       },
-      commands:[
-        {name:"常用提示词",icon:"clipboard-list",keywords:"templates prompt 模板",run:()=>open("prompts")},
-        {name:"研究摘录",icon:"bookmark",keywords:"marks highlights 书签 批注",run:()=>open("marks")},
-        ...(session?[{name:"导出对话",icon:"download",keywords:"export markdown html 保存",run:()=>open("export")}]:[]),
-        ...commands(),
-      ],
+      commands:commands(),
       syncMarks:()=>sync(true),
     };
     tools.find(([name])=>name===key)[3](context,options);
   }
 
+  function markAction(turn) {
+    if (!supported() || !state.sessionId || !canMark(turn)) return null;
+    const saved = marks.has(turn.answerThrough);
+    return {
+      label:t(saved ? "编辑摘录" : "保存摘录"), icon:saved ? "bookmark-check" : "bookmark",
+      action:()=>open("marks", {turn}),
+    };
+  }
+  // All completed answers share one menu. Never reuse a turn index across a
+  // re-render or project change, even when the next conversation has the same length.
+  const answerMenu = createCascadeMenu(conversation, "answer-menu", "start");
+  function more(control) {
+    if (control.getAttribute("aria-expanded")==="true") return answerMenu.close(true);
+    const index=Number(control.closest("[data-answer-index]")?.dataset.answerIndex);
+    const turn=state.turns[index], session=state.sessionId, project=projects.current?.id;
+    if (!turn || !session) return;
+    const actions=[
+      markAction(turn),
+      branches.available(turn) && {label:t("从这里分支"),icon:"git-branch",action:()=>branches.preview(turn)},
+      project && {label:t("存为项目报告"),icon:"save",action:()=>materials.report(index)},
+    ].filter(Boolean);
+    if (!actions.length) return;
+    answerMenu.open(t("更多操作"),actions.map(({label,icon,action})=>({
+      label,icon,command:true,
+      action:()=>{
+        answerMenu.close(true);
+        if (!control.isConnected || state.turns[index]!==turn ||
+            state.sessionId!==session || project!==projects.current?.id) return;
+        void action();
+      },
+    })),control);
+  }
   function paint() {
-    const ready=supported() && state.sessionId;
-    for (const button of conversation.querySelectorAll("[data-chat-mark]")) {
-      const turn=state.turns[Number(button.dataset.chatMark)];
-      button.hidden=!ready || !canMark(turn);
-      if (button.hidden) continue;
-      const saved=marks.has(turn.answerThrough);
-      button.dataset.saved=String(saved);
-      button.title=t(saved?"编辑摘录":"保存摘录");
-      button.setAttribute("aria-label",button.title);
-      button.querySelector("use").setAttribute("href","/assets/ui-icons.svg#i-"+(saved?"bookmark-check":"bookmark"));
-    }
-    for (const button of conversation.querySelectorAll("[data-chat-quote]")) {
-      button.hidden=!ready || !state.turns[Number(button.dataset.chatQuote)]?.answerThrough;
+    const ready = supported() && state.sessionId;
+    for (const footer of conversation.querySelectorAll("[data-answer-index]")) {
+      const turn = state.turns[Number(footer.dataset.answerIndex)];
+      footer.querySelector("[data-chat-quote]").hidden = !ready || !turn?.answerThrough;
+      footer.toggleAttribute("data-marked", Boolean(ready && marks.has(turn?.answerThrough)));
+      footer.toggleAttribute("data-project-only", !(ready && canMark(turn)) && !branches.available(turn));
     }
   }
   function sync(force=false) {
+    if (answerMenu.visible) answerMenu.reposition();
     const available=supported();
-    for (const id of ["chat-search","marks-entry","prompt-picker","prompt-upload"]) $(id).hidden=!available;
+    for (const id of ["chat-search","marks-entry","prompt-upload"]) $(id).hidden=!available;
     const key=available && state.sessionId ? state.accountVersion+"/"+state.sessionId : "";
     if (key===marksKey && !force) {paint();return;}
     const request=++marksVersion;
@@ -149,21 +171,20 @@ export function createChatTools({api,state,toast,go,projects,activate,commands,c
   }
 
   conversation.addEventListener("click",event=>{
-    const control=event.target.closest("[data-chat-mark],[data-chat-quote]");
+    const menuControl=event.target.closest("[data-answer-more]");
+    if (menuControl) return more(menuControl);
+    const control=event.target.closest("[data-chat-quote]");
     if (!control || control.hidden || !supported()) return;
-    const {chatMark,chatQuote}=control.dataset;
-    const turn=state.turns[Number(chatMark??chatQuote)];
-    if (chatMark!=null) open("marks",{turn});
-    else {
-      const range=window.getSelection();
-      const answer=control.closest(".assistant-body")?.querySelector(".answer-output");
-      const selected=answer?.contains(range?.anchorNode) && answer?.contains(range?.focusNode) ? range.toString().trim() : "";
-      insertText(quotation(selected || turn.answer));
-    }
+    const turn=state.turns[Number(control.dataset.chatQuote)];
+    if (!turn?.answerThrough) return;
+    const range=window.getSelection();
+    const answer=control.closest(".assistant-body")?.querySelector(".answer-output");
+    const selected=answer?.contains(range?.anchorNode) && answer?.contains(range?.focusNode) ? range.toString().trim() : "";
+    insertText(quotation(selected || turn.answer));
   });
   $("chat-search").onclick=()=>open("search");
   $("marks-entry").onclick=()=>open("marks");
-  for (const id of ["prompt-picker","prompt-upload"]) $(id).onclick=()=>open("prompts");
+  $("prompt-upload").onclick=()=>open("prompts");
   field.addEventListener("keydown",event=>{
     if (!supported() || event.key!=="Tab" || event.shiftKey || event.isComposing ||
         field.selectionEnd!==field.selectionStart || event.altKey || event.metaKey || event.ctrlKey) return;
@@ -172,20 +193,9 @@ export function createChatTools({api,state,toast,go,projects,activate,commands,c
     event.preventDefault();
     open("prompts",{query:short[2],source:{value:field.value,start:end-short[1].length,end}});
   });
-  document.addEventListener("keydown",event=>{
-    if (!supported() || !(event.metaKey||event.ctrlKey) || event.altKey || event.isComposing ||
-        event.defaultPrevented || document.querySelector("dialog[open]")) return;
-    const key=event.key.toLowerCase();
-    const search=key==="p" && event.shiftKey;
-    const find=key==="f" && !event.shiftKey && !$("chat-scroll").closest("[hidden]") && !event.target.closest("#inspector");
-    const prompts=key==="/" && !event.shiftKey;
-    if (!search && !find && !prompts) return;
-    event.preventDefault();
-    if (!event.repeat) open(prompts?"prompts":"search",{current:find});
-  });
   window.addEventListener("languagechange",()=>{dialog.setAttribute("aria-label",t("对话工具"));paint();});
   window.addEventListener("focus",()=>{if (state.sessionId && supported()) sync(true);});
-  return {sync,open,reset(){close(true);marks.clear();marksKey="";marksVersion++;}};
+  return {sync,open,markAction,reset(){answerMenu.close();close(true);marks.clear();marksKey="";marksVersion++;}};
 }
 
 export function initScrollToLatest() {

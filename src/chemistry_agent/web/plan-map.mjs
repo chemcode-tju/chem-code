@@ -107,21 +107,23 @@ function mount(map, previous) {
     moves=new Map((state.moves || []).filter(([id,p])=>graph.byId.has(id) && Number.isFinite(p?.x) && Number.isFinite(p?.y)));
     $('[data-all]').checked=all; $('[data-aux-option]').hidden=onlyAux || nodes.every(n=>!n.auxiliary);
   }
-  function snapshot() {
+  function snapshot({includeFocus=true}={}) {
     if(boardRows && !kanban.hidden && kanban.getClientRects().length) {
       for(const lane of lanes) if(!lane.hidden) laneOffsets[lane.dataset.column]=laneList(lane).scrollTop;
     }
     modes[all]={folds:[...folds],moves:[...moves]};
-    const focused=board.contains(document.activeElement);
     return {layoutVersion:6,modes,all,active:interacted?active:null,scale,height,showNav,allArrows,direction,boardRows,
       ...(viewMode==='canvas'?camera():canvasCamera),viewMode,
       boardLeft:viewMode==='kanban'?kanban.scrollLeft:boardScroll.left,
       boardTop:viewMode==='kanban'?kanban.scrollTop:boardScroll.top,
-      laneOffsets:{...laneOffsets},focused,
-      focusNode:document.activeElement?.closest('.kanban-card')?.closest('[data-board-node]')?.dataset.boardNode};
+      laneOffsets:{...laneOffsets},
+      ...(includeFocus ? {
+        focused:board.contains(document.activeElement),
+        focusNode:document.activeElement?.closest('.kanban-card')?.closest('[data-board-node]')?.dataset.boardNode,
+      } : {})};
   }
   function persist() {
-    try {const {focused,focusNode,...state}=snapshot();sessionStorage.setItem(storageKey,JSON.stringify(state));} catch { /* Optional. */ }
+    try {sessionStorage.setItem(storageKey,JSON.stringify(snapshot({includeFocus:false})));} catch { /* Optional. */ }
   }
   function save() {
     if (!board.getClientRects().length) return;

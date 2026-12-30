@@ -1,8 +1,9 @@
 import {escapeHtml as esc} from './core.mjs';
 import {fileIcon as icon} from './file-actions.mjs';
+import {entryLabel} from './file-links.mjs';
 import {t} from './i18n.mjs';
 import {timeLabel} from './project-view.mjs';
-import {categories, categoryLabel, editable, excerpt, fileSize, itemTitle, jobLabel, resource, sessionLabel, sourceLabel,
+import {categories, categoryIcon, categoryLabel, editable, excerpt, fileSize, itemTitle, jobLabel, resource, sessionLabel, sourceLabel,
   statusLabel, thumbnail, versionKey} from './project-space-data.mjs';
 
 const data = text => `<span data-no-i18n>${esc(text)}</span>`;
@@ -10,7 +11,12 @@ const button = (name,label,glyph,extra='')=>`<button type="button" class="file-a
   title="${esc(t(label))}" aria-label="${esc(t(label))}" ${extra}>${icon(glyph)}</button>`;
 const textButton = (name,label,glyph,style='quiet-button')=>`<button type="button" class="${style}" data-ps-action="${name}"
   title="${esc(t(label))}" aria-label="${esc(t(label))}">${glyph ? icon(glyph) : ''}<span>${t(label)}</span></button>`;
-const heading = (tab,count) => `<h2>${categoryLabel(tab)} <span class="ps-count">${count}</span></h2>`;
+const heading = (tab,count) => `<h2>${icon(categoryIcon(tab))}${categoryLabel(tab)} <span class="ps-count">${count}</span></h2>`;
+const sectionLink = tab => {
+  const title=esc(t('查看全部')+' · '+categoryLabel(tab));
+  return `<button type="button" class="icon-button toolbar-button" data-ps-tab="${tab}"
+    aria-label="${title}" title="${title}">${icon('chevron')}</button>`;
+};
 const emptyActions = () => `<div class="ps-tools">${textButton('write','写记录','edit','secondary')}${textButton('upload','添加文件','file-up')}</div>`;
 
 export function spaceShell() {
@@ -19,8 +25,8 @@ export function spaceShell() {
       <div class="ps-name">${icon('folder-open')}<strong id="ps-name" data-no-i18n></strong>${icon('chevron')}<h1 id="ps-title">资料空间</h1></div>
       <div class="ps-tools">
         ${textButton('refresh','刷新资料','refresh','icon-button toolbar-button')}
-        ${textButton('upload','添加文件','file-up','secondary')}
-        ${textButton('write','写记录','edit','primary')}
+        ${textButton('upload','添加文件','file-up','icon-button toolbar-button')}
+        ${textButton('write','写记录','edit','icon-button toolbar-button')}
         ${textButton('close','关闭资料空间','close','icon-button toolbar-button')}
       </div>
     </header>
@@ -33,8 +39,8 @@ export function spaceShell() {
       <div class="ps-main">
         <div id="ps-toolbar">
           <div class="ps-find">
-            <div class="ps-query">${icon('find')}<input id="ps-search" type="search" aria-label="搜索项目资料" placeholder="搜索标题、内容、文件或对话" autocomplete="off"></div>
-            <button type="button" id="ps-filters-toggle" class="quiet-button" aria-controls="ps-filters" aria-expanded="false">${icon('filter')}<span>筛选</span></button>
+            <div class="ps-query">${icon('find')}<input id="ps-search" type="search" aria-label="搜索项目资料" placeholder="搜索项目资料" autocomplete="off"></div>
+            <button type="button" id="ps-filters-toggle" class="icon-button toolbar-button" aria-controls="ps-filters" aria-expanded="false" title="筛选" aria-label="筛选">${icon('filter')}<span hidden></span></button>
           </div>
           <div id="ps-filters">
             <select id="ps-source" aria-label="资料来源"></select>
@@ -123,48 +129,61 @@ function metadata(index,item,short=false) {
     ${!short && Number.isFinite(item.size) ? data(fileSize(item.size)) : ''}${timeLabel(item.at)}</div>`;
 }
 
-function actions(index,item,{exact=false,detail=false}={}) {
-  const file = resource(item.url), download = resource(item.download_url);
-  const quote = item.session_id || index.project.lead_id;
-  return `<div class="workspace-file-actions ps-item-actions">
-    ${item.versions>1 ? versionMenu(index,item,exact,detail) : ''}
-    ${file || !detail ? button('read',file?'查看文件':'阅读记录',file?'eye':'book-open') : ''}
-    ${download ? `<a class="file-action" href="${esc(download)}" download="${esc(item.name || '')}" aria-label="${t('下载')}" title="${t('下载')}">${icon('download')}</a>` : ''}
-    ${!file || item.summary ? button('copy','复制摘要','copy') : ''}
-    ${quote ? button('quote','用于对话','cite') : ''}
-    ${editable(item) ? button('edit','编辑记录','pencil') : ''}
-    ${pin(index,item)}
-  </div>`;
+function actions(index,item,{exact=false,detail=false,compact=false}={}) {
+  const file=resource(item.url), download=resource(item.download_url);
+  const version=!compact && item.versions>1 ? versionMenu(index,item,exact,detail) : '';
+  const options=[];
+  if (!file || item.summary) options.push(['copy','复制摘要','copy']);
+  if (item.session_id || index.project.lead_id) options.push(['quote','用于对话','cite']);
+  if (editable(item)) options.push(['edit','编辑记录','pencil']);
+  const downloadLink=download ? `<a class="${detail?'file-action':'item-action'}" href="${esc(download)}"
+      download="${esc(item.name || '')}" aria-label="${t('下载')}" title="${t('下载')}"
+      ${detail?'':'role="menuitem" tabindex="-1"'}>${icon('download')}${detail?'':t('下载')}</a>` : '';
+  if (detail) return `<div class="workspace-file-actions ps-item-actions">${version}
+    ${file ? button('read','查看文件','eye') : ''}${downloadLink}
+    ${options.map(args=>button(...args)).join('')}${pin(index,item)}</div>`;
+
+  const picture=item.kind==='image';
+  if (picture) options.push(['pin',index.pins.has(item.id)?'取消置顶':'置顶到收藏','pin']);
+  const commands=options.map(([action,label,glyph])=>
+    `<button type="button" class="item-action" role="menuitem" tabindex="-1" data-ps-action="${action}">${icon(glyph)}${t(label)}</button>`).join('');
+  const title=esc(t('更多操作')+' · '+itemTitle(item));
+  const more=commands || downloadLink ? `<button type="button" class="file-action" data-item-actions
+      aria-label="${title}" title="${t('更多操作')}" aria-expanded="false" aria-haspopup="menu">${icon('more')}</button>
+    <div class="agent-menu item-actions" role="menu" aria-label="${title}" hidden>${downloadLink}${commands}</div>` : '';
+  return `<div class="workspace-file-actions ps-item-actions">${version}${picture?'':pin(index,item)}${more}</div>`;
 }
 
 function textEntry(index,item,tab,compact=false) {
   const title = itemTitle(item), path = item.path && item.path!==title ? item.path : '';
   const sample = excerpt(item);
+  const filename = item.url && ['data','structure','document','image'].includes(item.kind);
+  const label = filename ? entryLabel(title) : esc(title);
   const body = `<button type="button" class="ps-open" data-ps-action="read" data-no-i18n title="${esc(title)}">
-        <strong>${esc(title)}</strong>${sample ? `<span class="ps-sample">${esc(sample)}</span>` : ''}
+        <strong>${label}</strong>${sample ? `<span class="ps-sample">${esc(sample)}</span>` : ''}
       </button>`;
-  const symbol=item.kind!=='progress' && (item.kind==='report' ? 'book-open' :
-    categories.find(([id])=>id===item.kind)?.[2] || 'document');
-  return `<article class="ps-entry${compact?' ps-compact':''}" data-ps-item="${esc(item.id)}" data-entry-kind="${esc(item.kind)}">
+  const symbol = tab==='progress' ? null : categoryIcon(item.kind);
+  return `<article class="ps-entry${compact?' ps-compact':''}" data-item-row data-ps-item="${esc(item.id)}" data-entry-kind="${esc(item.kind)}">
     ${symbol ? `<span class="ps-entry-icon">${icon(symbol)}</span>` : ''}
     <div class="ps-entry-body">${body}
       ${path && !compact ? `<span data-no-i18n class="ps-path" title="${esc(path)}">${esc(path)}</span>` : ''}
       ${metadata(index,item,compact)}
     </div>
-    ${compact ? `<div class="workspace-file-actions">${pin(index,item)}</div>` : actions(index,item,{exact:tab==='pins'})}
+    ${actions(index,item,{exact:tab==='pins',compact})}
   </article>`;
 }
 
 function imageEntry(index,item,compact=false) {
   const title = itemTitle(item), url = thumbnail(item);
-  return `<article class="ps-picture" data-ps-item="${esc(item.id)}">
+  return `<article class="ps-picture" data-item-row data-ps-item="${esc(item.id)}">
     <button type="button" class="ps-open" data-ps-action="read" title="${esc(title)}" data-no-i18n>
       <span class="ps-media">
-        ${icon('snapshot')}${url ? `<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(url)}" alt="">` : ''}
+        ${icon('image')}${url ? `<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(url)}" alt="">` : ''}
       </span>
-      <strong>${esc(title)}</strong>
+      <strong>${entryLabel(title)}</strong>
     </button>
-    ${compact ? '' : metadata(index,item,true) + actions(index,item)}
+    ${actions(index,item,{compact})}
+    ${compact ? '' : metadata(index,item,true)}
   </article>`;
 }
 
@@ -179,7 +198,7 @@ function section(index,tab,limit) {
   const rows=index.kinds.get(tab) || [];
   if (!rows.length) return '';
   return `<section class="ps-section" data-ps-kind="${tab}"><div class="ps-section-heading">${heading(tab,rows.length)}
-    <button type="button" class="quiet-button" data-ps-tab="${tab}">${t('查看全部')}${icon('chevron')}</button></div>
+    ${sectionLink(tab)}</div>
     ${entries(index,tab,rows.slice(0,limit),true)}
   </section>`;
 }
@@ -193,19 +212,19 @@ function brief(project,expanded) {
 }
 
 function overview(index,expanded) {
-  const shown = new Set(['progress','report','image']);
+  const shown = new Set(['progress','report','image','data']);
   const recent = index.rows.filter(item=>!shown.has(item.kind) && !index.pins.has(item.id)).slice(0,4);
   const progress=section(index,'progress',3), reports=section(index,'report',3);
-  const gallery=section(index,'image',4);
+  const gallery=section(index,'image',4), dataFiles=section(index,'data',4);
   const pins=section(index,'pins',2);
   const recentList = recent.length ? `<section class="ps-section">
-    <div class="ps-section-heading"><h2>${t('其他资料')}</h2>
-      <button type="button" class="quiet-button" data-ps-tab="all">${t('全部资料')}${icon('chevron')}</button>
+    <div class="ps-section-heading"><h2>${icon('files')}${t('其他资料')}</h2>
+      ${sectionLink('all')}
     </div>${entries(index,'all',recent,true)}</section>` : '';
   return `<div class="ps-overview">
     ${brief(index.project,expanded)}
     ${progress || reports ? `<div class="ps-columns">${progress}${reports}</div>` : ''}
-    ${gallery}
+    ${gallery && dataFiles ? `<div class="ps-columns">${gallery}${dataFiles}</div>` : gallery || dataFiles}
     ${pins || recentList ? `<div class="ps-columns">${pins}${recentList}</div>` : ''}
   </div>`;
 }
@@ -239,7 +258,7 @@ function jobResults(index,limit) {
     const items=index.kinds.get(kind);
     if (!items?.length) return '';
     return `<section class="ps-section" data-ps-kind="${kind}">
-      <div class="ps-section-heading"><h2>${categoryLabel(kind)} <span class="ps-count">${items.length}</span></h2></div>
+      <div class="ps-section-heading">${heading(kind,items.length)}</div>
       ${entries(index,kind,items.slice(0,limit))}
     </section>`;
   };
@@ -263,7 +282,7 @@ export function spaceContent(index,{tab,limit,filtered,expanded,job,canConfigure
   const rows=tab==='overview' ? index.rows : index.kinds.get(tab) || [];
   if (tab==='overview' && rows.length) return overview(index,expanded);
   const settings=tab==='collections' && canConfigure ? textButton('configure','整理设置','settings') : '';
-  const header=`<div class="ps-section-heading"><h2>${categoryLabel(tab)} <span class="ps-count">${rows.length}</span></h2>
+  const header=`<div class="ps-section-heading">${heading(tab,rows.length)}
     ${filtered ? textButton('clear','清除筛选','close') : settings}</div>`;
   if (tab==='collections') {
     if (!rows.length && !filtered) return `<div class="ps-empty">${icon('compute')}

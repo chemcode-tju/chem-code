@@ -1,8 +1,7 @@
 /* Keep provenance attached to the source answer, outside generated Markdown. */
-.message-actions>.branch-action[hidden] {display:none;}
 .branch-links {
   margin-block:10px 4px;padding-block:6px;display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;
-  border-block:1px solid var(--line-soft);font-size:var(--font-size-secondary);color:var(--muted);
+  font-size:var(--font-size-secondary);color:var(--muted);
 }
 .branch-links .quiet-button {
   display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;font-size:inherit;

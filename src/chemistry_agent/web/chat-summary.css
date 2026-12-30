@@ -1,0 +1,46 @@
+/* A single disclosure in the title bar, shared by chats and project threads. */
+#chat-summary-toggle {
+  width:100%;min-width:0;max-width:100%;justify-content:flex-start;gap:6px;
+  padding-inline:6px;color:var(--text);font:500 var(--nav-size)/20px var(--font-ui);
+}
+#chat-summary-toggle .icon {width:12px;height:12px;color:var(--secondary-ink);}
+#chat-summary-toggle:disabled {opacity:1;cursor:default;background:transparent;}
+#chat-summary-toggle:disabled .icon {display:none;}
+#conversation-title {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+#native-summary-anchor {
+  position:fixed;top:0;left:var(--sidebar);width:1px;height:1px;pointer-events:none;
+}
+#chat-summary {
+  width:min(358px,calc(100vw - 16px));padding:8px;display:block;overflow:auto;overscroll-behavior:contain;
+  color:var(--text);font:400 var(--nav-size)/1.55 var(--font-ui);
+}
+#chat-summary:focus {outline:none;}
+#chat-summary header {
+  display:flex;align-items:center;gap:var(--header-gap);padding-inline-start:8px;
+}
+#chat-summary h2 {
+  flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:0;
+  font:500 var(--font-size-ui)/22px var(--font-ui);
+}
+#chat-summary .icon-button {
+  flex:none;width:var(--button-size);height:var(--button-size);min-height:0;padding:0;color:var(--muted);
+}
+#chat-summary .icon-button:is(:hover,[aria-expanded=true]) {color:var(--text);background:var(--hover);}
+#summary-values {
+  display:grid;grid-template-columns:fit-content(38%) minmax(0,1fr);gap:10px 18px;
+  margin:0;padding:10px 8px;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;
+}
+#summary-values:empty {display:none;}
+#summary-values dt {color:var(--secondary-ink);}
+#summary-values dd {margin:0;min-width:0;white-space:pre-wrap;unicode-bidi:plaintext;}
+#summary-status {margin:8px;color:var(--muted);}
+#summary-location #location-choices {display:grid;gap:4px;margin-block-start:6px;}
+#summary-location .composer-folder-control {max-width:100%;}
+#summary-location #folder-picker {flex:1;}
+#summary-location :is(#host-picker,#folder-picker,#monitor-picker) {
+  width:100%;height:auto;min-height:var(--button-size);justify-content:flex-start;
+  color:var(--text);padding-inline:8px;white-space:normal;
+}
+#summary-location #composer-monitor {display:inline;}
+#summary-location .composer-choice .icon {color:var(--muted);}
+#summary-location .composer-value {white-space:normal;overflow-wrap:anywhere;}

@@ -88,9 +88,6 @@
 .file-browser-entry[data-directory] { font-weight:500; }
 .file-browser-row .file-browser-entry:is([aria-current=true],[aria-expanded=true]) .icon:nth-child(2) { color:var(--accent); }
 .file-browser-row .file-browser-entry[aria-current=true] { font-weight:550; }
-.file-browser-entry .file-stem { display:flex; align-items:baseline; }
-.file-stem>span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.file-stem>span:last-child { flex:none; }
 .file-browser-tree [role=alert] { color:var(--danger); }
 .file-browser-tree [aria-busy=true],.file-browser-tree[aria-busy=true] { cursor:progress; }
 .file-browser .file-tree-more { padding:6px 10px; text-align:start; background:var(--subtle); color:var(--text); border-radius:var(--radius-control); }

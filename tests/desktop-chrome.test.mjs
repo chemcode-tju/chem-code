@@ -124,7 +124,7 @@ test("invalid colors never reach CSS and blocked storage keeps in-page changes u
   });
   const theme = context.chemistryTheme;
   assert.equal(documentElement.dataset.palette, "graphite");
-  assert.equal(theme.read().fontSize, 16);
+  assert.equal(theme.read().fontSize, 13);
   for (const value of ["#000;-", "#888", "#01234567", "bad", null, {}, []]) {
     theme.save({ palette: "custom", customColor: value });
     assert.equal(styleProps.get("--palette-swatch"), "#5476cd");
@@ -207,14 +207,15 @@ test("macOS titlebar drag only starts after pointer movement and ignores interac
   dispatchDoc("dblclick", { button: 0, target: heading, clientY: 20 });
   assert.deepEqual(posted, [{ action: "titlebarDoubleClick" }]);
 
-  // Top titlebar strip of the workspace rail is draggable, while below the titlebar height is not.
+  // Only the navigation header is draggable. The list below it remains selectable.
   posted.length = 0;
-  const rail = new FakeElement("nav", ["workspace-rail"]);
-  dispatchDoc("mousedown", { button: 0, detail: 1, target: rail, clientY: 80, screenX: 20, screenY: 80 });
+  const list = new FakeElement("nav", ["sidebar-destinations"]);
+  dispatchDoc("mousedown", { button: 0, detail: 1, target: list, clientY: 80, screenX: 20, screenY: 80 });
   dispatchDoc("mousemove", { buttons: 1, screenX: 30, screenY: 80 });
   assert.deepEqual(posted, []);
 
-  dispatchDoc("mousedown", { button: 0, detail: 1, target: rail, clientY: 16, screenX: 20, screenY: 16 });
+  const navigation = new FakeElement("nav", ["window-navigation"]);
+  dispatchDoc("mousedown", { button: 0, detail: 1, target: navigation, clientY: 16, screenX: 20, screenY: 16 });
   dispatchDoc("mousemove", { buttons: 1, screenX: 30, screenY: 16 });
   assert.deepEqual(posted, [{ action: "drag" }]);
 });
@@ -222,7 +223,8 @@ test("macOS titlebar drag only starts after pointer movement and ignores interac
 test("macOS unified titlebar styles stay scoped to data-desktop=macos and reset in fullscreen", () => {
   assert.match(glassCss, /html\[data-desktop="macos"\]/);
   assert.match(glassCss, /html\[data-desktop="macos"\]\[data-desktop-fullscreen="1"\]/);
-  assert.match(glassCss, /\.workspace-shell \.queue-toolbar/);
+  assert.match(glassCss, /html\[data-desktop="macos"\][^{]+\.workspace-shell :is\([^)]*\.queue-toolbar/);
+  assert.match(glassCss, /html\[data-native-toolbar="1"\]\[data-navigation-items="1"\] \.workspace-shell \.window-navigation \{display:none;/);
   assert.match(glassCss, /\.workspace-shell\.dock-max\.inspector-open \.inspector-strip/);
   assert.match(chatWorkspaceCss, /html\[data-desktop="macos"\]:not\(\[data-desktop-fullscreen="1"\]\) \.terminal-window > header/);
 });

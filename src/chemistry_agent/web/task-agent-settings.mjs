@@ -10,21 +10,73 @@ export function createTaskAgentSettings(api) {
   const notice = section.querySelector('[role="status"]');
   const rows = section.querySelector('[data-presets]');
   const save = form.querySelector('button[type="submit"]');
-  let items = [], instances = [], editing = null, catalog = [], requestVersion = 0;
+  const add = section.querySelector('[data-add-preset]');
+  let items = [], instances = [], editing = null, catalog = [], catalogRequest;
+  let loaded = false, pending = false;
+
+  function lock(value) {
+    pending = value;
+    add.disabled = value || !form.hidden;
+    for (const button of rows.querySelectorAll('button')) button.disabled = add.disabled;
+    for (const field of fields) field.disabled = value;
+    save.disabled = value || !fields.model.value ||
+      [fields.instance, fields.model, fields.effort].some(field => field.selectedOptions[0]?.disabled);
+  }
 
   function draw() {
     rows.innerHTML = items.map(item => `<div class="task-preset-row">
       <span class="agent-identity"><strong data-no-i18n>${esc(item.name)}</strong><span class="agent-model" data-no-i18n>${esc(presetDescription(item))}${item.enabled ? '' : ` · ${esc(t('已停用'))}`}</span></span>
-      <button type="button" class="secondary" data-edit-preset="${esc(item.id)}">编辑</button>
+      <button type="button" class="icon-button toolbar-button" data-edit-preset="${esc(item.id)}"
+        aria-label="${esc(t('编辑')+' · '+item.name)}" title="${esc(t('编辑'))}">
+        <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-edit"/></svg>
+      </button>
       ${item.enabled ? `<button type="button" class="quiet-button" data-disable-preset="${esc(item.id)}">停用</button>` : ''}
     </div>`).join('') || '<p class="task-preset-empty">暂无执行预设</p>';
   }
 
-  async function load(hostingData) {
-    const [presets, hosting] = await Promise.all([api('/api/agents/presets'), hostingData || api('/api/hosting')]);
-    items = presets.items;
+  // A missing choice is visible but cannot be submitted. Renaming a preset
+  // must not move a saved task to a different model, Agent or reasoning level.
+  function restore(field, value) {
+    const available = !value || [...field.options].some(option=>option.value === value);
+    if (!available) {
+      const previous = new Option(`${value} · ${t('不在当前列表')}`,value);
+      previous.dataset.noI18n = '';
+      previous.disabled = true;
+      field.prepend(previous);
+    }
+    field.value = value;
+    field.title = field.selectedOptions[0]?.label || '';
+    return available;
+  }
+
+  function showInstances(selected) {
+    fields.instance.replaceChildren(...instances.map(item=>{
+      const label = item.host_id === 'local' ? item.name : `${item.name} · ${item.host_id}`;
+      const option = new Option(label,item.id);
+      option.dataset.noI18n = '';
+      return option;
+    }));
+    restore(fields.instance, selected);
+  }
+
+  async function load(hosting) {
     instances = hosting.agents.filter(item => item.enabled && ['builtin','codex','antigravity'].includes(item.backend));
-    draw();
+    if (!form.hidden) {
+      const selected = fields.instance.value;
+      showInstances(selected);
+      if (!instances.some(item=>item.id===selected)) void models();
+    }
+    if (loaded || pending) return;
+    lock(true);
+    try {
+      items = (await api('/api/agents/presets')).items;
+      loaded = true;
+      draw();
+    } catch (error) {
+      notice.textContent = error.message;
+    } finally {
+      lock(false);
+    }
   }
 
   function efforts(selected = '') {
@@ -33,29 +85,33 @@ export function createTaskAgentSettings(api) {
       const id = typeof item === 'string' ? item : item.id;
       return `<option value="${esc(id)}">${esc(t(effortLabel(id)))}</option>`;
     }).join('');
-    fields.effort.value = [...fields.effort.options].some(option => option.value === selected) ? selected : '';
+    restore(fields.effort,selected);
   }
 
   async function models(model = '', effort = '') {
-    const generation = ++requestVersion;
+    catalogRequest?.abort();
+    const request = catalogRequest = new AbortController();
     catalog = [];
     fields.model.replaceChildren();
     efforts();
     save.disabled = true;
-    if (!fields.instance.value) return;
+    if (!instances.some(item=>item.id===fields.instance.value)) {
+      notice.textContent = t('请先添加或启用该 Agent。');
+      return;
+    }
     notice.textContent = t('正在读取模型…');
     try {
-      const response = await api(`/api/hosting/agents/${encodeURIComponent(fields.instance.value)}/models`);
-      if (generation !== requestVersion) return;
+      const response = await api(`/api/hosting/agents/${encodeURIComponent(fields.instance.value)}/models`,{signal:request.signal});
+      if (request.signal.aborted) return;
       if (!response.authenticated || !response.models?.length) throw Error(response.message || t('请先连接 Agent 并完成登录。'));
       catalog = response.models;
       fields.model.innerHTML = catalog.map(item => `<option data-no-i18n value="${esc(item.id)}">${esc(item.name || item.id)}</option>`).join('');
-      fields.model.value = catalog.find(item => item.id === model)?.id || catalog.find(item => item.default)?.id || catalog[0].id;
+      restore(fields.model, model || catalog.find(item=>item.default)?.id || catalog[0].id);
       efforts(effort);
-      save.disabled = false;
-      notice.textContent = '';
+      lock(false);
+      notice.textContent = save.disabled ? t('此实例未提供所选模型或推理强度。') : '';
     } catch (error) {
-      if (generation === requestVersion) notice.textContent = error.message;
+      if (!request.signal.aborted) notice.textContent = error.message;
     }
   }
 
@@ -64,8 +120,9 @@ export function createTaskAgentSettings(api) {
     form.hidden = false;
     fields.name.value = item?.name || '';
     fields.instructions.value = item?.instructions || '';
-    fields.instance.innerHTML = instances.map(instance => `<option data-no-i18n value="${esc(instance.id)}">${esc(instance.name)}${instance.host_id === 'local' ? '' : ` · ${esc(instance.host_id)}`}</option>`).join('');
-    fields.instance.value = item ? item.instance_id : instances[0]?.id || '';
+    save.textContent = t(item && !item.enabled ? '启用并保存' : '保存');
+    showInstances(item ? item.instance_id : instances[0]?.id || '');
+    lock(false);
     fields.name.focus();
     void models(item?.model, item?.effort);
   }
@@ -76,27 +133,48 @@ export function createTaskAgentSettings(api) {
     draw();
   }
 
-  section.querySelector('[data-add-preset]').onclick = async () => {
-    try {await load(); edit();} catch (error) {notice.textContent = error.message;}
+  add.onclick = () => {
+    if (!instances.length) {notice.textContent = t('请先添加或启用该 Agent。'); return;}
+    edit();
   };
   rows.onclick = async event => {
     const button = event.target.closest('button');
     const item = items.find(row => row.id === (button?.dataset.editPreset || button?.dataset.disablePreset));
     if (!item) return;
     if (button.dataset.editPreset) return edit(item);
-    const {id, version, provider, destination, ...body} = item;
-    button.disabled = true;
-    try {await persist(id, {...body,enabled:false});} catch (error) {notice.textContent = error.message;}
-    finally {button.disabled = false;}
+    const {id, name, backend, instance_id, model, effort, instructions} = item;
+    const body = {name, backend, instance_id, model, effort, instructions, enabled:false};
+    lock(true);
+    try {await persist(id, body);} catch (error) {notice.textContent = error.message;}
+    finally {lock(false);}
   };
-  fields.instance.onchange = () => models();
-  fields.model.onchange = () => efforts();
-  form.querySelector('[data-cancel-preset]').onclick = () => {requestVersion++; form.hidden = true; notice.textContent = '';};
+  fields.instance.onchange = () => {
+    fields.instance.title = fields.instance.selectedOptions[0]?.label || '';
+    void models();
+  };
+  fields.model.onchange = () => {
+    fields.model.title = fields.model.selectedOptions[0]?.label || '';
+    efforts();
+    lock(false);
+    notice.textContent = '';
+  };
+  fields.effort.onchange = () => {
+    fields.effort.title = fields.effort.selectedOptions[0]?.label || '';
+    lock(false);
+    if (!save.disabled) notice.textContent = '';
+  };
+  form.querySelector('[data-cancel-preset]').onclick = () => {
+    catalogRequest?.abort();
+    form.hidden = true;
+    lock(false);
+    notice.textContent = '';
+    add.focus();
+  };
   form.onsubmit = async event => {
     event.preventDefault();
     const instance = instances.find(item => item.id === fields.instance.value);
     if (!instance || save.disabled) return;
-    save.disabled = true;
+    lock(true);
     try {
       await persist(editing?.id || crypto.randomUUID(), {
         name:fields.name.value,backend:instance.backend,instance_id:instance.id,
@@ -104,10 +182,14 @@ export function createTaskAgentSettings(api) {
       });
       form.hidden = true;
       notice.textContent = t('已保存执行预设');
-      section.querySelector('[data-add-preset]').focus();
     } catch (error) {notice.textContent = error.message;}
-    finally {save.disabled = false;}
+    finally {
+      lock(false);
+      if (form.hidden) add.focus();
+    }
   };
-  window.addEventListener('languagechange', () => { if (rows.firstChild) draw(); });
-  return {load:hosting => load(hosting).catch(error => {notice.textContent = error.message;})};
+  window.addEventListener('languagechange', () => {
+    if (loaded) {draw(); lock(pending);}
+  });
+  return {load};
 }

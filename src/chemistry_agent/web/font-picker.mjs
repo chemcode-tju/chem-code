@@ -4,6 +4,8 @@ import { fileIcon } from "./file-actions.mjs";
 const $ = id => document.getElementById(id);
 const defaults = { uiFont:"系统默认", chatFont:"跟随界面", codeFont:"等宽默认" };
 const fallback = { uiFont:"var(--system-ui-fonts)", chatFont:"var(--font-ui)", codeFont:"var(--system-code-fonts)" };
+const sampleSize = { uiFont:"var(--font-size-ui)", chatFont:"var(--reading-size)", codeFont:"var(--terminal-font-size)" };
+const fontFamily = (key, name) => (name ? '"' + name + '", ' : "") + fallback[key];
 const common = [
   "PingFang SC","Songti SC","Kaiti SC","Hiragino Sans GB","STHeiti","Microsoft YaHei",
   "Noto Sans CJK SC","Noto Serif CJK SC","Source Han Sans SC","Source Han Serif SC","SimSun",
@@ -40,8 +42,9 @@ export function initFontPicker({theme,save}) {
   const dialog = $("font-catalog"), list = $("font-choices"), query = $("font-query");
   const size = $("terminal-font-size"), advice = $("font-advice"), apply = $("font-apply");
   const buttons = [...document.querySelectorAll("#font-settings [data-font]")];
+  const preview = $("font-sample");
   const probe = fontProbe();
-  let selected, current, catalogue, rows = [];
+  let selected, current, catalogue, rows = [], opening = 0;
   for (let px = 11; px <= 24; px++) size.add(new Option(px + " px", String(px)));
 
   async function installed() {
@@ -72,9 +75,16 @@ export function initFontPicker({theme,save}) {
     size.value = String(settings.terminalSize);
     $("font-reset").disabled = !buttons.some(button=>settings[button.dataset.font]);
   }
+  // Preview in the picker only. Cancel, Escape and failed searches leave the
+  // workspace, other open windows and their saved font preferences untouched.
+  function previewFont(value) {
+    preview.style.fontFamily = fontFamily(current, value);
+    preview.style.fontSize = sampleSize[current];
+  }
   function select(value) {
     selected = value;
     apply.disabled = value === undefined;
+    previewFont(value ?? theme.read()[current]);
     for (const row of list.children) {
       row.setAttribute("aria-pressed", String(row.dataset.family === value));
       row.tabIndex = row.dataset.family === value ? 0 : -1;
@@ -102,7 +112,7 @@ export function initFontPicker({theme,save}) {
       node.title = family && family !== label ? label + " · " + family : label;
       const sample = node.querySelector("small");
       sample.textContent = current === "codeFont" ? "01 Il  Wm  0.18 eV" : "化学 · Cu(111)";
-      sample.style.fontFamily = (family ? '"' + family + '", ' : "") + fallback[current];
+      sample.style.fontFamily = fontFamily(current, family);
       node.addEventListener("click",()=>select(family));
       node.addEventListener("dblclick",()=>apply.click());
       return node;
@@ -114,9 +124,12 @@ export function initFontPicker({theme,save}) {
   }
 
   for (const button of buttons) button.addEventListener("click", async () => {
+    const generation = ++opening;
     current = button.dataset.font;
     selected = theme.read()[current];
     $("font-catalog-title").textContent = $(button.getAttribute("aria-labelledby").split(" ")[0]).textContent;
+    previewFont(selected);
+    rows = [];
     query.value = "";
     list.replaceChildren();
     apply.disabled = true;
@@ -125,7 +138,7 @@ export function initFontPicker({theme,save}) {
     query.focus();
     catalogue ??= installed();
     const all = await catalogue;
-    if (!dialog.open) return;
+    if (!dialog.open || generation !== opening) return;
     rows = current === "codeFont" ? all.filter(item=>probe(item.family).mono) : all.slice();
     if (selected && !rows.some(item=>item.family === selected)) rows.unshift({family:selected,label:selected});
     draw();
@@ -150,7 +163,9 @@ export function initFontPicker({theme,save}) {
     const count = list.childElementCount;
     if (!count) return;
     event.preventDefault();
-    let index = [...list.children].indexOf(event.target);
+    let index = event.target === query
+      ? [...list.children].findIndex(row => row.getAttribute("aria-pressed") === "true")
+      : [...list.children].indexOf(event.target);
     if (event.key === "Home") index = 0;
     else if (event.key === "End") index = count - 1;
     else if (index === -1) index = event.key === "ArrowUp" ? count - 1 : 0;

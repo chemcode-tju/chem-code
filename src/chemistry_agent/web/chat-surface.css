@@ -1,5 +1,14 @@
+/* Keep transcript, project actions and draft aligned as the side panes resize. */
+.chat-workspace {
+  --thread-width:var(--reading-measure);
+  --thread-gutter:clamp(14px,2.4cqw,32px);
+}
+.content-frame {
+  width:min(100%,calc(100cqw - 2 * var(--thread-gutter)),var(--thread-width));
+  min-height:100%;margin-inline:auto;
+}
+
 /* Message actions follow the answer and every attached result/file. */
-.answer-output {padding-inline-end:0;}
 .capacity-notice {font:400 var(--font-size-ui)/1.6 var(--font-ui);color:var(--text);margin-block:6px;}
 .capacity-notice summary {
   display:flex;align-items:flex-start;gap:8px;width:fit-content;max-width:100%;
@@ -22,19 +31,37 @@
   max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;
   background:var(--panel);font-size:var(--font-size-secondary);padding:10px;border-radius:var(--radius-control);
 }
-.message-actions {display:flex;align-items:center;gap:4px;margin:6px 0 0 -6px;}
-.message-actions>.copy-action,.answer-output>.copy-action {position:static;inset:auto;display:grid;place-items:center;}
-.message-actions>.copy-action,.message-actions>.project-collect,.message-actions>:is(.branch-action,.tool-action),.answer-output>.copy-action {
-  margin:0;width:30px;height:30px;padding:0;border-radius:var(--radius-control);color:var(--muted);
+.message-actions {
+  display:flex;align-items:center;gap:0;margin:5px 0 0 -7px;
+  color:var(--secondary-ink);
 }
-.answer-output>.copy-action {margin-top:6px;}
-.message-actions .icon,.answer-output>.copy-action .icon {width:16px;height:16px;}
+.message-actions>:is(.copy-action,.tool-action),.answer-output>.copy-action {
+  display:grid;place-items:center;position:static;inset:auto;border:0;
+  background:transparent;color:var(--secondary-ink);padding:0;
+  width:29px;height:29px;margin:0;border-radius:var(--radius-control);
+}
+.message-actions .icon,.answer-output>.copy-action .icon {width:var(--icon-size);height:var(--icon-size);}
+.message-actions .tool-action:is(:hover,:focus-visible,[aria-expanded=true]),
+.message-actions .copy-action:is(:hover,:focus-visible),.answer-output>.copy-action:is(:hover,:focus-visible) {
+  color:var(--text);background:var(--hover);
+}
+.answer-output>.copy-action {margin-block-start:6px;}
+#chat-panel:not(:has(#project-context:not([hidden]))) [data-project-only] [data-answer-more],
+.answer-menu .agent-menu-title {display:none;}
+.message-actions[data-marked] [data-answer-more] {position:relative;}
+.message-actions[data-marked] [data-answer-more]::after {
+  content:"";position:absolute;inset-block-start:4px;inset-inline-end:4px;
+  width:5px;height:5px;border-radius:50%;background:var(--accent);
+}
+@media (hover:hover) and (pointer:fine) {
+  .turn:not(:last-of-type,:hover,:focus-within,:has([aria-expanded=true])) .message-actions[data-answer-index] {
+    opacity:0;transition:opacity var(--motion-fast);
+  }
+}
 @media (pointer:coarse) {
-  .message-actions>.copy-action,.message-actions>.project-collect,.message-actions>:is(.branch-action,.tool-action),.answer-output>.copy-action {width:44px;height:44px;}
-  .message-actions {margin-inline-start:-10px;gap:0;}
+  .message-actions>:is(.copy-action,.tool-action),.answer-output>.copy-action {width:44px;height:44px;}
+  .message-actions {margin-inline-start:-12px;}
 }
-.message-actions>:is(.branch-action,.tool-action) {display:grid;place-items:center;border:0;background:transparent;}
-.message-actions>:is(.branch-action,.tool-action):is(:hover,:focus-visible) {color:var(--text);background:var(--hover);}
 .turn .located-message {
   border-radius:var(--radius-control);outline:2px solid var(--accent-edge);outline-offset:5px;
 }

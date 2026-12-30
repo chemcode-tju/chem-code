@@ -28,21 +28,26 @@ try {
     assert.deepEqual(bad,[],name);
   };
   const dialog='#chat-branch', title='#branch-name', submit='#chat-branch [type=submit]';
-  const at=i=>'[data-chat-branch="'+i+'"]';
+  const at=i=>'[data-answer-index="'+i+'"] [data-answer-more]';
+  async function branchAt(i, icon=false) {
+    await click(at(i));
+    const action=el('.answer-menu').getByRole('menuitem',{name:/从这里分支|Branch from here/});
+    await (icon?action.locator('.icon').first():action).click();
+  }
   const lang=language=>page.evaluate(async value=>(await import('/assets/i18n.mjs')).setLanguage(value),language);
   const first=()=>page.evaluate(()=>localStorage.getItem('chemistry.session'));
   const draft='原对话草稿，保留该行';
   try {
     await page.goto(site+'/?session='+source);
     await visible(at(1));
-    assert.equal(await el('.branch-action:visible').count(),3);
+    assert.equal(await el('[data-answer-more]:visible').count(),3);
     await el('#message-input').fill(draft);
     const previewResponse=holdResponse('/sessions/'+source+'/branches/preview');
-    await click(at(0));
+    await branchAt(0);
     await previewResponse.ready;
     await page.keyboard.press('Escape');
     previewResponse.release();
-    await click(at(1)+' svg');
+    await branchAt(1,true);
     await visible(title);
     const preview=writes.at(-1);
     assert.equal(preview.path,'/sessions/'+source+'/branches/preview');
@@ -61,7 +66,7 @@ try {
     for (const language of ['zh-CN','en']) {
       await lang(language);
       await page.emulateMedia({colorScheme:language==='en'?'dark':'light'});
-      await click(at(1));
+      await branchAt(1);
       await visible(title);
       for (const width of [1440,768,390]) {
         await page.setViewportSize({width,height:width===390?844:900});
@@ -70,7 +75,7 @@ try {
       await click('#chat-branch header [data-branch-close]');
     }
     await lang('zh-CN');
-    await click(at(1));
+    await branchAt(1);
     await visible(title);
     const branchTitle='改用独立验证集';
     await el(title).fill(branchTitle);
@@ -96,7 +101,7 @@ try {
     assert.deepEqual((await rpc('_calls')).json,[]);
     assert.equal(await el('#conversation-title').textContent(),branchTitle);
     assert.equal(await el('#message-input').inputValue(),'');
-    assert.equal(await el('.branch-action:visible').count(),2);
+    assert.equal(await el('[data-answer-more]:visible').count(),2);
     assert.doesNotMatch(await el('#conversation').textContent(),/HIDDEN_|后续提问/);
     const branch=await first();
     assert.notEqual(branch,source);
@@ -108,7 +113,7 @@ try {
     assert.equal(await first(),source);
     assert.equal(await el('#message-input').inputValue(),draft);
     await visible('.branch-links [data-branch-family]');
-    await click(at(0));
+    await branchAt(0);
     await visible(title);
     await el(title).fill('另一种划分');
     await click(submit);
@@ -118,7 +123,7 @@ try {
     await visible('.branch-family');
     await shot('family');
     await click(`.branch-family [data-branch-go="${branch}"]`);
-    await visible('[data-chat-branch="1"]');
+    await visible(at(1));
     assert.equal(await first(),branch);
     assert.deepEqual((await rpc('_calls')).json,[]);
     await el('#message-input').fill('继续分析覆盖度');
@@ -133,7 +138,7 @@ try {
     assert.doesNotMatch(calls[0].join(''),/HIDDEN_|后续提问/);
     await shot('continued');
     const confirmed=holdResponse('/sessions/'+branch+'/branches');
-    await click(at(2));
+    await branchAt(2);
     await visible(title);
     await el(title).fill('创建后留在这里');
     await click(submit);

@@ -9,7 +9,22 @@ const labels = new Map(Object.entries({
 const needsAttention = status => ['waiting', 'failed', 'uncertain'].includes(status);
 const inFlight = status => status === 'queued' || status === 'running';
 const statusLabel = status => t(labels.get(status) || '状态未知');
-const threadLabel = thread => thread.pending_approval ? t('待审批') : statusLabel(thread.status);
+export const threadLabel = thread => thread.pending_approval ? t('待审批') : statusLabel(thread.status);
+
+/** These states describe a conversation turn, never the status of its Slurm job. */
+export function threadGroup(thread) {
+  if (thread.pending_approval || needsAttention(thread.status)) return "attention";
+  if (inFlight(thread.status)) return "active";
+  if (thread.status === "completed") return "reported";
+  return "idle";
+}
+
+/** Only the list projection participates in refresh detection, never the task body. */
+export function projectSnapshot(project) {
+  return JSON.stringify([project.revision, project.name, project.lead_id,
+    project.threads?.map(item => [item.id, item.status, item.updated_at, item.pending_approval,
+      item.host_id, item.instance_id, item.model, item.compute_host])]);
+}
 
 export function hostLabel(id, hosts = []) {
   return id === 'local' ? t('本机') : hosts.find(host => host.id === id)?.name || id;
@@ -17,12 +32,13 @@ export function hostLabel(id, hosts = []) {
 
 /** Navigation keeps the chat's saved title untouched, including after a project is removed. */
 export function projectChats(project) {
-  const threads = new Map((project.threads || []).map(item => [item.id, item]));
-  const ordinary = project.sessions.filter(item => item.id !== project.lead_id && !threads.has(item.id));
   if (!project.lead_id) return project.sessions;
+  const threads = new Map((project.threads || []).map(item => [item.id, item]));
+  const lead = project.sessions.find(item => item.id === project.lead_id);
+  const ordinary = project.sessions.filter(item => item.id !== project.lead_id && !threads.has(item.id));
   return [
-    {id: project.lead_id, title: t('主对话'), role: 'lead'},
-    ...Array.from(threads.values(), item => ({id: item.id, title: item.title, role: 'thread'})),
+    {...lead, id: project.lead_id, title: t('主对话'), role: 'lead'},
+    ...Array.from(threads.values(), item => ({...item, role: 'thread'})),
     ...ordinary,
   ];
 }
@@ -31,9 +47,9 @@ export function projectActivity(project, sessionId) {
   const threads = project.threads || [];
   const current = threads.find(item => item.id === sessionId);
   if (current) return threadLabel(current);
-  const active = threads.filter(item => inFlight(item.status)).length;
-  const attention = threads.filter(item => needsAttention(item.status)).length;
-  if (!active && !attention) return threads.length ? t(`${threads.length} 个子任务`) : t('项目概览');
+  const active = threads.filter(item => threadGroup(item) === "active").length;
+  const attention = threads.filter(item => threadGroup(item) === "attention").length;
+  if (!active && !attention) return threads.length ? t(`${threads.length} 个子任务`) : '';
   return [
     attention && t(`${attention} 项需处理`),
     active && t(`${active} 项进行中`),
@@ -141,7 +157,8 @@ export function threadRow(thread, inventory) {
   const id = esc(thread.id);
   const name = esc(thread.title);
   const pending = inFlight(thread.status) || thread.pending_approval;
-  const category = needsAttention(thread.status) || thread.pending_approval ? 'attention' : pending ? 'active' : 'other';
+  const group = threadGroup(thread);
+  const category = ['attention', 'active'].includes(group) ? group : 'other';
   const reportTitle = pending ? t('上一轮回报') : t('最近回报');
   const report = thread.summary ? `<h4>${reportTitle}
     ${thread.report_status ? `<span>${statusLabel(thread.report_status)}</span>` : ''}

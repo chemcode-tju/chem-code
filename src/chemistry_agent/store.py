@@ -333,16 +333,25 @@ class Store:
         return {"id": session_id, "title": title, "created_at": now, "updated_at": now}
 
     async def list_sessions(
-        self, limit: int, offset: int, owner_id: str | None = None
+        self,
+        limit: int,
+        offset: int,
+        owner_id: str | None = None,
+        *,
+        ids: list[str] | None = None,
     ) -> list[dict[str, Any]]:
+        """Resolve older pins by ID without reading message histories or changing pagination."""
+        if ids == []:
+            return []
+        selected = f"AND id IN ({','.join('?' for _ in ids)}) " if ids else ""
         async with (
             self.lock,
             self.db.execute(
                 "SELECT id, COALESCE(summary_title,title) title, created_at, updated_at, "
                 "(summary_title IS NOT NULL AND summary_ready=0) title_pending FROM sessions "
                 "WHERE owner_id IS ? AND id NOT IN (SELECT session_id FROM task_agent_sessions) "
-                "ORDER BY updated_at DESC, id LIMIT ? OFFSET ?",
-                (owner_id, limit, offset),
+                f"{selected}ORDER BY updated_at DESC, id LIMIT ? OFFSET ?",
+                (owner_id, *(ids or []), limit, offset),
             ) as cursor,
         ):
             return [dict(row) for row in await cursor.fetchall()]

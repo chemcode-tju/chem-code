@@ -2,6 +2,11 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 
+export async function manageSubtasks(page) {
+  await page.click('#project-open');
+  await page.locator('.project-menu').getByRole('menuitem',{name:/管理子任务|Manage subtasks/}).click();
+}
+
 function gate() {
   let release;
   const wait = new Promise(resolve=>{release = resolve;});
@@ -197,9 +202,14 @@ const cases = {
     await page.keyboard.press('Escape');
     await click('#permission-picker');
     await click('.permission-menu [data-row="0"]');
+    assert.equal(await page.isVisible('#location-choices'),false);
+    await click('#chat-summary-toggle');
+    await click('#summary-adjust');
     await click('#monitor-picker');
     await page.getByRole('menuitemradio',{name:'nd2'}).click();
     await page.waitForSelector('#monitor-picker:enabled');
+    await click('#summary-close');
+    assert.equal(await page.isVisible('#location-choices'),false);
     assert.equal(saves.length,3);
     assert.equal(saves[0].refresh_instance,true);
     assert.equal(saves[1].permission,'user');
@@ -292,7 +302,7 @@ const cases = {
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
     await page.waitForSelector('#retry-message',{state:'hidden'});
     assert.equal(await input.inputValue(),'A later question');
-    assert.deepEqual(await page.locator('#attachment-list a[download]').allTextContents(),['Next.txt']);
+    assert.deepEqual(await page.locator('#attachment-list a.file-open[download]').allTextContents(),['Next.txt']);
   },
 
   async consecutiveSends({page,click,lead,route,reply,input}) {
@@ -371,7 +381,7 @@ const cases = {
       assert.deepEqual(retry.request().postDataJSON(),{...body,request_id:item.id});
       assert.equal(await saved(),draft);
       assert.equal(await input.inputValue(),'Do not replace this draft');
-      assert.equal(await page.innerText('#attachment-list a[download]'),'Next-draft.txt');
+      assert.equal(await page.innerText('#attachment-list a.file-open[download]'),'Next-draft.txt');
     }
     // The server can fail again before the first poll with exactly the same
     // error and timestamp. Its receipt must replace the optimistic queued row.
@@ -404,7 +414,7 @@ const cases = {
       return next();
     });
     try {
-      await click('#project-open');
+      await manageSubtasks(page);
       await click('#project-memory-edit');
       await page.fill('#project-memory','Original draft');
       await click('#project-memory-save');
@@ -435,9 +445,9 @@ const cases = {
       return reply(request,info);
     });
     await other.goto(`${origin}/?session=${info.lead_id}&project_window=1`);
-    await other.click('#project-open');
+    await manageSubtasks(other);
     await page.bringToFront();
-    await click('#project-open');
+    await manageSubtasks(page);
     await click('#project-memory-edit');
     async function editElsewhere(text) {
       await other.click('#project-memory-edit');
@@ -465,7 +475,7 @@ const cases = {
     const peerMessage = {id:randomUUID(),from_session_id:peer,to_thread_id:lead,message:'Check water'};
     let items = [peerMessage];
     await route(inbox,request=>reply(request,{items}));
-    await click('#project-open');
+    await manageSubtasks(page);
     await click('#project-inbox');
     await page.setViewportSize({width:390,height:800});
     await page.evaluate(()=>{document.documentElement.dataset.theme = 'dark';});
@@ -499,7 +509,7 @@ const cases = {
       }
       return offline ? reply(request,{error:{message:'Offline after sending'}},503) : reply(request,{items:[]});
     });
-    await click('#project-open');
+    await manageSubtasks(page);
     await click('#project-inbox');
     await page.check('#project-message-wake');
     await page.fill('#project-message','Follow-up one');

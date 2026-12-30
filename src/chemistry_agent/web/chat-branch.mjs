@@ -129,18 +129,17 @@ export function createChatBranches({api,state,toast,open,refresh,focus,locked}) 
     root.querySelectorAll('.branch-links').forEach(node=>node.remove());
   }
 
-  function controls() {
-    const map=new Map();
-    for (const button of root.querySelectorAll('[data-chat-branch]')) {
-      const turn=state.turns[Number(button.dataset.chatBranch)];
-      button.hidden=!state.health?.chat_branches || !canBranch(turn);
-      if (!button.hidden) map.set(turn.answerThrough,button);
+  function branchFooters() {
+    const footers = new Map();
+    for (const footer of root.querySelectorAll('[data-answer-index]')) {
+      const turn = state.turns[Number(footer.dataset.answerIndex)];
+      if (canBranch(turn)) footers.set(turn.answerThrough, footer);
     }
-    return map;
+    return footers;
   }
 
   function links() {
-    const map=controls();
+    const map=branchFooters();
     const rows=new Map();
     const group=through=>{
       if (!rows.has(through)) rows.set(through,[]);
@@ -160,7 +159,7 @@ export function createChatBranches({api,state,toast,open,refresh,focus,locked}) 
     const scroll=document.getElementById('chat-scroll');
     const pinned=scroll && scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<48;
     for (const [through,actions] of rows) {
-      const footer=map.get(through)?.closest('.message-actions');
+      const footer=map.get(through);
       if (!footer || footer.nextElementSibling?.classList.contains('branch-links')) continue;
       footer.insertAdjacentHTML('afterend',`<nav class="branch-links" aria-label="${label('对话分支')}">${actions.join('')}</nav>`);
     }
@@ -175,11 +174,10 @@ export function createChatBranches({api,state,toast,open,refresh,focus,locked}) 
     }
     if (!scope || state.loading || state.recovering || !state.health?.chat_branches) {
       root.querySelectorAll('.branch-links').forEach(node=>node.remove());
-      controls();
       return;
     }
     if (family) return links();
-    if (!controls().size || loading) return;
+    if (loading || !state.turns.some(canBranch)) return;
     const controller=loading=new AbortController();
     api(route(state.sessionId),{signal:controller.signal}).then(result=>{
       if (key!==current() || loading!==controller || !result) return;
@@ -296,7 +294,6 @@ export function createChatBranches({api,state,toast,open,refresh,focus,locked}) 
   root.addEventListener('click',event=>{
     const button=event.target.closest('button');
     if (!button || button.hidden || !state.health?.chat_branches || scope!==current()) return;
-    if (button.hasAttribute('data-chat-branch')) void preview(state.turns[Number(button.dataset.chatBranch)]);
     if (button.hasAttribute('data-branch-go')) void navigate(button.dataset.branchGo);
     if (button.hasAttribute('data-branch-family') && family) {
       dialog.innerHTML=familyRows(family);
@@ -318,5 +315,8 @@ export function createChatBranches({api,state,toast,open,refresh,focus,locked}) 
   });
   dialog.addEventListener('close',()=>{if (!dialog.open) clearDialog();});
 
-  return {render,reset};
+  return {
+    render, reset, preview,
+    available:turn=>Boolean(scope && scope===current() && state.health?.chat_branches && canBranch(turn)),
+  };
 }

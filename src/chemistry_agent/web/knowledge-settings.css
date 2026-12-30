@@ -1,36 +1,23 @@
-.knowledge-panel .agent-fields { display: grid; gap: 12px; }
 .plugin-state { flex:none; color:var(--muted); font-size:var(--font-size-secondary); }
 #knowledge-notice:not(:empty) { margin-top:16px; }
-.knowledge-panel .agent-fields { padding-top: 16px; }
-.knowledge-panel .agent-fields label.checkbox { display: flex; align-items: center; gap: 8px; }
-.knowledge-panel .agent-fields label.checkbox input { flex: none; }
-.knowledge-panel .agent-identity { min-width: 0; }
-.knowledge-panel .agent-fields > label { margin: 0; }
-.knowledge-panel .agent-fields input { min-width: 0; width: 100%; }
-.knowledge-panel label.checkbox input { width: auto; }
 .knowledge-panel .plugin-source { overflow-wrap: anywhere; font-size: var(--font-size-secondary); color: var(--muted); }
-.knowledge-panel .config-editor > summary {display:flex;align-items:center;gap:8px;cursor:pointer;}
-.knowledge-panel .config-editor > summary::after {content:"";width:14px;height:14px;flex:none;margin-left:auto;background:currentColor;mask:var(--icon-chevron) center/contain no-repeat;color:var(--muted);}
-.knowledge-panel .config-editor[open] > summary::after {transform:rotate(90deg);}
+/* Reuse the row inset for both the disclosure and its fields. */
+.config-editor {min-width:0;}
+.config-editor > summary {
+  display:flex;align-items:center;gap:8px;min-height:max(40px,var(--button-size));
+  padding:var(--settings-row-padding);cursor:pointer;font:400 var(--font-size-ui)/20px var(--font-ui);
+  overflow-wrap:anywhere;
+}
+.config-editor > summary::after {
+  content:"";width:var(--icon-inline);height:var(--icon-inline);flex:none;margin-inline-start:auto;
+  background:currentColor;mask:var(--icon-chevron) center/contain no-repeat;color:var(--secondary-ink);
+}
+.config-editor[open] > summary::after {transform:rotate(90deg);}
+.config-editor > label {display:block;margin:12px 0 6px;font-size:var(--font-size-ui);}
+.config-editor > input {width:100%;}
+.config-editor > button {margin-top:10px;}
+.config-editor > p,.skill-preview {margin:0;padding:var(--settings-row-padding);font-size:var(--font-size-secondary);}
 .skill-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow: auto; font-size: var(--font-size-secondary); }
-.runtime-location {display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;margin-bottom:4px;font-size:var(--font-size-ui);}
-.runtime-location strong {overflow-wrap:anywhere;}
-.runtime-summary p {font-size:var(--font-size-ui);line-height:1.6;margin:4px 0;}
-.runtime-summary details {margin-top:8px;color:var(--muted);font-size:var(--font-size-secondary);}
-.runtime-summary summary {min-height:34px;}
-.node-editor {display:grid;gap:8px;margin-top:16px;padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel);}
-.node-editor[hidden] {display:none;}
-.node-editor h3 {margin:0 0 8px;}
-.node-editor label {margin:8px 0 0;font-size:var(--font-size-ui);}
-.node-editor :is(input:not([type=checkbox]),select) {width:100%;min-width:0;}
-.node-editor .checkbox {display:flex;align-items:center;gap:8px;}
-.node-editor .checkbox input {width:auto;}
-.node-editor .actions {margin-top:12px;}
-#node-runner-fields,#node-ssh-fields {display:grid;gap:8px;}
-#node-runner-fields[hidden],#node-ssh-fields[hidden] {display:none;}
-.node-removal {padding:12px;margin-top:12px;border-top:1px solid var(--border);font-size:var(--font-size-ui);}
-#node-editor-home:not(:has(> .node-editor:not([hidden]))) { display:none; }
-#node-editor-home > .node-editor { margin-top:0; }
 #mcp-notice.error {color:var(--danger);}
 .mcp-fields {padding:16px;display:grid;gap:12px;}
 .mcp-fields > label {margin:0;}
@@ -42,6 +29,3 @@
 #mcp-config {margin:0;max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:var(--font-size-secondary)/1.6 var(--font-code);user-select:all;}
 #mcp-notice {margin:0;color:var(--muted);font-size:var(--font-size-secondary);}
 #mcp-notice:empty {display:none;}
-@media(max-width:420px) {
-  .node-editor {padding:12px;}
-}

@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {existsSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {projectRaceTests} from './project-browser-races.mjs';
+import {manageSubtasks,projectRaceTests} from './project-browser-races.mjs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 const web = new URL('../src/chemistry_agent/web/',import.meta.url);
@@ -162,7 +162,14 @@ try {
   await focus();
   await visible('#project-open');
   assert.equal(await el('[data-session]').first().getAttribute('data-session'),lead);
+  assert.ok(await el('#location-choices').isHidden());
+  await click('#chat-summary-toggle');
+  await visible('#summary-values');
+  await click('#summary-adjust');
   assert.equal(await el('#composer-folder').innerText(),'选择工作目录');
+  await page.keyboard.press('Escape');
+  await el('#chat-summary').waitFor({state:'hidden'});
+  assert.ok(await el('#location-choices').isHidden());
   assert.equal(await el('#conversation [data-plan-report]').count(),0);
   assert.equal(await el('#conversation article').count(),3);
   assert.equal(await el('#conversation pre').textContent(),'<b>0.046 eV/Å</b>');
@@ -287,6 +294,7 @@ try {
 
   // Another window enables the folder and then changes the coordinated project.
   await click(`[data-edit-project="${legacy.id}"]`);
+  await el('.project-menu').getByRole('menuitem',{name:'项目设置'}).click();
   await el('#project-name').fill('Local rename');
   Object.assign(legacy,{lead_id:randomUUID(),revision:1,instructions:'Shared instructions',memory:'Keep this'});
   legacy.sessions = [{id:legacy.lead_id,title:legacy.name}];
@@ -308,7 +316,7 @@ try {
   assert.equal(await el('#project-instructions').inputValue(),'Unpublished edit');
   await click('#project-close');
 
-  await click('#project-open');
+  await manageSubtasks(page);
   await click('#project-memory-edit');
   info.memory = 'Agent update';
   info.revision++;
@@ -331,7 +339,7 @@ try {
   assert.equal(info.instructions,'Cite references separately.');
   assert.ok(!('memory' in updates.at(-1)));
 
-  await click('#project-open');
+  await manageSubtasks(page);
   await visible('[data-stop-thread]');
   thread.request_id = randomUUID();
   confirm();

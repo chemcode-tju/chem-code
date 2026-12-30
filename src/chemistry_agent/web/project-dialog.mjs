@@ -1,5 +1,5 @@
 import {t} from './i18n.mjs';
-import {hostLabel, projectChats, projectContacts, threadRow, timeLabel} from './project-view.mjs';
+import {hostLabel, projectChats, projectContacts, projectSnapshot as snapshot, threadRow, timeLabel} from './project-view.mjs';
 import {createProjectLocations} from './project-location.mjs';
 import {createProjectMail} from './project-mail.mjs';
 import {fileIcon as icon} from './file-actions.mjs';
@@ -39,8 +39,7 @@ function drawThreads(threads, inventory) {
   const focus = document.activeElement;
   const row = focus.closest('[data-thread-id]')?.dataset.threadId;
   const selector = focus.matches('a, summary') ? focus.localName : focus.closest('footer') ? 'footer button' : 'header button';
-  list.innerHTML = threads.map(item => threadRow(item, inventory)).join('') ||
-    `<p class="project-hint">${t('可在主对话中安排分工，也可以直接新建子任务。')}</p>`;
+  list.innerHTML = threads.map(item => threadRow(item, inventory)).join('');
   const filters=$('project-thread-filters');
   const focusedFilter=filters.contains(focus);
   const attention=list.querySelectorAll('[data-thread-state="attention"]').length;
@@ -64,13 +63,6 @@ function drawThreads(threads, inventory) {
   $('project-dialog').scrollTop = scroll;
 }
 
-/** Skip irrelevant activity updates. The full project text stays out of the sidebar. */
-function snapshot(project) {
-  return JSON.stringify([project.revision, project.name, project.lead_id,
-    project.threads?.map(item => [item.id, item.status, item.updated_at, item.pending_approval,
-      item.host_id, item.instance_id, item.model, item.compute_host])]);
-}
-
 export function createProjectDialog({api, state, onSaved, refreshSessions, navigate, toast, materials, projects}) {
   const filters=document.createElement('div');
   filters.id='project-thread-filters';
@@ -82,7 +74,6 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
     if (target) selectThreads($('project-threads'),target.dataset.filter);
   };
   $('project-inbox').insertAdjacentHTML('afterbegin',icon('bell'));
-  $('project-materials-manager').querySelector('use').setAttribute('href','/assets/ui-icons.svg#i-folder-open');
   const dialog = $('project-dialog');
   const form = $('project-form');
   const existing = $('project-existing');
@@ -94,15 +85,33 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
   let edits = 0;
   dialog.addEventListener('input', event => {
     edits++;
-    if (['project-directory','project-host'].includes(event.target.id) &&
-        $('project-directory').hasAttribute('aria-invalid')) feedback();
+    if (event.target.id === 'project-directory') updateLocation();
+    const invalid = form.querySelector('[aria-invalid=true]');
+    if (invalid && (event.target === invalid ||
+        (event.target.id === 'project-host' && invalid.id === 'project-directory'))) feedback();
   });
+  $('project-host').addEventListener('change', updateLocation);
+  function updateLocation() {
+    const project = current?.project;
+    const {host_id, directory} = locations.fields();
+    $('project-location-note').hidden = !project?.lead_id ||
+      (host_id === (project.host_id || 'local') && directory === (project.directory || ''));
+    $('project-directory').title = directory || t('留空使用独立项目目录');
+  }
+
   const valid = view => current === view && state.accountVersion === view.account;
   const active = () => current && !current.saving && valid(current);
 
-  function feedback(message = '', retry = false) {
-    if (message === invalidDirectory) $('project-directory').setAttribute('aria-invalid', 'true');
-    else $('project-directory').removeAttribute('aria-invalid');
+  function feedback(message = '', retry = false, field = null) {
+    for (const input of form.querySelectorAll('[aria-invalid]')) {
+      input.removeAttribute('aria-invalid');
+      input.removeAttribute('aria-errormessage');
+    }
+    if (field) {
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-errormessage', 'project-error');
+      if (!field.disabled) field.focus();
+    }
     $('project-feedback').hidden = !message;
     $('project-error').textContent = t(message);
     $('project-retry').hidden = !retry;
@@ -153,7 +162,8 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
     if (current.mode !== 'overview') show('overview', '项目概览');
     $('project-heading').textContent = project.name;
     $('project-goal-preview').toggleAttribute('data-no-i18n', Boolean(project.goal));
-    $('project-goal-preview').textContent = project.goal || t('主对话会随研究进展整理目标。');
+    $('project-goal-preview').hidden = !project.goal;
+    $('project-goal-preview').textContent = project.goal || '';
     const host = hostLabel(project.host_id || 'local', locations.inventory.hosts);
     const location=$('project-location-preview');
     location.textContent=location.title=`${host} · ${project.directory || t('独立项目目录')}`;
@@ -180,7 +190,7 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
       detail.textContent = detail.title = [t(projectChats(item).length + ' 条对话'), recent].filter(Boolean).join(' · ');
       label.append(detail);
       button.type = 'button';
-      button.className = 'secondary';
+      button.className = 'quiet-button';
       button.dataset.useProject = item.id;
       button.textContent = t(item.lead_id ? '打开主对话' : '使用原项目');
       row.append(label, button);
@@ -190,7 +200,11 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
     if (rows.length !== existing.childElementCount ||
         rows.some((row, index) => !row.isEqualNode(existing.children[index]))) existing.replaceChildren(...rows);
     existing.hidden = !matches.length;
-    if (!current.id) $('project-save').textContent = t(matches.length ? '另建同名项目' : '创建并打开主对话');
+    if (!current.id) {
+      const submit = $('project-save');
+      submit.textContent = t(matches.length ? '另建同名项目' : '创建项目');
+      submit.title = t(matches.length ? '另建同名项目' : '创建并打开主对话');
+    }
   }
 
   function useExisting(event) {
@@ -224,7 +238,10 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
     const enabled = $('project-enable-row').hidden || $('project-enable').checked;
     $('project-fields').hidden = !enabled;
     suggestExisting();
-    if (current.id) $('project-save').textContent = t(enabled && !current.project.lead_id ? '启用并打开主对话' : '保存');
+    if (current.id) {
+      const submit = $('project-save');
+      submit.textContent = submit.title = t(enabled && !current.project.lead_id ? '启用并打开主对话' : '保存');
+    }
   }
 
   function settings({enable = false} = {}) {
@@ -236,7 +253,8 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
     $('project-enable').checked = enable;
     locations.configure(project);
     $('project-position').hidden = Boolean(state.auth.enabled);
-    $('project-review-row').hidden = $('project-location-note').hidden = !project?.lead_id;
+    $('project-review-row').hidden = !project?.lead_id;
+    updateLocation();
     $('project-instructions-row').hidden = !project?.lead_id;
     $('project-instructions').value = project?.instructions || '';
     $('project-review').checked = project?.auto_review ?? true;
@@ -295,7 +313,16 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
       view.project = project;
       view.snapshot = snapshot(project);
       if (!project.lead_id || mode === 'settings') settings({enable:mode === 'activate'});
+      else if (mode === 'task' && view.threadId) {
+        const thread = project.threads.find(item => item.id === view.threadId);
+        if (thread && !thread.pending_approval && !['running','queued'].includes(thread.status)) delegate(thread);
+        else { overview(); feedback('子任务状态已更新，请在列表中核对。'); }
+      }
       else if (mode === 'task') delegate();
+      else if (mode === 'mail' && projectContacts(project).has(state.sessionId)) {
+        show('mail', '线程消息');
+        mail.open(project);
+      }
       else if (mode === 'memory') memory({refresh});
       else overview();
     } catch (error) {
@@ -311,9 +338,9 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
     }
   }
 
-  function open(id = null, mode = 'overview') {
+  function open(id = null, mode = 'overview', threadId = null) {
     if (dialog.open) return;
-    current = {id, account:state.accountVersion, sequence:0, initial:mode};
+    current = {id, threadId, account:state.accountVersion, sequence:0, initial:mode};
     show('loading', id ? '项目概览' : '新建项目');
     dialog.showModal();
     const view = current;
@@ -353,7 +380,10 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
         const code = error.data?.error?.code;
         const conflict = error.status === 409 && ['settings','memory'].includes(view.mode) && (!code || code === 'project_changed');
         const message = view.mode === 'settings' ? projectSettingsError(error) : error.message;
-        feedback(conflict ? changed : message, conflict || view.mode === 'overview');
+        const directoryError = view.mode === 'settings' &&
+          (code === 'project_directory_invalid' || message === invalidDirectory);
+        feedback(conflict ? changed : message, conflict || view.mode === 'overview',
+          directoryError ? $('project-directory') : null);
       }
       return;
     } finally {
@@ -364,6 +394,8 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
           el.disabled = false;
           delete el.dataset.projectLocked;
         }
+        dialog.querySelector('[aria-invalid=true]')?.focus();
+        if (!$('project-feedback').hidden) $('project-feedback').scrollIntoView({block:'nearest'});
       }
     }
     // Refresh failures must never turn a successful mutation into a repeated POST.
@@ -374,7 +406,7 @@ export function createProjectDialog({api, state, onSaved, refreshSessions, navig
     event.preventDefault();
     if (!active()) return;
     const name = $('project-name').value.trim();
-    if (!name) return feedback('请输入项目名称。');
+    if (!name) return feedback('请输入项目名称。', false, $('project-name'));
     const {id, project} = current, navigation = state.navigation;
     const folderOnly = $('project-fields').hidden;
     const fields = {name, ...locations.fields()};

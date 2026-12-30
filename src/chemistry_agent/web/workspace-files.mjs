@@ -1,7 +1,7 @@
 import {escapeHtml as esc, localFilePath} from './core.mjs';
-import {isStructureName, structureButton} from './structure-links.mjs';
+import {isStructureName} from './structure-links.mjs';
 import {fileIcon,updateStructureCount} from './file-actions.mjs';
-import {attachmentPreviewButton} from './file-preview.mjs';
+import {fileLink,downloadAction} from './file-links.mjs';
 
 export function preferredStructures(files) {
   const structures = new Map();
@@ -27,11 +27,17 @@ export function linkedWorkspaceFile(href, files, origin) {
 export function createWorkspaceFiles({api, session, attach, changed, toast, turns}) {
   let current=null, files=[], generation=0;
   const expanded=new Set(), rendered=new WeakMap();
-  const fileRow=file=>`<div class="workspace-file"><span data-no-i18n title="${esc(file.path)}">${esc(file.name)}</span><span class="workspace-file-actions">${isStructureName(file.name)?structureButton('file',file.id,file.name,'查看',true):attachmentPreviewButton(file,true)}<a class="file-action" href="${esc(file.download_url)}" download="${esc(file.name)}" title="下载" aria-label="下载：${esc(file.name)}">${fileIcon('download')}</a><button type="button" class="file-action" data-output-attach="${esc(file.id)}" title="用于对话" aria-label="用于对话：${esc(file.name)}">${fileIcon('cite')}</button></span></div>`;
+  function fileRow(file) {
+    return `<div class="workspace-file">${fileLink(file,file.path)}
+      <span class="workspace-file-actions">${downloadAction(file)}
+        <button type="button" class="file-action" data-output-attach="${esc(file.id)}"
+          title="用于对话" aria-label="用于对话：${esc(file.name)}">${fileIcon('cite')}</button>
+      </span></div>`;
+  }
   function group(items,key) {
     if(!items.length) return '';
     const open=expanded.has(key);
-    return `<section class="workspace-outputs" aria-label="相关文件"><header>${fileIcon('document')}<span>相关文件</span><span class="file-count">${items.length}</span></header><div class="workspace-output-list">${items.slice(0,open?items.length:3).map(fileRow).join('')}</div>${items.length>3?`<button type="button" class="workspace-files-toggle" data-files-toggle="${esc(key)}" aria-expanded="${open}">${open?'收起':`展开全部 ${items.length} 个文件`}${fileIcon('chevron')}</button>`:''}</section>`;
+    return `<section class="workspace-outputs" aria-label="相关文件"><header><span>相关文件</span><span class="file-count">${items.length}</span></header><div class="workspace-output-list">${items.slice(0,open?items.length:3).map(fileRow).join('')}</div>${items.length>3?`<button type="button" class="workspace-files-toggle" data-files-toggle="${esc(key)}" aria-expanded="${open}">${open?'收起':`展开全部 ${items.length} 个文件`}${fileIcon('chevron')}</button>`:''}</section>`;
   }
   function replace(target,html) {
     if(rendered.get(target)===html)return;
@@ -73,11 +79,8 @@ export function createWorkspaceFiles({api, session, attach, changed, toast, turn
         anchor.append(...link.childNodes);link.replaceWith(anchor);link=anchor;
       }
       link.href=file.download_url;link.download=file.name;
-      if(!link.nextElementSibling?.matches('[data-open-kind],[data-preview-attachment]')) {
-        const action=isStructureName(file.name)
-          ? structureButton('file',file.id,file.name,'查看结构') : attachmentPreviewButton(file);
-        link.insertAdjacentHTML('afterend',action);
-      }
+      link.dataset.previewAttachment = file.id;
+      link.dataset.previewName = file.name;
     }
   }
   document.addEventListener('click', event=>{

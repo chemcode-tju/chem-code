@@ -1,10 +1,10 @@
 import {getLanguage, t} from './i18n.mjs';
 
 export const categories = [
-  ['overview','概览','panel'], ['report','报告','document'], ['progress','最新进展','clock'],
+  ['overview','概览','panel'], ['report','报告','book-open'], ['progress','最新进展','clock'],
   ['collections','作业成果','compute'],
-  ['data','数据','queues'], ['image','图片画廊','snapshot'], ['structure','结构与轨迹','structures'],
-  ['document','文档','folder'], ['pins','收藏','pin'], ['all','全部资料','folder-open'],
+  ['data','数据','table'], ['image','图片画廊','image'], ['structure','结构与轨迹','structures'],
+  ['document','文档','document'], ['pins','收藏','pin'], ['all','全部资料','folder-open'],
 ];
 const sources = new Map(Object.entries({
   output:'生成文件', input:'对话附件', report:'任务回报', message:'对话回复', plan:'方案步骤',
@@ -17,7 +17,10 @@ const states = new Map(Object.entries({
   completed:'已完成', draft:'草稿', stopping:'正在停止', accepted:'已采用',
   watching:'监控中', checking:'核对中', paused_until:'已暂停', submitted:'已提交', ready:'已就绪',
 }));
-export const categoryLabel = tab => t(categories.find(([id])=>id===tab)?.[1] || '其他');
+// The project inspector and the full library share labels and file symbols.
+const categoryById = new Map(categories.map(([id,label,glyph])=>[id,{label,glyph}]));
+export const categoryLabel = tab => t(categoryById.get(tab)?.label || '其他');
+export const categoryIcon = tab => categoryById.get(tab)?.glyph || 'document';
 export const sourceLabel = item => t(sources.get(item.source) || '其他来源');
 export const itemTitle = item => item.title || item.name || item.path || categoryLabel(item.kind);
 export const sessionLabel = item => item?.role==='lead' ? t('主对话') : item?.title || '';

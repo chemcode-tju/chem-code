@@ -10,7 +10,7 @@ static NSString *const FontCatalogBridgeName = @"chemFontCatalog";
 
 // The web workspace supplies sRGB colors for both appearances. Keep the
 // initial colors in sync with the Graphite fallback before the first paint.
-static const NSUInteger GraphiteLight = 0xf9fafb, GraphiteDark = 0x202125;
+static const NSUInteger GraphiteLight = 0xffffff, GraphiteDark = 0x181818;
 static NSUInteger shellLight = GraphiteLight, shellDark = GraphiteDark;
 
 static NSUInteger ChemCanvasRGB(id input, NSUInteger fallback) {
@@ -137,6 +137,22 @@ static NSColor *ChemShellBackgroundColor(void) {
     }
 }
 
+@end
+
+// Keep a real window title for Mission Control and the Window menu. The
+// toolbar label is its interactive presentation only while a chat is open.
+@interface ChemChatTitleButton : NSButton
+@end
+
+@implementation ChemChatTitleButton
+- (NSSize)intrinsicContentSize {
+    NSSize size = super.intrinsicContentSize;
+    size.width = MIN(320, size.width);
+    return size;
+}
+- (void)rightMouseDown:(NSEvent *)event {
+    [self performClick:self];
+}
 @end
 
 @interface ChemCode : NSObject <NSApplicationDelegate, NSWindowDelegate, WKUIDelegate,
@@ -765,6 +781,8 @@ static NSColor *ChemShellBackgroundColor(void) {
          "const r = document.documentElement;"
          "r.dataset.desktop = 'macos';"
          "r.dataset.appkit = '%d';"
+         "r.dataset.navigationItems = '1';"
+         "r.dataset.summaryTitle = '1';"
          "r.dataset.desktopFullscreen = '%d';"
          "r.style.setProperty('--desktop-traffic-lights-right', '%dpx');"
          "r.style.setProperty('--desktop-titlebar-height', '%dpx');"
@@ -1138,11 +1156,17 @@ static NSColor *ChemShellBackgroundColor(void) {
 // workspace. Option values cross WebKit as typed arguments, never as source.
 - (NSDictionary<NSString *, NSString *> *)toolbarSymbols {
     return @{
-        @"tools-toggle": @"sidebar.right",
+        @"sidebar-toggle": @"sidebar.left", @"navigate-back": @"chevron.backward",
+        @"navigate-forward": @"chevron.forward", @"quick-new-chat": @"square.and.pencil",
+        @"tools-toggle": @"sidebar.right", @"chat-summary-toggle": @"chevron.down",
         @"new-note": @"note.text.badge.plus", @"research-reload": @"arrow.clockwise",
         @"queue-refresh": @"arrow.clockwise", @"wake-refresh": @"arrow.clockwise",
         @"job-board-refresh": @"arrow.clockwise"
     };
+}
+
+- (NSArray<NSToolbarItemIdentifier> *)navigationIdentifiers {
+    return @[@"sidebar-toggle", @"navigate-back", @"navigate-forward", @"quick-new-chat", @"chat-summary-toggle"];
 }
 
 - (NSArray<NSToolbarItemIdentifier> *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar {
@@ -1152,7 +1176,7 @@ static NSColor *ChemShellBackgroundColor(void) {
 }
 
 - (NSArray<NSToolbarItemIdentifier> *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar {
-    return @[NSToolbarFlexibleSpaceItemIdentifier];
+    return @[@"sidebar-toggle", @"navigate-back", @"navigate-forward", NSToolbarFlexibleSpaceItemIdentifier];
 }
 
 - (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)key
@@ -1161,9 +1185,30 @@ static NSColor *ChemShellBackgroundColor(void) {
     NSToolbarItem *item;
     if (symbol) {
         item = [[NSToolbarItem alloc] initWithItemIdentifier:key];
-        item.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
+        item.navigational = [self.navigationIdentifiers containsObject:key];
+        item.enabled = NO;
+        // Keep optical size and weight stable across workspaces without
+        // stretching narrow glyphs such as the history arrows.
+        NSImageSymbolConfiguration *configuration = [NSImageSymbolConfiguration
+            configurationWithPointSize:14 weight:NSFontWeightRegular scale:NSImageSymbolScaleMedium];
+        NSImage *image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
+        item.image = [image imageWithSymbolConfiguration:configuration];
         item.target = self;
         item.action = @selector(toolbarCommand:);
+        if ([key isEqual:@"chat-summary-toggle"]) {
+            ChemChatTitleButton *button = [[ChemChatTitleButton alloc] initWithFrame:NSZeroRect];
+            button.bordered = NO;
+            button.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+            button.cell.lineBreakMode = NSLineBreakByTruncatingTail;
+            button.imagePosition = NSImageRight;
+            button.image = [item.image imageWithSymbolConfiguration:
+                [NSImageSymbolConfiguration configurationWithPointSize:10 weight:NSFontWeightRegular]];
+            button.target = self;
+            button.action = @selector(openChatSummary:);
+            [button setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+                                             forOrientation:NSLayoutConstraintOrientationHorizontal];
+            item.view = button;
+        }
     } else {
         item = [[NSMenuToolbarItem alloc] initWithItemIdentifier:key];
     }
@@ -1209,13 +1254,25 @@ static NSColor *ChemShellBackgroundColor(void) {
         NSString *key = action[@"id"];
         if (!self.toolbarSymbols[key] || models[key]) continue;
         models[key] = action;
-        [ids addObject:key];
+        if ([self.navigationIdentifiers containsObject:key]) {
+            [ids insertObject:key atIndex:[ids indexOfObject:NSToolbarFlexibleSpaceItemIdentifier]];
+        } else {
+            [ids addObject:key];
+        }
     }
     if (![[toolbar.items valueForKey:@"itemIdentifier"] isEqualToArray:ids]) {
-        while (toolbar.items.count) [toolbar removeItemAtIndex:toolbar.items.count - 1];
-        for (NSString *key in ids) [toolbar insertItemWithItemIdentifier:key atIndex:toolbar.items.count];
+        // Keep the navigation items alive when switching pages or opening a dock.
+        for (NSUInteger index = 0; index < ids.count; index++) {
+            if (index < toolbar.items.count &&
+                [toolbar.items[index].itemIdentifier isEqual:ids[index]]) continue;
+            NSUInteger oldIndex = [[toolbar.items valueForKey:@"itemIdentifier"] indexOfObject:ids[index]];
+            if (oldIndex != NSNotFound) [toolbar removeItemAtIndex:oldIndex];
+            [toolbar insertItemWithItemIdentifier:ids[index] atIndex:index];
+        }
+        while (toolbar.items.count > ids.count) [toolbar removeItemAtIndex:toolbar.items.count - 1];
     }
     self.window.title = [state[@"title"] length] ? state[@"title"] : @"Chem Code";
+    self.window.titleVisibility = models[@"chat-summary-toggle"] ? NSWindowTitleHidden : NSWindowTitleVisible;
     for (NSToolbarItem *item in toolbar.items) {
         NSDictionary *model = models[item.itemIdentifier];
         if (!model) continue;
@@ -1226,7 +1283,20 @@ static NSColor *ChemShellBackgroundColor(void) {
             item.toolTip = item.label;
         }
         item.enabled = ![state[@"blocked"] boolValue] && ![model[@"disabled"] boolValue];
+        if ([item.view isKindOfClass:ChemChatTitleButton.class]) {
+            ChemChatTitleButton *button = (ChemChatTitleButton *)item.view;
+            button.enabled = item.enabled;
+            button.title = self.window.title;
+            button.toolTip = [NSString stringWithFormat:@"%@ · %@", button.title, item.label];
+            [button setAccessibilityLabel:button.toolTip];
+        }
     }
+}
+
+- (void)openChatSummary:(NSButton *)button {
+    NSRect rect = [button convertRect:button.bounds toView:self.webView];
+    CGFloat left = NSMinX(rect) / MAX(0.1, self.webView.pageZoom);
+    [self sendCommand:@"chat-summary-toggle" choice:@(left).stringValue fallbackPath:nil];
 }
 
 - (void)toolbarCommand:(NSToolbarItem *)sender {
@@ -1470,7 +1540,7 @@ static NSColor *ChemShellBackgroundColor(void) {
     [edit addItemWithTitle:@"全选" action:@selector(selectAll:) keyEquivalent:@"a"];
 
     NSMenu *view = [self addMenu:@"显示" to:bar];
-    [view addItemWithTitle:@"切换侧边栏" action:@selector(toggleSidebar:) keyEquivalent:@"\\"].target = self;
+    [view addItemWithTitle:@"切换侧边栏" action:@selector(toggleSidebar:) keyEquivalent:@"b"].target = self;
     NSMenuItem *inspector = [view addItemWithTitle:@"切换研究面板" action:@selector(toggleInspector:) keyEquivalent:@"i"];
     inspector.target = self;
     inspector.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;

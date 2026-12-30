@@ -52,14 +52,8 @@ export function createChatModelPicker({api, state, toast, updateControls, refres
     const effort = $('composer-effort');
     effort.textContent = current.effort ? t(effortLabel(current.effort)) : '';
     effort.hidden = group.length > 0 || !current.effort;
-    const logo = current.backend === 'antigravity'
-      ? '<img class="icon agent-logo" src="/assets/antigravity.svg" alt="">'
-      : `<svg class="icon agent-logo" aria-hidden="true"><use href="/assets/ui-icons.svg#i-${current.backend === 'codex' ? 'gpt' : 'model'}"/></svg>`;
-    const logoElement = picker.querySelector('.agent-logo');
-    if (picker.dataset.backend !== current.backend) {
-      logoElement.outerHTML = logo;
-      picker.dataset.backend = current.backend;
-    }
+    picker.dataset.backend = current.backend;
+    permission.dataset.permission = current.permission;
     permission.title = `${t('执行权限')} · ${t(permissionLabel(current.permission))}`;
     permission.setAttribute('aria-label', permission.title);
     $('composer-permission').textContent = t(permissionLabel(current.permission));
@@ -187,7 +181,9 @@ export function createChatModelPicker({api, state, toast, updateControls, refres
   }
   setInterval(approvals,2000);
   window.addEventListener('languagechange',render);
-  return {catalog,refreshApprovals:approvals,get grouped(){return group.length > 0;},get mentionable(){return group[0]?.strategy === 'handoff' ? group : [];},get value(){return selection?.backend==='builtin' ? selection.model || null : null;},get saving(){return saving;},render,refresh,
+  return {
+    get binding() { return selection && {...selection, group}; },
+    catalog,refreshApprovals:approvals,get grouped(){return group.length > 0;},get mentionable(){return group[0]?.strategy === 'handoff' ? group : [];},get value(){return selection?.backend==='builtin' ? selection.model || null : null;},get saving(){return saving;},render,refresh,
     adaptHealth(health){
       if(state.sessionId || !selection) return health;
       const data=catalogs[instanceKey(selection)];

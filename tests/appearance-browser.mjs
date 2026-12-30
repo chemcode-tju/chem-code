@@ -51,7 +51,7 @@ async function workspace(width, native, touch, language) {
       window.webkit = {messageHandlers:{chemDesktop:{postMessage:msg=>window.bridgeCalls.push(msg)}}};
       new MutationObserver(() => {
         if (document.documentElement) Object.assign(document.documentElement.dataset,
-          {appkit:"1",desktop:"macos",nativeToolbar:"1"});
+          {appkit:"1",desktop:"macos",nativeToolbar:"1",navigationItems:"1",summaryTitle:"1"});
       }).observe(document,{childList:true});
     }
   }, {native,key,language});
@@ -68,63 +68,78 @@ async function sidebar(page, {width,native,touch}) {
   const toggle = page.locator("#sidebar-toggle");
   const docked = width >= 1024;
   const expanded = () => toggle.getAttribute("aria-expanded");
-  const first = center(await toggle.boundingBox());
-  const railSlot = center(await page.locator("#research-entry").boundingBox());
-  assert.equal(await expanded(), String(docked));
-  if (native) {
-    const actions = await page.evaluate(() => window.bridgeCalls.find(value=>value.action==="toolbar").actions);
-    assert.deepEqual(actions.map(({id})=>id), ["tools-toggle"]);
-  }
-  for (let i=0; i<6; i++) {
-    if (touch) await page.touchscreen.tap(...first);
+  const midpoint = async selector => center(await page.locator(selector).boundingBox());
+  const first = native ? null : await midpoint("#sidebar-toggle");
+  const dispatch = async () => {
+    if (native) await page.evaluate(()=>window.__chemDesktopCommand("sidebar-toggle"));
+    else if (touch) await page.touchscreen.tap(...first);
     else await page.mouse.click(...first);
-    const open = (i%2===0) !== docked;
+  };
+  async function checkNavigation(open) {
     assert.equal(await expanded(), String(open));
     assert.equal(await page.locator("#sidebar-content").isVisible(), open);
+    assert.equal(await page.locator("#research-entry").isVisible(), open);
+    assert.equal(await toggle.getAttribute("title"), await toggle.getAttribute("aria-label"));
     assert.equal(await toggle.locator("use").getAttribute("href"),"/assets/ui-icons.svg#i-panel-left-"+(open?"close":"open"));
-    assert.deepEqual(center(await toggle.boundingBox()),first);
-    assert.deepEqual(center(await page.locator("#research-entry").boundingBox()),railSlot);
-    if (open) {
-      const newChat = await page.locator("#new-chat").boundingBox();
-      assert.ok(Math.abs(center(newChat)[1]-first[1]) <= 1, "new chat and toggle share a row");
-      assert.ok(newChat.x > first[0]+12);
+    if (native) {
+      assert.equal(await toggle.isVisible(),false);
+      const actions = await page.evaluate(() => window.bridgeCalls.filter(value=>value.action==="toolbar").at(-1).actions);
+      assert.deepEqual(actions.map(({id})=>id), ["sidebar-toggle","navigate-back","navigate-forward",
+        ...(open ? [] : ["quick-new-chat"]),"tools-toggle"]);
+    } else {
+      assert.deepEqual(await midpoint("#sidebar-toggle"),first);
+      if (!touch) {
+        const [x,y] = first;
+        assert.deepEqual(await midpoint("#navigate-back"),[x+36,y]);
+        assert.deepEqual(await midpoint("#navigate-forward"),[x+72,y]);
+      }
     }
+    if (!open) return;
+    const options = await midpoint("#session-options");
+    const search = await midpoint("#chat-search");
+    assert.deepEqual(search,[options[0]+(touch?46:36),options[1]]);
+    if (!native && !touch) assert.equal(search[1],first[1]);
+    const start = await midpoint("#new-chat .icon");
+    assert.ok(start[1] > search[1]);
+    assert.equal(start[0],(await midpoint("#research-entry .icon"))[0]);
   }
-  if (!touch) {
-    await page.mouse.move(120,240);
-    await toggle.hover();
-    const hint = page.locator(".rail-hint");
-    await hint.waitFor();
-    assert.ok((await hint.textContent()).includes(await toggle.getAttribute("aria-label")));
-    assert.ok((await hint.boundingBox()).x > first[0]);
-    await page.mouse.move(120,240);
-    await hint.waitFor({state:"hidden"});
+
+  await checkNavigation(docked);
+  if (docked) {
+    const grip = page.locator("#sidebar-grip");
+    await grip.press("Shift+ArrowRight");
+    assert.equal(await grip.getAttribute("aria-valuenow"),"288");
   }
-  await toggle.press("Enter");
+  for (let i=0; i<6; i++) {
+    await dispatch();
+    await checkNavigation((i%2===0) !== docked);
+  }
+  if (native) await page.evaluate(()=>window.__chemDesktopCommand("toggle-sidebar"));
+  else await toggle.press("Enter");
   assert.equal(await expanded(),String(!docked));
   if (!docked) {
     assert.equal(await page.evaluate(()=>document.activeElement.id),"new-chat");
     await page.keyboard.press("Escape");
-    assert.equal(await page.evaluate(()=>document.activeElement.id),"sidebar-toggle");
+    assert.equal(await page.evaluate(()=>document.activeElement.id),native?"message-input":"sidebar-toggle");
     assert.equal(await expanded(),"false");
+    await dispatch();
   } else {
     if (native) await page.evaluate(()=>window.__chemDesktopCommand("toggle-sidebar"));
-    else await page.keyboard.press("Control+Backslash");
+    else await page.keyboard.press("Control+b");
     assert.equal(await expanded(),"true");
-  }
-  assert.equal(await page.locator("#message-input").inputValue(),draft);
-  if (docked) {
-    await toggle.click();
+    await dispatch();
     await page.reload();
     await page.locator("#message-input:enabled").waitFor();
-    assert.equal(await expanded(),"false");
-    await toggle.click();
+    await checkNavigation(false);
+    await dispatch();
+    assert.equal(await page.locator("#sidebar-grip").getAttribute("aria-valuenow"),"288");
     await page.locator("#message-input").fill(draft);
   }
+  assert.equal(await page.locator("#message-input").inputValue(),draft);
 }
 
 async function appearance(page, {native,language}) {
-  await page.locator(".workspace-rail-settings").click();
+  await page.locator("#workspace-preferences").click();
   const sheet = page.frameLocator("#workspace-settings iframe");
   await sheet.locator("#language").waitFor();
   assert.equal(await sheet.locator("#settings-account").isVisible(), false);
@@ -140,6 +155,19 @@ async function appearance(page, {native,language}) {
   assert.equal(await palette("graphite").getAttribute("aria-pressed"), "true");
   await palette("graphite").press("ArrowRight");
   assert.equal((await current()).palette, "ocean");
+  assert.equal(await sheet.locator("#active-palette").textContent(),await palette("ocean").textContent());
+  const swatches = await sheet.locator("#palette-options button").evaluateAll(items=>items.map(button=>{
+    const {x,y,width,height} = button.getBoundingClientRect();
+    return [x + width/2,y + height/2];
+  }));
+  const columns = new Set(swatches.map(([x])=>x)).size;
+  assert.ok(columns===8 || columns===4);
+  for (let i=0;i<swatches.length;i++) {
+    const [x,y]=swatches[i];
+    assert.equal(x,swatches[i%columns][0]);
+    assert.equal(y,swatches[i-i%columns][1]);
+    assert.ok(x-swatches[0][0] <= (columns-1)*50);
+  }
   await page.emulateMedia({colorScheme:"dark", reducedMotion:"reduce"});
   await page.locator("html[data-theme=dark]").waitFor();
   await sheet.locator("button[data-mode=light]").click();
@@ -172,6 +200,8 @@ async function appearance(page, {native,language}) {
   await sheet.locator("#chat-font").click();
   await sheet.locator("#font-query").fill("Georgia");
   await sheet.locator('#font-choices [data-family="Georgia"]').click();
+  assert.ok((await sheet.locator("#font-sample").evaluate(el=>getComputedStyle(el).fontFamily)).startsWith("Georgia"));
+  assert.equal((await current()).chatFont,"");
   await sheet.locator("#font-apply").click();
   assert.ok((await page.locator("#message-input").evaluate(el=>getComputedStyle(el).fontFamily)).startsWith("Georgia"));
   await sheet.locator("#code-font").click();

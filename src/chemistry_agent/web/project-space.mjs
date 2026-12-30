@@ -1,8 +1,9 @@
 import {escapeHtml as esc} from './core.mjs';
 import {t} from './i18n.mjs';
-import {editable, itemSummary, jobLabel, resource, sessionLabel, spaceIndex, versionKey} from './project-space-data.mjs';
+import {categories, editable, itemSummary, jobLabel, resource, sessionLabel, spaceIndex, versionKey} from './project-space-data.mjs';
 import {folderLocation, noteView, spaceContent, spaceShell} from './project-space-view.mjs';
 import {documentOutline} from './project-space-outline.mjs';
+import {bindItemActions} from './item-actions.mjs';
 
 const pageSize = 36;
 const jobIdPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,6 +23,7 @@ const options = (select,items,value) => {
 
 export function createProjectSpace({api,toast,preview,source,quote,upload,markdown,collectionSettings}) {
   const dialog=document.getElementById('project-space');
+  const itemActions=bindItemActions(dialog);
   const folderPicker=window.webkit?.messageHandlers?.chemProjectFolder;
   const el=name=>dialog.querySelector('#ps-'+name);
   const act=name=>dialog.querySelector('[data-ps-action="'+name+'"]');
@@ -57,6 +59,7 @@ export function createProjectSpace({api,toast,preview,source,quote,upload,markdo
   }
 
   function clear() {
+    itemActions.close();
     visit++;
     documentView?.abort();
     clearTimeout(feedbackTimer);
@@ -137,13 +140,18 @@ export function createProjectSpace({api,toast,preview,source,quote,upload,markdo
     if (!sessions.some(([key])=>key===filters.session)) sessions.push([filters.session,t('原对话不可用')]);
     options(el('source'),sources,filters.source);
     options(el('session'),sessions,filters.session);
-    const count=Number(Boolean(filters.session))+Number(Boolean(filters.source));
-    el('filters-toggle').querySelector('span').textContent=t('筛选') + (count ? ' · '+count : '');
+    const count=Number(Boolean(filters.session))+Number(Boolean(filters.source))+Number(filters.order!=='newest');
+    const toggle=el('filters-toggle'), badge=toggle.querySelector('span');
+    badge.hidden=count===0;
+    badge.textContent=count ? String(count) : '';
+    toggle.title=t('筛选') + (count ? ' · '+count : '');
+    toggle.setAttribute('aria-label',toggle.title);
     for (const button of el('nav').children) {
       const name=button.dataset.psTab;
       const changed=tab===name && button.getAttribute('aria-pressed')!=='true';
       button.setAttribute('aria-pressed',String(tab===name));
-      button.querySelector('.ps-count').textContent=name==='overview'?'':String(index.kinds.get(name)?.length || 0);
+      const total=index.kinds.get(name)?.length;
+      button.querySelector('.ps-count').textContent=name!=='overview' && total ? String(total) : '';
       if (changed) requestAnimationFrame(()=>revealCategory(button));
     }
   }
@@ -176,6 +184,7 @@ export function createProjectSpace({api,toast,preview,source,quote,upload,markdo
       return;
     }
     const body=el('content');
+    itemActions.close(true);
     const previous=body.scrollTop;
     const focus=body.contains(document.activeElement) ? document.activeElement : null;
     const focusRow=focus?.closest('[data-ps-item]')?.dataset.psItem;
@@ -261,7 +270,7 @@ export function createProjectSpace({api,toast,preview,source,quote,upload,markdo
   function watch(token) {
     if (!current(token)) return;
     const ready=()=>current(token) && !document.hidden && !busy && !loading && !scanning &&
-      !editor && !reading && !document.querySelector('#project-material-preview[open]') &&
+      !editor && !reading && !itemActions.visible && !document.querySelector('#project-material-preview[open]') &&
       !document.activeElement?.matches('input, textarea, select') && !window.getSelection()?.toString();
     watchTimer=setTimeout(async()=>{
       const main=baseRead, folder=folderRead;
@@ -292,26 +301,33 @@ export function createProjectSpace({api,toast,preview,source,quote,upload,markdo
     return !busy && (!dirty() || confirm(t('放弃未保存的记录？')));
   }
 
-  async function open(projectId,draft=null,collection=null) {
+  async function open(projectId,draft=null,collection=null,{category='',itemId=''}={}) {
     if (!projectId || (dialog.open && !canLeave())) return;
     clear();
     id=projectId;
     job=collection ? {...collection,direct:true} : null;
-    tab=job?'collections':'overview';
+    tab=job?'collections':categories.some(([key])=>key===category) ? category : 'overview';
     filters={query:'',source:'',session:'',order:'newest'};
     choices=new Map();
     limit=pageSize;
     reading=busy=mainIssue=directoryIssue='';
     expanded=loading=scanning=false;
     listScroll=0;
+    itemActions.close();
     dialog.innerHTML=spaceShell();
     el('source').replaceChildren(new Option(t('全部来源'),''));
     el('session').replaceChildren(new Option(t('全部对话'),''));
     act('close').setAttribute('autofocus','');
     if (!dialog.open) dialog.showModal();
     if (draft) edit(null,draft);
-    watch(visit);
+    const token=visit;
+    watch(token);
     await refresh();
+    if (itemId && current(token) && !busy && !editor && !reading && index && !filtered() && tab===category) {
+      const item=index.byId.get(itemId);
+      if (item) await read(item);
+      else announce(t('这份资料已更新，请在资料空间中重新选择。'));
+    }
   }
 
   function showTab(name) {
@@ -538,7 +554,12 @@ export function createProjectSpace({api,toast,preview,source,quote,upload,markdo
   dialog.addEventListener('click',event=>{
     const button=event.target.closest('button[data-ps-tab],button[data-ps-action]');
     if (!button || button.disabled) return;
-    if (button.dataset.psTab) return showTab(button.dataset.psTab);
+    if (button.dataset.psTab) {
+      const shortcut=!el('nav').contains(button);
+      showTab(button.dataset.psTab);
+      if (shortcut && !button.isConnected) el('content').focus({preventScroll:true});
+      return;
+    }
     const key=button.closest('[data-ps-item]')?.dataset.psItem;
     const token=visit;
     void perform(button.dataset.psAction,index?.byId.get(key)).catch(error=>{

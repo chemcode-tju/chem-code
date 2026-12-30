@@ -1,4 +1,3 @@
-import {escapeHtml as esc} from './core.mjs';
 import {fileIcon} from './file-actions.mjs';
 import {t} from './i18n.mjs';
 import {showFileText} from './file-preview-text.mjs';
@@ -22,11 +21,6 @@ export function fileMessage(target, text, role = 'status') {
   element.textContent = t(text);
   target.replaceChildren(element);
   return element;
-}
-
-export function attachmentPreviewButton(file, iconOnly = false) {
-  const label = t('查看');
-  return `<button type="button" class="${iconOnly?'file-action':'view-result'}" data-preview-attachment="${esc(file.id)}" data-preview-name="${esc(file.name)}" title="${esc(label)}" aria-label="${esc(label+'：'+file.name)}">${iconOnly?fileIcon('eye'):esc(label)}</button>`;
 }
 
 function addDownload(actions, name, url) {

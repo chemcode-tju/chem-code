@@ -118,24 +118,25 @@ async def list_projects(request: Request) -> list[dict]:
             "LEFT JOIN project_leads l ON l.project_id=p.id WHERE owner_id IS ? ORDER BY p.rowid",
             (request.state.user_id,),
         ) as cursor:
-            projects = [dict(row) for row in await cursor.fetchall()]
+            projects = {
+                row["id"]: {**dict(row), "sessions": [], "threads": []}
+                for row in await cursor.fetchall()
+            }
+        if not projects:
+            return []
         async with store.db.execute(
-            "SELECT s.id, COALESCE(s.summary_title,s.title) title, ps.project_id FROM sessions s "
+            "SELECT s.id, COALESCE(s.summary_title,s.title) title, ps.project_id, "
+            "s.created_at, s.updated_at FROM sessions s "
             "JOIN project_sessions ps ON ps.session_id=s.id "
             "JOIN projects p ON p.id=ps.project_id "
-            "WHERE s.owner_id IS ? AND p.owner_id IS ? ORDER BY s.updated_at DESC",
+            "WHERE s.owner_id IS ? AND p.owner_id IS ? ORDER BY s.updated_at DESC, s.id",
             (request.state.user_id, request.state.user_id),
         ) as cursor:
-            sessions = [dict(row) for row in await cursor.fetchall()]
-        threads = await thread_rows(store, request.state.user_id)
-    return [
-        {
-            **project,
-            "sessions": [s for s in sessions if s["project_id"] == project["id"]],
-            "threads": [t for t in threads if t["project_id"] == project["id"]],
-        }
-        for project in projects
-    ]
+            for row in await cursor.fetchall():
+                projects[row["project_id"]]["sessions"].append(dict(row))
+        for thread in await thread_rows(store, request.state.user_id):
+            projects[thread["project_id"]]["threads"].append(thread)
+    return list(projects.values())
 
 
 @router.post("", status_code=201)
@@ -278,7 +279,9 @@ async def rename_project(project_id: UUID, body: ProjectName, request: Request) 
 
 @router.delete("/{project_id}", status_code=204)
 async def delete_project(
-    project_id: UUID, request: Request, revision: int = Query(default=0, ge=0),
+    project_id: UUID,
+    request: Request,
+    revision: int = Query(default=0, ge=0),
     materials: int = Query(default=0, ge=0),
 ) -> None:
     from chemistry_agent.project_messages import deliver_messages
@@ -292,7 +295,7 @@ async def delete_project(
         if revision != (lead["revision"] if lead else 0):
             raise changed()
         if materials != await material_revision(store, key):
-            raise AgentError("space_changed", "资料空间已更新，请刷新项目后再操作。",409)
+            raise AgentError("space_changed", "资料空间已更新，请刷新项目后再操作。", 409)
         await require_idle(store, key)
         if lead:
             # Preserve already accepted events in the surviving conversations

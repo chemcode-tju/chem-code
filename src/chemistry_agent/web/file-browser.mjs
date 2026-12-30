@@ -6,12 +6,7 @@ import {fileMessage as message, renderFilePreview, showSlowDirectoryRead} from '
 
 import {createFileTools,fileMetadata,relativeEntry} from './file-browser-tools.mjs';
 import {showComparison} from './file-compare.mjs';
-
-// Ellipsize only the stem so similarly named structures and tables stay distinguishable.
-function entryLabel(name, folder) {
-  const suffix=folder ? null : name.match(/^(.+?)(\.[a-z0-9]{1,8}(?:\.gz)?)$/i);
-  return suffix ? `<span class="file-stem"><span>${escape(suffix[1])}</span><span>${escape(suffix[2])}</span></span>` : `<span>${escape(name)}</span>`;
-}
+import {entryLabel} from './file-links.mjs';
 
 function attachmentUrl(id, name) {
   const params = new URLSearchParams({source:`attachment:${id}`, path:name});
@@ -568,6 +563,22 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
 
   return {
     activate() { void loadSources(); },
+    // Offer only names already shown by the current file browser. Typing @
+    // never searches the filesystem, opens an SSH connection or reads contents.
+    references(term) {
+      if (!sourceMenu.value || workspace !== session()) return [];
+      const label = sourceMenu.selectedOptions[0]?.textContent || '';
+      const rows = [];
+      for (const path of listedFiles) {
+        if (!path.toLocaleLowerCase().includes(term)) continue;
+        const full = root ? root.replace(/[\\/]$/,'') + '/' + path : path;
+        const detail = [label,full].filter(Boolean).join(' · ');
+        rows.push({key:JSON.stringify([sourceMenu.value,root,path]),name:path.split('/').at(-1),
+          detail,insert:JSON.stringify(detail) + ' '});
+        if (rows.length >= 8) break;
+      }
+      return rows;
+    },
     async openProject(location) {
       const id=session();
       await loadSources();

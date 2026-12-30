@@ -8,7 +8,7 @@
   --icon-check: url("/assets/vendor/lucide/icons/check.svg");
   --icon-alert: url("/assets/vendor/lucide/icons/circle-exclamation-point.svg");
   color-scheme: light;
-  --system-ui-fonts: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --system-ui-fonts: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   --system-code-fonts: ui-monospace, Menlo, Monaco, Consolas, monospace;
   --font-ui: var(--system-ui-fonts);
   --font-reading: var(--font-ui);
@@ -46,16 +46,31 @@
   --opaque-popover: oklch(0.985 0.003 265);
   --shadow: var(--glass-shadow);
   --floating-shadow: inset 0 1px 0 var(--sg-glass-rim), inset 0 -1px 0 var(--sg-popover-under), 0 0 0 1px var(--sg-popover-edge), 0 24px 60px -18px var(--sg-glass-shade), 0 6px 16px -6px var(--sg-glass-lift);
-  --reading-size: 16px;
+  --reading-size: 13px;
+  --reading-leading: 1.625;
+  --reading-measure: 736px;
+  --speech-radius: 20px;
+  --draft-bottom: clamp(12px,1.8dvh,18px);
+  --draft-radius: 19px;
   --font-size-ui: 14px;
   --font-size-secondary: 13px;
+  --nav-size: 13px;
+  --nav-caption: 12px;
+  --desk-item-size: 12.5px;
+  --desk-meta-size: 11.5px;
   --radius-control: var(--sg-radius-control);
   --radius-panel: var(--sg-radius);
   --radius-dialog: calc(var(--sg-radius) * 1.4);
   --control-height: 34px;
   --button-size: var(--control-height);
+  --workspace-header-height: 48px;
+  --header-gap: 2px;
+  --header-edge: 8px;
   --button-gap: 4px;
-  --button-icon-size: 18px;
+  --icon-size: 16px;
+  --icon-inline: 14px;
+  --icon-stroke: 1.71;
+  --button-icon-size: var(--icon-size);
   --menu-padding: 4px;
   --motion-fast: 120ms;
   --motion-expand: 180ms;
@@ -74,40 +89,47 @@
   --field: var(--input-fill);
 }
 :root.workbench {
-  --canvas-light: #f9fafb;
-  --canvas-dark: #202125;
+  --mask:rgb(0 0 0 / 18%);
+  --canvas-light: #ffffff;
+  --canvas-dark: #181818;
   --surface: var(--canvas-light);
-  --accent: var(--palette-light,#414b5c);
+  --accent: var(--palette-light,#363636);
   --on-accent: #fff;
-  --text: #202329;
-  --muted: #585e68;
+  --text: #232324;
+  --muted: #636467;
   --success: #14724e;
   --danger: #ad303a;
+  --warning-ink: #994909;
   --card: #fff;
   --opaque-popover: #fff;
   --composer-input-fill: var(--card);
+  --draft-outline: rgb(0 0 0 / 8%);
+  --composer-context-fill: color-mix(in srgb,var(--surface) 97%,var(--text));
   --border: rgb(20 28 44 / 12%);
   --strong-border: rgb(20 28 44 / 20%);
-  --hover: rgb(20 28 44 / 5%);
-  --selected: rgb(20 28 44 / 8%);
+  --hover: rgb(0 0 0 / 3.2%);
+  --selected: rgb(0 0 0 / 4.8%);
   --subtle: color-mix(in srgb,var(--surface) 95%,var(--text));
   --panel: color-mix(in srgb,var(--surface) 97%,var(--text));
-  --sidebar-fill: color-mix(in srgb,var(--surface) 96%,var(--accent));
+  --sidebar-fill: color-mix(in srgb,var(--surface) 97%,var(--text));
   --control-fill: rgb(20 28 44 / 6%);
   --control-pressed: rgb(20 28 44 / 13%);
-  --bubble: color-mix(in srgb,var(--accent) 8%,var(--surface));
+  --bubble: color-mix(in srgb,var(--text) 4.5%,var(--surface));
   --primary: var(--accent);
   --on-primary: var(--on-accent);
   --input-fill: var(--card);
   --floating-shadow: 0 0 0 1px var(--border), 0 3px 8px -4px rgb(22 26 35 / 12%), 0 18px 46px -12px rgb(22 26 35 / 20%);
-  --composer-shadow: 0 1px 4px rgb(20 28 44 / 4%), 0 8px 26px -10px rgb(20 28 44 / 12%);
+  --composer-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 3px 12px -5px rgb(0 0 0 / 6%);
   --radius-control: 9px;
   --radius-panel: 12px;
   --radius-dialog: 18px;
   --opaque-panel: var(--surface);
   --opaque-card: var(--card);
   --raised: var(--opaque-popover);
-  --faint: var(--muted);
+  --secondary-ink: color-mix(in srgb,var(--text) 66%,var(--surface));
+  --nav-ink: color-mix(in srgb,var(--text) 88%,var(--sidebar-fill));
+  --nav-detail: color-mix(in srgb,var(--text) 65%,var(--sidebar-fill));
+  --faint: var(--secondary-ink);
   --sg-glass-state: var(--selected);
   --sg-focus-line: var(--accent);
   --sg-field: var(--input-fill);
@@ -118,29 +140,35 @@
   accent-color: var(--accent);
 }
 :root.workbench[data-theme="dark"] {
+  --mask:rgb(0 0 0 / 34%);
   --surface: var(--canvas-dark);
-  --accent: var(--palette-dark,#d4dae6);
-  --on-accent: #161b22;
-  --text: #eeeff3;
-  --muted: #b8bcc5;
+  --accent: var(--palette-dark,#e0e0e0);
+  --on-accent: #181818;
+  --text: #e8e8e8;
+  --muted: #a5a5a5;
+  --secondary-ink: color-mix(in srgb,var(--text) 61%,var(--surface));
+  --nav-detail: color-mix(in srgb,var(--text) 56%,var(--sidebar-fill));
   --success: #81dcb3;
   --danger: #ff9ea4;
+  --warning-ink: #f4b174;
   --card: color-mix(in srgb,var(--surface) 93%,white);
   --opaque-popover: color-mix(in srgb,var(--surface) 90%,white);
-  --composer-input-fill: var(--card);
+  --composer-input-fill: color-mix(in srgb,var(--surface) 94%,white);
+  --draft-outline: rgb(255 255 255 / 4%);
+  --composer-context-fill: color-mix(in srgb,var(--surface) 97%,white);
   --border: rgb(255 255 255 / 12%);
   --strong-border: rgb(255 255 255 / 21%);
-  --hover: rgb(255 255 255 / 6%);
-  --selected: rgb(255 255 255 / 10%);
+  --hover: rgb(255 255 255 / 3.5%);
+  --selected: rgb(255 255 255 / 5.5%);
   --subtle: color-mix(in srgb,var(--surface) 93%,white);
   --panel: color-mix(in srgb,var(--surface) 96%,white);
   --sidebar-fill: color-mix(in srgb,var(--surface) 84%,black);
   --control-fill: rgb(255 255 255 / 8%);
   --control-pressed: rgb(255 255 255 / 15%);
-  --bubble: color-mix(in srgb,var(--accent) 12%,var(--surface));
+  --bubble: color-mix(in srgb,var(--text) 6%,var(--surface));
   --input-fill: color-mix(in srgb,var(--surface) 96%,black);
   --floating-shadow: 0 0 0 1px var(--border), 0 12px 42px -8px rgb(0 0 0 / 47%);
-  --composer-shadow: 0 2px 6px rgb(0 0 0 / 9%), 0 10px 26px -12px rgb(0 0 0 / 35%);
+  --composer-shadow: 0 1px 3px rgb(0 0 0 / 6%);
 }
 .workbench :is(.markdown,.user-bubble,.activity-commentary,.reading-preview,.ps-text,.ps-brief p,.memory-page .document-section p,#message-input,#side-input) {
   font-family:var(--font-reading);
@@ -255,7 +283,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .secondary:enabled:hover { background:var(--hover); }
 .quiet-button,.toolbar-button { border:0; background:transparent; color:var(--muted); }
 .quiet-button { padding-inline:8px; }
-.quiet-button .icon { width:14px; height:14px; }
+.quiet-button .icon { width:var(--icon-inline); height:var(--icon-inline); }
 .quiet-button:is(:hover,[aria-expanded=true]),
 .toolbar-button:not(.primary):is(:hover,[aria-expanded=true]) { color:var(--text); background:var(--selected); }
 .quiet-button:disabled:hover,.toolbar-button:disabled:hover { color:var(--muted); background:transparent; }
@@ -273,11 +301,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   line-height:1.7;
 }
 .icon {
-  width:18px;
-  height:18px;
+  display:inline-block;
+  vertical-align:middle;
+  width:var(--icon-size);
+  height:var(--icon-size);
   fill:none;
   stroke:currentColor;
-  stroke-width:2;
+  stroke-width:var(--icon-stroke);
   stroke-linecap:round;
   stroke-linejoin:round;
   flex-shrink:0;
@@ -333,7 +363,7 @@ details[open]>summary>.disclosure {
 
 code,pre,kbd,samp { font-family:var(--font-code); }
 ::selection { background:color-mix(in srgb,var(--accent) 25%,transparent); }
-dialog::backdrop { background:var(--mask); }
+dialog::backdrop {background:var(--mask,rgb(0 0 0 / 22%));}
 @supports (corner-shape:superellipse(1.5)) {
   button,input,select,textarea,dialog { corner-shape:superellipse(1.5); }
 }

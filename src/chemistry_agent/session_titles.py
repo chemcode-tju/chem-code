@@ -6,8 +6,10 @@ from uuid import UUID
 
 import aiosqlite
 from fastapi import APIRouter, Request
+from pydantic import Field
 
 from chemistry_agent.errors import AgentError
+from chemistry_agent.schemas import StrictModel
 
 router = APIRouter()
 
@@ -67,6 +69,41 @@ async def init_title_schema(db: aiosqlite.Connection) -> None:
                 )
 
 
+class RenameSession(StrictModel):
+    previous: str = Field(max_length=200)
+    title: str = Field(min_length=1, max_length=200, pattern=r"^[^\x00-\x1f\x7f]+$")
+
+
+@router.put("/sessions/{session_id}/title")
+async def rename_session(session_id: UUID, body: RenameSession, request: Request) -> dict[str, str]:
+    """Name a normal conversation without changing the prompt, order, or run history."""
+    store = request.app.state.store
+    key, owner = str(session_id), request.state.user_id
+    async with store.transaction():
+        row = await store._one(
+            "SELECT COALESCE(summary_title,title) AS title FROM sessions "
+            "WHERE id=? AND owner_id IS ? AND NOT EXISTS "
+            "(SELECT 1 FROM task_agent_sessions WHERE session_id=sessions.id)",
+            (key, owner),
+        )
+        if not row:
+            raise AgentError("session_not_found", "会话不存在。", 404)
+        managed = await store._one(
+            "SELECT 1 FROM project_leads WHERE lead_id=? UNION ALL "
+            "SELECT 1 FROM project_threads WHERE session_id=?",
+            (key, key),
+        )
+        if managed:
+            raise AgentError("project_managed", "主对话和子任务的名称由项目管理。", 409)
+        if row["title"].strip() != body.previous and row["title"] != body.title:
+            raise AgentError("title_changed", "对话标题已更新，请核对后再保存。", 409)
+        await store.db.execute(
+            "UPDATE sessions SET summary_title=?,summary_ready=1 WHERE id=? AND owner_id IS ?",
+            (body.title, key, owner),
+        )
+    return {"title": body.title}
+
+
 @router.post("/sessions/{session_id}/title")
 async def summarize_session(session_id: UUID, request: Request) -> dict:
     store, provider = request.app.state.store, request.app.state.provider
@@ -123,9 +160,19 @@ async def summarize_session(session_id: UUID, request: Request) -> dict:
             except (TimeoutError, RuntimeError, ValueError, AgentError):
                 pass
         async with store.transaction():
-            await store.db.execute(
+            cursor = await store.db.execute(
                 "UPDATE sessions SET summary_title=?,summary_ready=1 WHERE id=? AND owner_id IS ? "
                 "AND summary_title=? AND summary_ready=0",
                 (title, key, owner, old),
             )
+            if not cursor.rowcount:
+                # A user may have renamed the conversation during the model call.
+                current = await store._one(
+                    "SELECT COALESCE(summary_title,title) AS title FROM sessions "
+                    "WHERE id=? AND owner_id IS ?",
+                    (key, owner),
+                )
+                if not current:
+                    raise AgentError("session_not_found", "会话不存在。", 404)
+                title = current["title"]
         return {"title": title}

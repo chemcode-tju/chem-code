@@ -196,10 +196,17 @@ try {
     await response;
   };
   const quick = '#project-continuation-toggle';
+  async function watchTab() {
+    await visible('#project-pane-toggle');
+    if (await el('#project-pane-toggle').getAttribute('aria-expanded') !== 'true') await click('#project-pane-toggle');
+    await click('#desk-tab-watch');
+    await visible('#project-continuation-open');
+  }
   const view = name=>click('[data-view="'+name+'"]:is(button)');
   const rows = el('#continuation-rows article');
   try {
     await page.goto(origin+'/?session='+lead);
+    await watchTab();
     await visible(quick+'[aria-checked="true"]');
     await capture('chat');
     await click(quick);
@@ -371,9 +378,11 @@ try {
     await rows.first().locator('[data-cont-action="chat"]').click();
     await visible('#project-return');
     assert.equal(new URL(page.url()).searchParams.get('session'),worker);
+    await watchTab();
     assert.equal(await el(quick).isVisible(),false);
     await click('#project-continuation-open');
     await click('#continuation-chat');
+    await watchTab();
     await visible(quick);
     await page.setViewportSize({width:390,height:844});
     await capture('chat-phone-en');
@@ -385,6 +394,7 @@ try {
     policy.status='off';
     snapshot.desktop=true;
     snapshot.assistant.running=true;
+    await watchTab();
     await click('#project-continuation-open');
     await visible('#collection-toggle');
     await click('#collection-toggle');

@@ -94,11 +94,10 @@ export function answerBox(html) {
 }
 export const restoreQuestion = () => `<button type="button" class="quiet-button restore-question" data-restore-question>${icon('reply')}${t('将问题文字放回输入框')}</button>`;
 export const capacityFooter = (index, question) => `<footer class="message-actions">${button('data-copy="'+index+'"','复制原始记录')}${question ? restoreQuestion() : ''}</footer>`;
-export const answerFooter = index => `<footer class="message-actions">${button('data-copy="'+index+'"','复制回答')}
+export const answerFooter = index => `<footer class="message-actions" data-answer-index="${index}">
+  ${button('data-copy="'+index+'"','复制回答')}
   <button type="button" class="tool-action" data-chat-quote="${index}" hidden title="${t('引用到草稿')}" aria-label="${t('引用到草稿')}">${icon('reply')}</button>
-  <button type="button" class="tool-action" data-chat-mark="${index}" hidden title="${t('保存摘录')}" aria-label="${t('保存摘录')}">${icon('bookmark')}</button>
-  <button type="button" class="branch-action" data-chat-branch="${index}" hidden title="${t('从这里分支')}" aria-label="${t('从这里分支')}">${icon('git-branch')}</button>
-  <button type="button" class="project-collect" data-collect-report="${index}" title="${t('存为项目报告')}" aria-label="${t('存为项目报告')}">${icon('save')}</button>
+  <button type="button" class="tool-action" data-answer-more aria-expanded="false" aria-haspopup="menu" title="${t('更多操作')}" aria-label="${t('更多操作')}">${icon('more')}</button>
 </footer>`;
 export const liveAnswerFooter = request => `<footer class="message-actions" data-live-footer="${esc(request)}" hidden>${button('data-copy-live="'+esc(request)+'"','复制回答')}</footer>`;
 export function progressMarkdown(markdown,source) {
@@ -112,15 +111,37 @@ export function initAnswerControls({root, answer, toast}) {
     box.className='copy-block';
     pre.before(box);box.append(pre);box.insertAdjacentHTML('beforeend',button('data-copy-block','复制内容'));
   }
-  const observer = new MutationObserver(records=>{
-    for (const record of records) for (const node of record.addedNodes) {
-      if (node.nodeType!==1 || (node.tagName!=='PRE' && !node.childElementCount)) continue;
-      if (node.tagName==='PRE') equip(node);
-      else node.querySelectorAll('pre').forEach(equip);
+  // The page may stay open for days. Keep a clock only while a live turn
+  // exists, without rescanning all historical messages every second.
+  const clocks=new Set();
+  let timer=0;
+  function tick() {
+    clearTimeout(timer);
+    timer=0;
+    const now=new Date().toISOString();
+    for (const node of clocks) {
+      if (!node.isConnected || !node.hasAttribute('data-clock')) clocks.delete(node);
+      else if (!document.hidden) node.textContent=t('已用时')+' '+duration(node.dataset.clock,now);
     }
+    if (clocks.size && !document.hidden) timer=setTimeout(tick,1000);
+  }
+  function attach(node) {
+    if (node.tagName==='PRE') equip(node);
+    if (node.hasAttribute('data-clock')) clocks.add(node);
+  }
+  function inspect(node) {
+    if (node.nodeType!==1 || !node.isConnected) return;
+    attach(node);
+    if (node.childElementCount) node.querySelectorAll('pre,[data-clock]').forEach(attach);
+  }
+  const observer = new MutationObserver(records=>{
+    for (const record of records) for (const node of record.addedNodes) inspect(node);
+    if (!timer && clocks.size && !document.hidden) tick();
   });
+  inspect(root);
+  if (clocks.size) tick();
   observer.observe(root,{subtree:true,childList:true});
-  root.querySelectorAll('pre').forEach(equip);
+  document.addEventListener('visibilitychange',tick);
   root.addEventListener('click',async event=>{
     const control=event.target.closest('.copy-action');
     if (!control) return;
@@ -142,9 +163,6 @@ export function initAnswerControls({root, answer, toast}) {
       setTimeout(()=>{control.innerHTML=icon('copy');control.setAttribute('aria-label',control.title);},1400);
     } catch { toast(t('复制不可用，请选中文字后手动复制。')); }
   });
-  setInterval(()=>{for(const el of root.querySelectorAll('[data-clock]')) {
-    el.textContent=t('已用时')+' '+duration(el.dataset.clock,new Date().toISOString());
-  }},1000);
 }
 
 /** Hide only the application's own revision envelope; preserve actual references. */

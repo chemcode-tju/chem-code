@@ -1,26 +1,3 @@
-/* Keep project materials beside the conversation, including in the desktop window. */
-#project-context:has(#project-materials) {grid-template-columns:minmax(0,1fr) auto auto;}
-#project-context:has(#project-materials):has(#project-continuation:not([hidden])) {
-  grid-template-columns:minmax(0,1fr) auto auto auto;
-}
-#project-materials-manager {flex:none;font-size:var(--font-size-secondary);gap:6px;}
-#project-materials-manager .icon {width:16px;height:16px;}
-#project-dialog>header h2 {min-width:0;overflow-wrap:anywhere;}
-@media(max-width:500px) {
-  #project-materials-manager {width:var(--button-size);padding:0;justify-content:center;}
-  #project-materials-manager span {display:none;}
-}
-.message-actions .project-collect {
-  display:none;align-items:center;justify-content:center;color:var(--muted);background:none;
-  border:0;
-}
-.chat-workspace:has(#project-context:not([hidden])) .message-actions .project-collect {display:flex;}
-.project-collect:hover,.project-collect:focus-visible {color:var(--text);background:var(--hover);}
-@container conversation (max-width:625px) {
-  #project-materials span,#project-activity {display:none;}
-  #project-materials {width:var(--button-size);}
-  #project-context .quiet-button {min-width:0;transition-property:background-color,color;}
-}
 #project-material-preview {
   padding:0;width:min(1120px,calc(100vw - 32px));height:min(880px,calc(100dvh - 40px));
   max-width:none;max-height:none;overflow:hidden;

@@ -1,52 +1,111 @@
 export const effortLabel = value => ({'':'默认', none:'无', minimal:'极低', low:'低', medium:'中', high:'高', xhigh:'极高', extra:'极高', max:'最高', ultra:'Ultra', enabled:'思考', disabled:'关闭思考'}[value] || value);
 export const permissionLabel = value => ({user:'请求批准', auto_review:'帮我批准', full:'完全访问权限'}[value] || value);
 
-export function createAnchoredPanel(anchor, menu, align = 'end') {
+// Menus attached to a popup are mounted beside it in the top layer. They
+// must share light-dismiss behavior with their parent while they are open.
+const panelOwners = new WeakMap();
+
+function belongsTo(menu, target) {
+  for (let node = target; node; node = panelOwners.get(node) || node.parentElement) {
+    if (node === menu) return true;
+  }
+  return false;
+}
+
+/** Only an open panel subscribes to document events or follows its trigger. */
+export function createAnchoredPanel(defaultAnchor, menu, align = 'end', onClose = null, onResize = null) {
+  let anchor = defaultAnchor, lifetime = null;
+  const bounds = new ResizeObserver(place);
   menu.hidden = true;
   if (menu.showPopover) menu.setAttribute('popover', 'manual');
-  document.body.append(menu);
+  // A menu inside a modal must stay below the dialog in the DOM. Moving it
+  // to body would make every action inert, even when shown in the top layer.
+  if (!menu.closest("dialog")) document.body.append(menu);
+
   function place() {
-    if (menu.hidden) return;
+    if (!lifetime) return;
     const rect = anchor.getBoundingClientRect();
-    if (!anchor.isConnected || !anchor.getClientRects().length || rect.bottom < 0 || rect.top > innerHeight) { close(); return; }
-    const above = rect.top - 16, below = innerHeight - rect.bottom - 16;
+    const viewport = window.visualViewport;
+    const top = viewport?.offsetTop || 0, left = viewport?.offsetLeft || 0;
+    const bottom = top + (viewport?.height || innerHeight);
+    const right = left + (viewport?.width || innerWidth);
+    if (!anchor.isConnected || !anchor.getClientRects().length ||
+        rect.bottom < top || rect.top > bottom || rect.left > right || rect.right < left) return close();
+    const above = rect.top - top - 16, below = bottom - rect.bottom - 16;
     menu.style.maxHeight = `${Math.max(44, Math.min(420, Math.max(above, below)))}px`;
-    const left = align === 'start' ? rect.left : rect.right - menu.offsetWidth;
-    menu.style.left = `${Math.max(8, Math.min(left, innerWidth - menu.offsetWidth - 8))}px`;
-    const up = above >= menu.offsetHeight || above > below;
-    menu.style.top = `${Math.max(8, up ? rect.top - menu.offsetHeight - 8 : rect.bottom + 8)}px`;
+    const width = menu.offsetWidth, height = menu.offsetHeight;
+    const start = align === 'start' ? rect.left : rect.right - width;
+    const up = above >= height || above > below;
+    menu.style.left = `${Math.max(left + 8, Math.min(start, right - width - 8))}px`;
+    menu.style.top = `${Math.max(top + 8, up ? rect.top - height - 8 : rect.bottom + 8)}px`;
   }
+
   function close(focus = false) {
-    if (menu.hidden) return;
-    if (menu.hidePopover) menu.hidePopover();
-    menu.hidden = true; anchor.setAttribute('aria-expanded', 'false');
-    if (focus) anchor.focus();
+    if (!lifetime) return;
+    const previous = anchor;
+    lifetime.abort();
+    panelOwners.delete(menu);
+    lifetime = null;
+    bounds.disconnect();
+    anchor = defaultAnchor;
+    if (menu.hidePopover && menu.matches(':popover-open')) menu.hidePopover();
+    menu.hidden = true;
+    previous.setAttribute('aria-expanded', 'false');
+    onClose?.();
+    if (focus && previous.isConnected) previous.focus({preventScroll:true});
   }
-  function open() {
+
+  function outside(event) {
+    if (!anchor.contains(event.target) && !belongsTo(menu, event.target)) close();
+  }
+
+  function anotherMenu(event) {
+    if (event.detail !== anchor && !belongsTo(menu, event.detail)) close();
+  }
+
+  function open(trigger = defaultAnchor) {
+    if (lifetime && trigger === anchor) return place();
+    close();
+    anchor = trigger;
     document.dispatchEvent(new CustomEvent('chem:menu-open', {detail:anchor}));
+    panelOwners.set(menu, anchor);
+    lifetime = new AbortController();
+    const {signal} = lifetime;
     menu.hidden = false;
     if (menu.showPopover) menu.showPopover();
     anchor.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', outside, {signal});
+    document.addEventListener('focusin', outside, {signal});
+    document.addEventListener('chem:menu-open', anotherMenu, {signal});
+    if (onResize) window.addEventListener('resize', onResize, {signal});
+    window.addEventListener('resize', place, {signal});
+    window.addEventListener('scroll', place, {capture:true, passive:true, signal});
+    window.visualViewport?.addEventListener('resize', place, {signal});
+    window.visualViewport?.addEventListener('scroll', place, {signal});
+    bounds.observe(anchor);
+    bounds.observe(menu);
     place();
   }
 
   menu.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close(true); }
+    if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
+      event.preventDefault();
+      close(true);
+    }
   });
-  document.addEventListener('pointerdown', event => { if (!menu.contains(event.target) && !anchor.contains(event.target)) close(); });
-  document.addEventListener('chem:menu-open', event => { if (event.detail !== anchor && !(event.detail instanceof Node && menu.contains(event.detail))) close(); });
-  document.addEventListener('focusin', event => { if (!menu.hidden && !menu.contains(event.target) && !anchor.contains(event.target)) close(); });
-  window.addEventListener('resize', place);
-  window.addEventListener('scroll', place, true);
-  new ResizeObserver(place).observe(menu);
-  return {open, close, reposition:place, get visible() { return !menu.hidden; }};
+  return {open, close, reposition:place, get visible() { return Boolean(lifetime); }};
 }
 
 export function createCascadeMenu(anchor, className = '', align = 'end') {
   const menu = document.createElement('div');
   menu.className = ['agent-menu', className].filter(Boolean).join(' ');
-  const popup = createAnchoredPanel(anchor, menu, align);
   let columns = [], compact = false;
+  const popup = createAnchoredPanel(anchor, menu, align, () => {
+    columns = [];
+    menu.replaceChildren();
+  }, () => {
+    if (compact !== compactLayout()) draw(menu.contains(document.activeElement));
+  });
   const compactLayout = () => innerWidth <= 640 || innerWidth < columns.length * 210 + 24;
   function draw(focus = false, restoreRow = null) {
     compact = compactLayout();
@@ -123,10 +182,15 @@ export function createCascadeMenu(anchor, className = '', align = 'end') {
     if (columns.length < 2) return;
     columns.pop(); draw(true, columns.at(-1).activeRow ?? null);
   }
-  function column(depth, title, rows, extra, search) { columns.splice(depth, columns.length, {title, rows, extra, search}); draw(true); }
-  function open(title, rows) {
+  function column(depth, title, rows, extra, search) {
+    if (!popup.visible) return;
+    columns.splice(depth, columns.length, {title, rows, extra, search});
+    draw(true);
+  }
+  function open(title, rows, trigger = anchor) {
+    popup.open(trigger);
+    if (!popup.visible) return;
     columns = [{title, rows}];
-    popup.open();
     draw(true);
   }
   menu.addEventListener('keydown', event => {
@@ -137,10 +201,6 @@ export function createCascadeMenu(anchor, className = '', align = 'end') {
     } else if (event.key === 'ArrowRight') { event.preventDefault(); if (event.target.hasAttribute('aria-haspopup')) event.target.click(); }
     else if (event.key === 'ArrowLeft' && columns.length > 1) { event.preventDefault(); goBack(); }
     else if (event.key === 'Tab') popup.close(true);
-  });
-  window.addEventListener('resize', () => {
-    if (!popup.visible) return;
-    if (compact !== compactLayout()) draw(menu.contains(document.activeElement));
   });
   return {open, close:popup.close, column, reposition:popup.reposition,
     isColumnOpen:(depth, title) => popup.visible && columns[depth]?.title === title,

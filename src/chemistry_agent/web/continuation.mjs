@@ -64,6 +64,7 @@ export function createContinuation({api, catalog, toast, open, showTasks, showQu
   let loading = false, saving = false, stale = false, contextId = '', lead = false;
   let selected = '', view = 'jobs', limit = step, visible = [];
   let queueHost = '';
+  const observers = new Set();
   const onTasks = () => !$('monitor-tasks-page').hidden;
   const onPanel = () => onTasks() && !panel.hidden;
   const wantsData = () => enabled && (onPanel() || (contextId && !$('chat-panel').hidden));
@@ -101,6 +102,7 @@ export function createContinuation({api, catalog, toast, open, showTasks, showQu
 
   function drawShortcut() {
     toolbar.hidden = !(enabled && contextId);
+    for (const observer of observers) observer({supported:!toolbar.hidden, data, stale});
     if (toolbar.hidden) return;
     const item = project(contextId);
     const label = [t('主对话接续'), item && !stale && statusLabel(item.status)].filter(Boolean).join(' · ');
@@ -307,19 +309,22 @@ export function createContinuation({api, catalog, toast, open, showTasks, showQu
     } catch (error) {
       if (token === revision) failure = error;
     } finally {
-      if (token === revision) {
-        saving = false;
-        if (failure) {
-          if (failure.status === 409) await read();
-          if (!enabled) return;
-          const message = collectionError(failure);
-          feedback({message});
-          if (!onPanel()) toast(t(message));
-          else if (savedDraft) el('error').scrollIntoView({block:'nearest'});
-        }
-        render();
-      }
+      if (token === revision) saving = false;
     }
+    if (token !== revision) return;
+    if (failure) {
+      if (failure.status === 409) {
+        await read();
+        // A conflict refresh increments revision. A newer read, edit or reset
+        // owns the panel and must not inherit the previous error.
+        if (!enabled || token + 1 !== revision) return;
+      }
+      const message = collectionError(failure);
+      feedback({message});
+      if (!onPanel()) toast(t(message));
+      else if (savedDraft) el('error').scrollIntoView({block:'nearest'});
+    }
+    render();
   }
 
   /** Batch endpoints return a single batch. Keep the selected project and refresh the queue separately. */
@@ -417,7 +422,8 @@ export function createContinuation({api, catalog, toast, open, showTasks, showQu
     drafts.clear();
     collection.draw(null);
     syncMode();
-    toolbar.hidden = el('content').hidden = form.hidden = true;
+    drawShortcut();
+    el('content').hidden = form.hidden = true;
     el('edit').setAttribute('aria-expanded','false');
     el('instruction').value = el('message').textContent = search.value = '';
     feedback(null);
@@ -449,14 +455,16 @@ export function createContinuation({api, catalog, toast, open, showTasks, showQu
     select.focus({preventScroll:true});
   };
   $('wake-refresh').onclick = () => onPanel() ? void read() : void tasks.load();
-  shortcut.onclick = () => {
+  function openProject(destination = 'jobs') {
     if (!contextId || !enabled) return;
     preferProjects = true;
     selectProject(contextId);
+    if (destination !== 'jobs') setView(destination);
     showTasks();
     $('monitor-tasks-scroll').scrollTop = 0;
     $('monitor-projects').focus({preventScroll:true});
-  };
+  }
+  shortcut.onclick = () => openProject();
   quick.onclick = () => toggle(project(contextId));
   el('toggle').onclick = () => toggle(current());
   el('chat').onclick = () => current() && open({session_id:current().lead_id});
@@ -605,5 +613,11 @@ export function createContinuation({api, catalog, toast, open, showTasks, showQu
   window.addEventListener('languagechange',render);
   document.addEventListener('visibilitychange',poll);
   setInterval(poll,15000);
-  return {activate, context, reset, support, collectionSettings};
+  return {activate, context, reset, support, collectionSettings, openProject,
+    subscribe(observer) {
+      observers.add(observer);
+      observer({supported:enabled && Boolean(contextId), data, stale});
+      return () => observers.delete(observer);
+    },
+  };
 }

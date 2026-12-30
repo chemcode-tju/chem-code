@@ -1,73 +1,115 @@
+import {bindPaneResize} from "./pane-resize.mjs";
+import {t} from "./i18n.mjs";
+
 export function initWorkspaceControls({closeInspector, onMaximized}) {
   const body=document.body, dock=document.getElementById('inspector'), grip=document.getElementById('dock-grip');
   const maximize=document.getElementById('dock-max');
   const metric = name => Number.parseFloat(getComputedStyle(body).getPropertyValue(name));
-  const sidebarWidth = () => metric('--sidebar') || 0;
+  const sidebar = document.getElementById("sidebar");
+  const sidebarWidth = () => body.classList.contains("sidebar-collapsed") ? 0 : metric("--sidebar") || sidebar.offsetWidth;
   const minimumInspectorWidth = metric('--inspector-pane-min') || 300;
   const minimumChatWidth = metric('--chat-pane-min') || 320;
   const maximumWidth = () => Math.max(minimumInspectorWidth,
     body.clientWidth-sidebarWidth()-minimumChatWidth-metric('padding-inline-start')-metric('padding-inline-end'));
-  function resize(width) {
-    width=Math.round(Math.max(minimumInspectorWidth,Math.min(maximumWidth(),width)));
-    body.style.setProperty('--dock-width',width+'px');
-    grip.setAttribute('aria-valuenow',String(width));
+  const key = "chemistry.dockWidth";
+  const wide = matchMedia("(min-width:688px)");
+  const maximized = () => body.classList.contains("dock-max");
+
+  function resize(width, save = false) {
+    const value = Math.round(Math.max(minimumInspectorWidth, Math.min(maximumWidth(), width)));
+    body.style.setProperty("--dock-width", value + "px");
+    if (!save) return;
+    try { localStorage.setItem(key, String(value)); }
+    catch { /* Width still applies to this window. */ }
   }
-  function remember() {
-    try {localStorage.setItem('chemistry.dockWidth',String(parseFloat(body.style.getPropertyValue('--dock-width')) || dock.offsetWidth));} catch {}
+
+  function restoreDefault() {
+    body.style.removeProperty("--dock-width");
+    try { localStorage.removeItem(key); }
+    catch { /* The next window can still use its own preference. */ }
   }
-  try {const saved=Number(localStorage.getItem('chemistry.dockWidth'));if(saved>0) body.style.setProperty('--dock-width',saved+'px');} catch {}
-  new ResizeObserver(()=>{
-    grip.setAttribute('aria-valuemin',String(minimumInspectorWidth));grip.setAttribute('aria-valuemax',String(body.classList.contains('dock-max')?innerWidth:maximumWidth()));
-    grip.setAttribute('aria-valuenow',String(dock.offsetWidth));
-  }).observe(dock);
-  let drag=null;
-  function preview(x) {
-    const width=drag.width+drag.x-x;
-    body.dataset.dockSnap=width<240?'close':x<=sidebarWidth()+24?'full':'resize';
-    if(body.classList.contains('dock-max') && body.dataset.dockSnap!=='full') setMaximized(false);
-    if(body.dataset.dockSnap==='resize') resize(width);
+
+  try {
+    const saved = Number(localStorage.getItem(key));
+    if (Number.isFinite(saved) && saved > 0) body.style.setProperty("--dock-width", saved + "px");
+  } catch { /* Keep the responsive width. */ }
+
+  const geometry = new ResizeObserver(() => {
+    if (!dock.offsetWidth || !wide.matches) return;
+    grip.setAttribute("aria-valuemin", String(minimumInspectorWidth));
+    grip.setAttribute("aria-valuemax", String(maximized() ? body.clientWidth : maximumWidth()));
+    grip.setAttribute("aria-valuenow", String(dock.offsetWidth));
+  });
+  for (const pane of [dock, body, sidebar]) geometry.observe(pane);
+
+  function restore(snapshot) {
+    // A responsive width has no inline value. A constrained saved width may
+    // be wider than the pane currently on screen. Preserve either exactly.
+    body.style.setProperty("--dock-width", snapshot.preference);
+    if (maximized() !== snapshot.full) setMaximized(snapshot.full);
   }
-  grip.onpointerdown=e=>{
-    if(e.button!==0 || !e.isPrimary) return;
-    e.preventDefault();grip.focus({preventScroll:true});grip.setPointerCapture(e.pointerId);
-    drag={id:e.pointerId,x:e.clientX,width:dock.offsetWidth,full:body.classList.contains('dock-max')};
-    body.classList.add('dock-drag');
-  };
-  grip.onpointermove=e=>{if(drag?.id===e.pointerId && Math.abs(e.clientX-drag.x)>3) preview(e.clientX);};
-  function finish(e,cancel=false) {
-    if(drag?.id!==e.pointerId) return;
-    if(!cancel && Math.abs(e.clientX-drag.x)>3) preview(e.clientX);
-    const snap=body.dataset.dockSnap, before=drag;drag=null;
-    body.classList.remove('dock-drag');delete body.dataset.dockSnap;
-    if(cancel || !snap) {setMaximized(before.full);if(!before.full) resize(before.width);return;}
-    if(snap==='close' || snap==='full') {
-      if(!before.full) resize(before.width);
-      if(snap==='close') closeInspector();else setMaximized(true);
-    } else remember();
+  function snap(width, x) {
+    if (width < minimumInspectorWidth - 60) return "close";
+    return x <= sidebarWidth() + 24 ? "full" : "resize";
   }
-  grip.onpointerup=e=>finish(e);
-  grip.onpointercancel=e=>finish(e,true);
-  grip.onlostpointercapture=e=>{if(drag) finish(e,true);};
-  grip.onkeydown=e=>{
-    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
-    e.preventDefault();
-    if(e.key==='Home') {setMaximized(false);resize(minimumInspectorWidth);remember();return;}
-    const visibleWidth=dock.offsetWidth;
-    if(e.key==='End' || (e.key==='ArrowLeft' && visibleWidth>=Math.floor(maximumWidth()))) {setMaximized(true);return;}
-    if(e.key==='ArrowRight' && visibleWidth<=minimumInspectorWidth) {closeInspector();return;}
-    const width=body.classList.contains('dock-max')?maximumWidth():visibleWidth;
-    setMaximized(false);resize(width+(e.key==='ArrowLeft'?32:-32));remember();
-  };
+  bindPaneResize(grip, {
+    dragClass:"dock-drag",
+    enabled:() => wide.matches && body.classList.contains("inspector-open"),
+    start:() => ({width:dock.offsetWidth, full:maximized(), preference:body.style.getPropertyValue("--dock-width")}),
+    restore,
+    preview(snapshot, delta, x) {
+      const width = snapshot.width - delta;
+      const target = snap(width, x);
+      if (maximized() && target !== "full") setMaximized(false);
+      if (target === "resize") resize(width);
+    },
+    commit(snapshot, delta, x) {
+      const width = snapshot.width - delta;
+      const target = snap(width, x);
+      if (target === "resize") {
+        if (maximized()) setMaximized(false);
+        resize(width, true);
+      } else {
+        restore(snapshot);
+        if (target === "close") closeInspector();
+        else setMaximized(true);
+      }
+    },
+  });
+
+  function resetWidth() {
+    setMaximized(false);
+    restoreDefault();
+  }
+  grip.addEventListener("dblclick", resetWidth);
+  grip.addEventListener("keydown", event => {
+    if (event.altKey || event.ctrlKey || event.metaKey ||
+        !["ArrowLeft","ArrowRight","Home","End","Enter"].includes(event.key)) return;
+    event.preventDefault();
+    if (event.key === "Enter") return resetWidth();
+    if (event.key === "Home") {
+      setMaximized(false);
+      return resize(minimumInspectorWidth, true);
+    }
+    const width = dock.offsetWidth;
+    const grow = event.key === "ArrowLeft";
+    if (event.key === "End" || (grow && width >= Math.floor(maximumWidth()))) return setMaximized(true);
+    if (!grow && width <= minimumInspectorWidth) return closeInspector();
+    const effective = maximized() ? maximumWidth() : width;
+    const step = event.shiftKey ? 8 : 24;
+    setMaximized(false);
+    resize(effective + (grow ? step : -step), true);
+  });
+
   function setMaximized(active) {
-    body.classList.toggle('dock-max', active);
-    maximize.setAttribute('aria-pressed', String(active));
-    const label = active ? '还原面板' : '最大化面板';
-    maximize.title = label;
-    maximize.setAttribute('aria-label', label);
-    maximize.querySelector('use').setAttribute('href', '/assets/ui-icons.svg#i-' + (active ? 'shrink' : 'expand'));
+    body.classList.toggle("dock-max", active);
+    maximize.setAttribute("aria-pressed", String(active));
+    maximize.title = t(active ? "还原面板" : "最大化面板");
+    maximize.setAttribute("aria-label", maximize.title);
+    maximize.querySelector("use").setAttribute("href", "/assets/ui-icons.svg#i-" + (active ? "shrink" : "expand"));
     onMaximized();
   }
-  maximize.onclick = () => setMaximized(!body.classList.contains('dock-max'));
+  maximize.onclick = () => setMaximized(!maximized());
   for(const dialog of document.querySelectorAll('dialog[data-workspace-dialog]')) {
     const trigger = document.querySelector('[data-dialog="'+dialog.id+'"]');
     if (dialog.id === 'context-panel') {
