@@ -1,7 +1,7 @@
+import {icon} from "../components/icons.mjs";
 import {escapeHtml as esc, TOOL_LABELS} from '../components/core.mjs';
 import {getLanguage,t} from '../components/i18n.mjs';
 
-const icon = name => `<svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-${name}"/></svg>`;
 const button = (attribute, label) => `<button type="button" class="copy-action" ${attribute} aria-label="${t(label)}" title="${t(label)}">${icon('copy')}</button>`;
 
 const attempt = /^⚠\uFE0F? API error \(attempt \d+\): UNAVAILABLE \(code 503\): No capacity available for model ([\w./:-]+) on the server$/u;

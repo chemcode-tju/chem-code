@@ -1,7 +1,7 @@
+import {icon} from "./icons.mjs";
 import {t} from './i18n.mjs';
 import {showSlowDirectoryRead} from '../viewers/file-preview.mjs';
 
-const icon = name => `<svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-${name}"/></svg>`;
 
 // The project editor and composer share the same dialog. Bind its handlers once.
 const pickers = new WeakMap();

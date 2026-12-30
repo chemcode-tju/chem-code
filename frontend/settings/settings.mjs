@@ -1,3 +1,4 @@
+import {createApi} from "../components/api.mjs";
 import { initAppearance } from "./appearance.mjs";
 import { createAgentSettings } from "./agent-settings.mjs";
 import { createHostingSettings } from "./hosting-settings.mjs";
@@ -44,17 +45,13 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-async function api(path, options = {}) {
-  const response = await fetch(path, { ...options, headers: { "Content-Type": "application/json" } });
-  const data = await response.json().catch(() => null);
-  if (response.status === 401) { (embedded ? parent : window).location.assign(workspaceHref); throw new Error("请先登录研究空间。"); }
-  if (!response.ok) {
-    const error = new Error(data?.error?.message || "设置未保存，请检查输入格式。也请确认远程服务使用 HTTPS。");
-    error.code = data?.error?.code;
-    throw error;
-  }
-  return data;
-}
+const api = createApi({
+  fallback:"设置未保存，请检查输入格式。也请确认远程服务使用 HTTPS。",
+  onUnauthorized(error) {
+    if (error.code !== "authentication_required") return;
+    (embedded ? parent : window).location.assign(workspaceHref);
+  },
+});
 
 function notice(text) {
   $("notice").textContent = text;

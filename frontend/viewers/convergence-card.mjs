@@ -1,3 +1,4 @@
+import {icon} from "../components/icons.mjs";
 import {escapeHtml as esc} from '../components/core.mjs';
 import {t} from '../components/i18n.mjs';
 import {convergenceData,plotScale,formatTick,zoomRange,lineSegments,selectedIonicPoint} from './convergence-model.mjs';
@@ -6,7 +7,6 @@ const finite=Number.isFinite;
 const baseLabels={energy:'E0',delta:'|ΔE|',force:'Fmax',temperature:'T',potential:'势能',total:'总能量',kinetic:'动能',pressure:'压力'};
 const baseUnits={energy:'eV',delta:'eV',force:'eV/Å',temperature:'K',potential:'eV',total:'eV',kinetic:'eV',pressure:'bar'};
 const number=(value,mode)=>finite(value)?(mode==='energy'?value.toFixed(6):value===0?'0':Math.abs(value)<.001?value.toExponential(2):value.toFixed(4)):'';
-const icon=(name)=>`<svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-${name}"/></svg>`;
 const button=(action,label,name)=>`<button type="button" data-action="${action}" title="${t(label)}" aria-label="${t(label)}">${icon(name)}</button>`;
 
 export function createConvergenceCard(host,{onTrajectory=()=>{}}={}) {

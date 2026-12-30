@@ -1,10 +1,10 @@
+import {icon} from "../components/icons.mjs";
 import {escapeHtml as esc} from '../components/core.mjs';
 import {getLanguage, t} from '../components/i18n.mjs';
 import {isStructureName} from '../viewers/structure-links.mjs';
 import {comparisonRows, recordKey, researchCSV, scientificFacts, stepLabel} from './research-data.mjs';
 
 const byId = id => document.getElementById(id);
-const icon = id => `<svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-${id}"/></svg>`;
 
 function stamp(value) {
   const date = new Date(value);

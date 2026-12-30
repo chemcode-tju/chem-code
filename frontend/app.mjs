@@ -1,5 +1,9 @@
+import {createDraftStorage} from "./chat/draft-storage.mjs";
+import {linkStructures} from "./chat/structure-actions.mjs";
+import {icon} from "./components/icons.mjs";
 import {createAttention, createDelivery, createSideChat, createTargetMenu, guidanceRows} from "./chat/chat-workspace.mjs";
-import { externalContextView } from "./chat/external-context.mjs";
+import {createContextMeter} from "./chat/context-meter.mjs";
+import {createApi} from "./components/api.mjs";
 import {createChatBranches} from "./chat/chat-branch.mjs";
 import {createSessionSidebar} from "./workspace/sidebar-sessions.mjs";
 import {createChatSummary} from "./chat/chat-summary.mjs";
@@ -11,38 +15,36 @@ import {createResearch} from './workspace/research.mjs';
 import {createWorkspaceFiles} from "./workspace/files/workspace-files.mjs";
 import {createFileBrowser} from "./workspace/files/file-browser.mjs";
 import {userQuestions} from './chat/user-questions.mjs';
-import {visibleReference, activity, activityOpen, activitySteps, answerBox, answerFooter, liveAnswerFooter,
-  initAnswerControls, initDeferredActivities, capacityNotice, capacityFooter, restoreQuestion} from "./chat/answer-ui.mjs";
+import {activityOpen, activitySteps, initAnswerControls, initDeferredActivities, capacityNotice} from "./chat/answer-ui.mjs";
+import {createTurnView} from "./chat/turn-view.mjs";
 import {liveAnswer} from "./chat/live-answer.mjs";
 import {addressDraft, groupMessages} from "./chat/group-messages.mjs";
 import {createProgressFeed} from './workspace/compute/progress-feed.mjs';
 import { settingsHref, initSettingsDialog } from "./settings/settings-dialog.mjs";
 import {initWorkspaceControls} from './workspace/workspace-controls.mjs';
-import {resultFigures} from './viewers/result-figures.mjs';
 import { createProjectDesk } from "./projects/project-desk.mjs";
 import { initInspectorTabs } from "./workspace/inspector-tabs.mjs";
-import { createStructureBridge, createStructureDocuments, structureButton, inlineStructureName, isStructureName, getFileBlob } from "./viewers/structure-links.mjs";
+import {createStructureBridge, createStructureDocuments, isStructureName} from "./viewers/structure-links.mjs";
 import { createCalculations } from "./workspace/compute/calculations.mjs?v=20261102-general-plans";
 import {initMonitorWakes} from "./workspace/compute/monitor-wakes.mjs";
 import {createContinuation} from "./projects/continuation.mjs";
-import {batchSlot,createBatchNotices} from "./projects/continuation-notices.mjs";
+import {createBatchNotices} from "./projects/continuation-notices.mjs";
 import {initJobMonitor} from "./workspace/compute/job-monitor.mjs";
 import {initJobBoard} from "./workspace/compute/job-board.mjs";
 import {createMemoryWorkspace} from "./workspace/memory.mjs";
 import { createNotifications } from "./workspace/notifications.mjs";
 import { createChatModelPicker } from "./chat/chat-models.mjs";
 import { t } from "./components/i18n.mjs";
-import { createFileUploads, renderFiles, contextFiles } from "./workspace/files/files.mjs";
+import {createFileUploads, contextFiles} from "./workspace/files/files.mjs";
 import { createProjectNavigation } from "./projects/projects.mjs";
 import { initDraftEditor } from "./chat/draft-editor.mjs";
 import { workspaceCommands } from "./workspace/workspace-commands.mjs";
 import { createChatTools, initScrollToLatest } from "./chat/chat-tools.mjs";
 import { projectMaterials } from "./projects/project-materials.mjs";
-import { isProjectEvent, messageBody, projectEventThread, threadReportBody, threadReportLink } from "./projects/project-view.mjs";
+import {isProjectEvent} from "./projects/project-view.mjs";
 import { buildTurns, createMarkdownRenderer, escapeHtml } from "./components/core.mjs";
 
 const $ = (id) => document.getElementById(id);
-const icon = (name, className = "") => `<svg class="icon ${className}" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-${name}"/></svg>`;
 const markdown = globalThis.markdownit ? createMarkdownRenderer(globalThis.markdownit) : {
   render: (text) => `<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>`,
 };
@@ -54,6 +56,12 @@ const state = {
   hasMore: false, navigation: 0,
   auth: { enabled: false, user: null }, accountVersion: 0,
 };
+const api = createApi({
+  version:() => state.accountVersion,
+  onUnauthorized(error) {
+    if (error.code === "authentication_required") showLogin(t("登录已过期，请重新登录。"));
+  },
+});
 const splitWorkspace = matchMedia("(min-width:688px)");
 const chatBranches = createChatBranches({
   api, state, toast, locked:navigationLocked, open:goToMessage,
@@ -109,7 +117,7 @@ const navigationHistory = createWorkspaceHistory({
     else if (!session && (state.sessionId || state.draftProject !== project)) {
       newConversation({restoreSavedDraft:true, projectId:project});
     }
-    $(workspaces[activeWorkspace].heading).focus({preventScroll:true});
+    (activeWorkspace === 'chat' ? chatHeading() : $(workspaces[activeWorkspace].heading)).focus({preventScroll:true});
   },
 });
 initAnswerControls({root:document.body,answer:i=>state.turns[i]?.answer,toast});
@@ -121,12 +129,11 @@ let toastTimer;
 let chatModels, chatSummary;
 let inspectorSession = null;
 let firstVisitId = null;
-let contextGeneration = 0;
-let nativeContext = null;
-let contextSignature = "";
-let contextRequest = null;
-const nativeContextSynced = new Set();
-let contextPolling = false;
+const contextMeter = createContextMeter({
+  state, api, toast, updateControls, inChat:() => activeWorkspace === "chat",
+});
+const {reset:resetContextMeter, refresh:refreshContext} = contextMeter;
+
 async function openMonitoredStep(item) {
   await openWorkspaceSession(item.session_id, item.plan_id);
   if (state.sessionId !== item.session_id || activeWorkspace !== 'chat') return;
@@ -280,35 +287,6 @@ const calculations = createCalculations({
   isBusy: () => state.busy || state.loading || chatModels?.saving || uploads.uploading,
   toast, onConfirmed: async (id) => { await selectSession(id); await refreshSessions(); },
 });
-
-class ApiError extends Error {
-  constructor(message, data, status) { super(message); this.data = data; this.status = status; }
-}
-
-async function api(path, options = {}) {
-  const account = state.accountVersion;
-  let response;
-  try {
-    response = await fetch(path, { ...options, headers: { "Content-Type": "application/json", ...options.headers } });
-  } catch {
-    throw new ApiError("暂时无法连接本地服务，请检查服务是否正在运行。", null, 0);
-  }
-  const data = await response.json().catch(() => {
-    if (response.ok && response.status !== 204 && response.headers.get("content-type")?.includes("application/json")) {
-      throw new ApiError(t("响应不完整，请重试。"), null, 0);
-    }
-    return null;
-  });
-  if (!response.ok) {
-    const message = data?.error?.message || data?.result?.message ||
-      (response.status === 422 ? "输入格式有误，请检查后再试。" : "请求未能完成，请稍后重试。");
-    if (response.status === 401 && data?.error?.code === "authentication_required" && account === state.accountVersion) {
-      showLogin("登录已过期，请重新登录。");
-    }
-    throw new ApiError(message, data, response.status);
-  }
-  return data;
-}
 
 function toast(message) {
   clearTimeout(toastTimer);
@@ -561,11 +539,7 @@ new MutationObserver(() => updateSendButton()).observe($("project-dialog"), {
 
 function updateControls() {
   const locked = navigationLocked();
-  const external = state.health?.agent_backend && state.health.agent_backend !== "builtin";
-  const view = nativeContext ? externalContextView(nativeContext) : null;
-  $("compact-context").hidden = !state.sessionId || (external && !view?.manual);
-  $("compact-context").disabled = locked || !state.sessionId ||
-    (external ? !view || view.disabled : !state.health?.model_configured);
+  contextMeter.syncControls(locked);
   $("agent-picker").disabled = Boolean(locked || state.metadataLoading);
   $("permission-picker").disabled = Boolean(locked || state.metadataLoading);
   for (const id of ["host-picker","folder-picker","folder-clear","monitor-picker"]) {
@@ -786,31 +760,6 @@ async function refreshSessions(append = false, background = false) {
 const workspaceFiles=createWorkspaceFiles({api, turns:()=>state.turns,session:()=>state.sessionId,
   attach:file=>{uploads.add(file);$("message-input").focus();},toast});
 
-function renderUser(text, context, files = [], structures = []) {
-  const attachedFiles = files.length ? files : contextFiles(context);
-  context = visibleReference(context);
-  return `<div class="user-message"><div class="user-bubble"><span data-no-i18n>${escapeHtml(text)}</span>${renderFiles(attachedFiles)}${structures.map(s => structureButton("artifact",s.id,s.name+".extxyz",s.name)).join("")}${context && !attachedFiles.length ?
-    `<details class="attached-reference"><summary>${icon("document")} ${t("附件与上下文")}</summary><pre>${escapeHtml(context)}</pre></details>` : ""}</div></div>`;
-}
-
-function artifactLinks(calls) {
-  const links = new Map();
-  for (const call of calls) {
-    if (!call.success) continue;
-    const r = call.result || {};
-    if (call.name === "calculation_analyze" && r.analysis_id) {
-      const base = "/api/automation/chat/" + encodeURIComponent(state.sessionId) + "/analyses/" + encodeURIComponent(r.analysis_id) + "/artifacts";
-      links.set(r.analysis_id,resultFigures(base,r.files,r.name || "分析结果"));
-    }
-    const isStructure = ["build_structure","import_structure","calculation_import_result"].includes(call.name);
-    const id = isStructure ? r.id : r.surface_structure_id || r.structure_id;
-    if (id) links.set(id, structureButton("artifact",id,(r.name || "structure")+".extxyz",r.name || "输入结构"));
-    if (r.finished_ok && r.output_structure && r.id) links.set(r.id,structureButton("job",r.id,"optimized.extxyz","优化结构"));
-    if (/^calculation_(?:plan|prepare|preview|submit|job)/.test(call.name) && !isStructure) links.set("task",`<button type="button" class="plan-entry" data-task-panel>${icon('map')}<span>计算方案</span>${icon('chevron')}</button>`);
-  }
-  return [...links.values()].join(" ");
-}
-
 const questionCard = userQuestions({root:$("conversation"), session:()=>state.sessionId,
   api, sync:()=>syncChat(), toast});
 
@@ -840,51 +789,9 @@ $("conversation").addEventListener('click', event => {
   input.setSelectionRange(input.value.length, input.value.length);
 });
 
-function turnAnswer(turn,index) {
-  const ask = turn.calls.find(call=>call.name==="ask_user_question" && call.success && call.result?.status==="awaiting_user");
-  const speeches = turn.groupMessages ? groupMessages(turn.groupMessages, markdown) : '';
-  if (!ask) return speeches || answerBox(markdown.render(turn.answer));
-  const active=!state.turns.slice(index+1).some(other=>!other.event) && !state.outbox.length && !state.pending;
-  return speeches + questionCard(ask.result,active);
-}
-
-function eventAnswer(turn, index) {
-  const project = isProjectEvent(turn.event);
-  if (!project && !progressFeed.isFinal(turn.event)) return batchSlot(turn.event,index,state.sessionId);
-  const threadId = projectEventThread(turn.event);
-  const body = threadId ? threadReportBody(turn.answer, markdown)
-    : turn.event.startsWith('project-message:') ? messageBody(turn.answer) : markdown.render(turn.answer);
-  const figures = project ? '' : `<div data-plan-report="${escapeHtml(turn.event)}"></div>`;
-  return `<article class="turn" data-turn-index="${index}"><div class="assistant-message"><div class="assistant-body">
-    ${figures}${answerBox(body)}${threadId ? threadReportLink(threadId) : ''}${answerFooter(index)}
-  </div></div></article>`;
-}
-
-function retryableReceipt(item) {
-  return item?.status === 'failed' && item.retryable !== false &&
-    typeof item.body?.message === 'string' && Boolean(item.body.message.trim()) &&
-    (!item.session_id || item.session_id === state.sessionId) &&
-    item.body.session_id === state.sessionId;
-}
-
-function renderTurn(turn, index) {
-  if (turn.event) return eventAnswer(turn, index);
-  const protectedSubmission = turn.calls.some(call => call.name === "calculation_submit_confirmed");
-  const prompt = protectedSubmission ? turn.text.replace(/^确认提交预览 [0-9a-f-]{36}/i, "确认提交") : turn.text;
-  const user = turn.background ? '' : renderUser(prompt, turn.context, turn.files, turn.structures);
-  const guidance = guidanceRows({guidance:(turn.guidance || []).map(message => ({message,status:"delivered"}))});
-  const running = turn.run?.status === "running";
-  const process = activity({
-    id:turn.run?.id || index,start:turn.run?.started_at,end:turn.run?.finished_at,
-    calls:turn.calls,steps:turn.steps,running,deferred:!running,
-  });
-  const diagnostic = !turn.groupMessages?.length && capacityNotice(turn.answer);
-  const actions = diagnostic ? capacityFooter(index, !turn.background && !protectedSubmission && prompt)
-    : turn.answer ? answerFooter(index) : '';
-  return `<article class="turn" data-turn-index="${index}">${user}${guidance}<div class="assistant-message">
-    <div class="assistant-body">${process}${diagnostic || turnAnswer(turn,index)}${artifactLinks(turn.calls)}
-    <div data-generated-run="${escapeHtml(turn.run?.id || "")}"></div>${actions}</div></div></article>`;
-}
+const {renderTurn, renderReceipt, renderPending, retryableReceipt} = createTurnView({
+  state, markdown, questionCard, isFinal:event => progressFeed.isFinal(event),
+});
 
 function renderConversation(scroll = true) {
   const viewport=$("chat-scroll");
@@ -917,53 +824,13 @@ function renderConversation(scroll = true) {
     target?.insertAdjacentHTML('beforebegin',guidanceRows({...receipt,guidance:receipt.guidance.filter(note=>!['included','delivered'].includes(note.status) || !state.turns.some(turn=>turn.run?.id===receipt.run_id && turn.guidance?.includes(note.message)))}));
   }
   calculations.drawReportFigures();
-  for (const item of state.outbox) {
-    const article = document.createElement("article");
-    article.className = "turn";
-    article.dataset.receipt=item.id;
-    const failed = ["failed","uncertain"].includes(item.status);
-    const label = failed ? item.error || "处理失败" : item.status==="queued" ? "等待上一条回复" : "";
-    const prompt = item.body?.message ? renderUser(item.body.message, item.body.context || "") : "";
-    const canRestore = failed && item.body?.message && item.steps?.some(step => step.type==='provider_error');
-    article.innerHTML = prompt + guidanceRows(item) +
-      `<div class="assistant-message"><div class="assistant-body">${activity({id:item.run_id || item.id,start:item.started_at || (item.status==='running'?item.created_at:null),end:item.finished_at,calls:item.tools || [],steps:item.steps || [],running:item.status==='running',draftRequest:item.id})}<div data-live-group></div>${item.partial_group?.length ? groupMessages(item.partial_group, markdown) : item.partial_answer ? answerBox(markdown.render(item.partial_answer)) : ''}${label?`<div class="${failed?'message-error':'thinking-indicator'}">${escapeHtml(label)}</div>`:''}${canRestore ? restoreQuestion() : retryableReceipt(item) ? `<button class="retry-button" data-retry-request="${escapeHtml(item.id)}">重试这条消息</button>` : ""}${item.editable?`<div class="queue-actions"><button type="button" data-queue-edit="${escapeHtml(item.id)}">修改</button><button type="button" data-queue-withdraw="${escapeHtml(item.id)}">撤回</button></div>`:''}${liveAnswerFooter(item.id)}</div></div>`;
-    $("conversation").append(article);
+  if (state.outbox.length) {
+    $("conversation").insertAdjacentHTML("beforeend", state.outbox.map(renderReceipt).join(""));
   }
   for (const el of $("conversation").querySelectorAll("[data-activity]")) el.open=activityOpen(el.dataset.running==='true',expanded.get(el.dataset.activity));
   streamed.follow(state.sessionId, (state.outbox.find(item => item.status === "running") || state.outbox.find(item => item.status === "queued"))?.id);
-  if (state.pending) {
-    const pending = state.pending;
-    const article = document.createElement("article");
-    article.className = "turn";
-    article.innerHTML = `${renderUser(pending.message, pending.context, pending.files, pending.structures)}<div class="assistant-message"><div class="assistant-body">${pending.error ? `<div class="message-error">${escapeHtml(pending.error)}<br><button class="retry-button" id="retry-message">${icon("refresh")}重试这条消息</button></div>` : '<div class="thinking-indicator"><span></span><span></span><span></span>正在分析问题…</div>'}</div></div>`;
-    $("conversation").append(article);
-  }
-  for (const code of $("conversation").querySelectorAll(".markdown pre > code, .user-bubble > span[data-no-i18n]")) {
-    const name = inlineStructureName(code.textContent, code.className);
-    if (!name) continue;
-    const button = document.createElement("button");
-    button.className = "view-result"; button.textContent = "查看结构";
-    button.onclick = () => viewer.open(name, () => new Blob([code.textContent], {type:"text/plain"}));
-    (code.tagName === "CODE" ? code.parentElement : code).after(button);
-  }
-  for (const link of $("conversation").querySelectorAll(".markdown a[href]")) {
-    if (!URL.canParse(link.href)) continue;
-    const url = new URL(link.href);
-    if (url.origin !== location.origin || !state.sessionId) continue;
-    const name = link.textContent.trim(), path = url.pathname;
-    const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-    const parts = path.split("/");
-    const sessionPath = "/api/automation/chat/"+state.sessionId;
-    const isFile = parts.length === 4 && path.startsWith("/api/files/") && uuid.test(parts[3]);
-    const isArtifact = parts.length === 8 && path.startsWith(sessionPath+"/files/structure/") && uuid.test(parts[7]);
-    const isOutput = parts.length === 8 && path.startsWith(sessionPath+"/jobs/") && uuid.test(parts[6]) && parts[7] === "structure.extxyz";
-    const filename = isStructureName(name) ? name : state.turns.flatMap(turn => turn.files || contextFiles(turn.context)).find(f => f.id === parts[3])?.name;
-    if (!(isFile && isStructureName(filename)) && !isArtifact && !isOutput) continue;
-    const button = document.createElement("button");
-    button.className = "view-result"; button.textContent = "查看结构";
-    button.onclick = () => viewer.open(isFile ? filename : "structure.extxyz", options => getFileBlob(path, options));
-    link.after(button);
-  }
+  if (state.pending) $("conversation").insertAdjacentHTML("beforeend", renderPending(state.pending));
+  linkStructures($("conversation"), state, viewer);
   calculations.drawStructures();
   workspaceFiles.draw();
   const replacement = marked && messageTarget(locatedMessage.through);
@@ -1141,38 +1008,10 @@ function newConversation({restoreSavedDraft = false, projectId = null} = {}) {
   $("message-input").focus();
 }
 
-function draftTarget() {
-  return state.sessionId || (state.draftProject ? `new.${state.draftProject}` : "new");
-}
-
-function draftKey() {
-  return `chemistry.draft.${state.auth.user?.id || "local"}.${draftTarget()}`;
-}
-
-// Persist changes at their source. Writing unchanged fields on navigation or
-// pagehide can overwrite another window's draft or a chat still being loaded.
-function saveDraft(pending = state.pending?.request || null) {
-  if (state.loading) return;
-  sessionSidebar.draftChanged(draftTarget());
-  try {
-    localStorage.setItem(draftKey(), JSON.stringify({text:$("message-input").value, pending, delivery:delivery.snapshot()}));
-  } catch { /* The server receipt still persists every accepted message. */ }
-}
-
-function restoreDraft() {
-  state.outbox = []; state.chatSignature = "";
-  try {
-    const draft = JSON.parse(localStorage.getItem(draftKey()) || "{}");
-    $("message-input").value = draft.text || "";
-    delivery.restore(draft.delivery);
-    state.pending = draft.pending && draft.pending.session_id === state.sessionId ? {
-      message:draft.pending.message, context:draft.pending.context || "",
-      files:[], structures:[], request:draft.pending,
-      error:"发送状态未确认，可重试。",
-    } : null;
-  } catch { state.pending = null; }
-  draftEditor.resize();
-}
+const {draftTarget, draftKey, saveDraft, restoreDraft} = createDraftStorage({
+  state, delivery, input:$("message-input"), changed:target => sessionSidebar.draftChanged(target),
+  resize:() => draftEditor.resize(),
+});
 
 const streamed = liveAnswer({
   render(request, text, steps, group) {
@@ -1458,7 +1297,7 @@ function showLogin(message = "") {
   memoryWorkspace.reset();
   chatPositions.clear();progressFeed.reset();
   clearRevision(); viewer.reset(); structureDocuments.reset(); calculations.reset(); notifications.enabled(false);
-  resetContextMeter();
+  contextMeter.clearAccount();
   state.accountVersion += 1;
   state.navigation += 1;
   rememberSession(null);
@@ -1615,117 +1454,3 @@ globalThis.__chemDesktopCommand = (command, choice) => {
 };
 initialize();
 setInterval(() => { if (!document.hidden && $("login-screen").hidden) refreshHealth(); }, 30000);
-
-function setMeter(percent = null) {
-  const ring = $("context-ring");
-  $("context-percent").hidden = percent === null;
-  $("context-percent").textContent = percent === null ? "" : `${percent}%`;
-  ring.style.setProperty("--used", String(Math.min(100, Math.max(0, percent || 0))));
-  ring.toggleAttribute("data-used", percent > 0);
-  const label = t("上下文用量") + (percent === null ? "" : ` · ${percent}%`);
-  ring.title = label;
-  ring.setAttribute("aria-label", label);
-}
-
-function resetContextMeter(message = "暂无对话记录。") {
-  contextGeneration++;
-  nativeContext = null;
-  contextSignature = "";
-  contextRequest = null;
-  $("context-extra").hidden = true;
-  $("context-extra").open = false;
-  $("context-ring").hidden = Boolean(state.health?.agent_backend && state.health.agent_backend !== "builtin");
-  $("native-context-details").replaceChildren();
-  $("native-context-details").hidden = true;
-  $("context-budget").hidden = false;
-  $("context-summary").hidden = false;
-  setMeter();
-  $("context-panel").close();
-  $("context-status").textContent = t("上下文用量");
-  $("context-budget").textContent = t(message);
-  $("context-summary").textContent = "";
-}
-
-async function refreshContext() {
-  const id = state.sessionId;
-  if (!id) { resetContextMeter(); return; }
-  const generation = ++contextGeneration;
-  try {
-    const info = await api(`/sessions/${encodeURIComponent(id)}/context`);
-    if (id !== state.sessionId || generation !== contextGeneration) return;
-    if (info.managed_by) {
-      const signature = JSON.stringify(info) + document.documentElement.lang;
-      if (signature === contextSignature) return;
-      contextSignature = signature;
-      nativeContext = info;
-      const view = externalContextView(info, document.documentElement.lang || 'zh-CN');
-      setMeter(view.percent);
-      $("context-ring").hidden = !view.visible;
-      $("context-status").textContent = view.title;
-      const usage = view.rows.find(([label])=>label === "上下文" || label === "上下文窗口");
-      $("context-budget").hidden = false;
-      $("context-budget").textContent = usage?.[1] || t("暂无用量数据");
-      $("context-summary").hidden = true;
-      const details = $("native-context-details");
-      details.replaceChildren();
-      for (const [label, value] of view.rows.filter(row => row !== usage)) {
-        const term = document.createElement('dt'), description = document.createElement('dd');
-        term.textContent = t(label); description.textContent = t(value);
-        details.append(term, description);
-      }
-      details.hidden = !details.childElementCount;
-      $("context-extra").hidden = details.hidden && !view.manual;
-      updateControls();
-      // One read-only native resume for old sessions; polling below only reads platform state.
-      const syncKey = `${id}:${info.managed_by}`;
-      if (info.has_thread && !info.updated_at && !info.busy && (!info.operation || (!info.updated_at && info.operation.state !== "running")) && !nativeContextSynced.has(syncKey)) {
-        nativeContextSynced.add(syncKey);
-        void api(`/sessions/${encodeURIComponent(id)}/context/refresh?operation_id=${crypto.randomUUID()}`, {method:'POST'}).catch(() => {});
-      }
-      return;
-    }
-    nativeContext = null;
-    $("context-ring").hidden = false;
-    $("native-context-details").hidden = true;
-    $("context-budget").hidden = false;
-    $("context-summary").hidden = false;
-    updateControls();
-    const used = info.estimated_input_tokens, capacity = info.input_budget_tokens;
-    const available = Number.isFinite(used) && Number.isFinite(capacity) && capacity > 0;
-    const percent = available ? Math.round(100 * used / capacity) : null;
-    setMeter(percent);
-    $("context-status").textContent = t("上下文用量");
-    $("context-extra").hidden = $("compact-context").hidden && !info.summary;
-    $("context-budget").textContent = available ? `≈ ${used.toLocaleString()} / ${capacity.toLocaleString()} tokens` : t("暂无用量数据");
-    $("context-summary").textContent = info.summary || "";
-    $("context-summary").hidden = !info.summary;
-  } catch (error) {
-    if (id !== state.sessionId || generation !== contextGeneration) return;
-    setMeter();
-    $("context-status").textContent = t("上下文用量");
-    $("context-extra").hidden = true;
-    $("context-budget").hidden = false;
-    $("context-budget").textContent = error.message;
-    $("context-summary").textContent = "";
-  }
-}
-$("compact-context").onclick = async () => {
-  if (!state.sessionId || $("compact-context").disabled) return;
-  const id = state.sessionId, external = Boolean(nativeContext);
-  contextRequest ||= {session: id, id: crypto.randomUUID()};
-  if (contextRequest.session !== id) contextRequest = {session: id, id: crypto.randomUUID()};
-  state.busy = true; updateControls();
-  try {
-    const result = await api(`/sessions/${encodeURIComponent(id)}/context/compact?operation_id=${contextRequest.id}`, { method: "POST" });
-    contextRequest = null;
-    if (state.sessionId === id) await refreshContext();
-    toast(external ? "已交给 Agent 压缩。" : result.context.summary_calls ? "历史已压缩" : "当前无需压缩");
-  } catch (error) { toast(error.message); }
-  finally { state.busy = false; updateControls(); }
-};
-setInterval(async () => {
-  if (document.hidden || !state.sessionId || state.loading || contextPolling) return;
-  if (state.health?.agent_backend === 'builtin' || activeWorkspace !== 'chat') return;
-  contextPolling = true;
-  try { await refreshContext(); } finally { contextPolling = false; }
-}, 4000);

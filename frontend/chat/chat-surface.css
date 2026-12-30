@@ -75,3 +75,15 @@
 .plan-entry>.icon:last-child {margin-left:auto;width:14px;height:14px;}
 .plan-entry:hover {background:var(--hover);}
 @media(pointer:coarse) {.plan-entry {min-height:44px;}}
+.turn .inline-structure {
+  display:inline-flex;
+  width:var(--button-size);
+  height:var(--button-size);
+  color:var(--muted);
+  margin-inline-start:4px;
+  vertical-align:middle;
+}
+.turn .inline-structure:is(:hover,:focus-visible) {color:var(--text);}
+@media (pointer:coarse) {
+  .turn .inline-structure {width:40px;height:40px;}
+}

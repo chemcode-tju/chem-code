@@ -1,7 +1,7 @@
+import {icon} from "../components/icons.mjs";
 import {escapeHtml as esc} from '../components/core.mjs';
 import {getLanguage, t} from '../components/i18n.mjs';
 
-const icon = name => `<svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-${name}"/></svg>`;
 const labels = new Map(Object.entries({
   queued: '已排队', running: '进行中', waiting: '等待回复', failed: '处理失败',
   uncertain: '待核对', stopped: '本轮已停止', completed: '本轮已完成', idle: '空闲',

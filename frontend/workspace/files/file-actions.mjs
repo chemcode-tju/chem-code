@@ -1,4 +1,4 @@
-export const fileIcon = name => `<svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-${name}"/></svg>`;
+export {icon as fileIcon} from "../../components/icons.mjs";
 
 export function updateStructureCount() {
   const library=document.getElementById('structure-library');

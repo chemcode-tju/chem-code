@@ -1,3 +1,4 @@
+import {icon} from "../components/icons.mjs";
 import {escapeHtml as esc} from '../components/core.mjs';
 import {linearScale,formatTick} from './convergence-model.mjs';
 
@@ -63,7 +64,6 @@ export function nebSelection(data,step,image,mode) {
   }
   return `${prefix} · 像 ${image} · ${data.energy_label || 'E'} ${selected.energy.toFixed(6)} eV · ΔE ${selected.relative_energy.toFixed(4)} eV`;
 }
-const icon=name=>`<svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-${name}"/></svg>`;
 
 function chart({label,x_label,y_label,unit,points},action='',selected=null,target=null,width=480) {
   if(!points.length)return `<p class="result-empty">${esc(label)} · 暂无完整记录</p>`;
