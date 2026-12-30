@@ -57,6 +57,35 @@ try {
   await entry(source).click();
   await end.waitFor();
   await verifyPosition();
+  // Settings and memory rewrite the current URL. Reloading either in a separate
+  // project window must never take over the main window's saved conversation.
+  const child = await context.newPage();
+  child.on("pageerror", error => errors.push(String(error)));
+  const primarySession = () => page.evaluate(() => localStorage.getItem("chemistry.session"));
+  await child.goto(site + "/?session=" + other + "&project_window=1");
+  await child.locator('[data-turn-index="2"]').waitFor();
+  await child.locator("#workspace-preferences").click();
+  const settings = child.frameLocator("#workspace-settings iframe");
+  await settings.locator("#language").waitFor();
+  assert.equal(new URL(child.url()).searchParams.get("project_window"),"1");
+  await child.reload();
+  await settings.locator(".close-settings").click();
+  await child.locator("#workspace-settings").waitFor({state:"hidden"});
+  assert.equal(await primarySession(),source);
+  if (!await child.locator("#memory-entry").isVisible()) await child.locator("#extra-workspaces summary").click();
+  await child.locator("#memory-entry").click();
+  await child.waitForURL(url => url.pathname === "/memory" && url.searchParams.has("scope"));
+  assert.equal(new URL(child.url()).searchParams.get("project_window"),"1");
+  await child.reload();
+  await child.locator("#chat-workspace-entry").click();
+  await child.locator('[data-turn-index="2"]').waitFor();
+  await child.locator("#new-chat").click();
+  await child.locator("#welcome").waitFor();
+  await child.reload();
+  await child.locator("#message-input:enabled").waitFor();
+  assert.equal(await child.locator("#welcome").isVisible(),true);
+  assert.equal(await primarySession(), source);
+  await child.close();
   assert.deepEqual(errors, []);
   assert.deepEqual(unexpected, []);
   assert.equal(writes.filter(item => item.path === "/chat/requests").length, 0);

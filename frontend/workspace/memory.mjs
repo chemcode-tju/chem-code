@@ -235,6 +235,7 @@ export function createMemoryWorkspace({api, markdown, updateLocation, openSessio
   async function activate(locationSearch) {
     const params = new URLSearchParams(locationSearch);
     params.delete('embed');
+    params.delete('project_window');
     if (activeSearch === params.toString()) return;
     const turn = ++visit;
     ++generation; ++detailGeneration;

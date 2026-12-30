@@ -11,9 +11,10 @@ import { createMcpSettings } from "./mcp-settings.mjs";
 import { createTaskAgentSettings } from "./task-agent-settings.mjs";
 const $ = (id) => document.getElementById(id);
 const pageParams = new URLSearchParams(location.search);
-const session = pageParams.get("session");
-const sessionQuery = session ? "?" + new URLSearchParams({session}) : "";
-const workspaceHref = "/" + sessionQuery;
+const returnParams = new URLSearchParams();
+if (pageParams.has("session")) returnParams.set("session", pageParams.get("session"));
+if (pageParams.get("project_window") === "1") returnParams.set("project_window", "1");
+const workspaceHref = "/" + (returnParams.size ? "?" + returnParams : "");
 document.querySelector(".close-settings").href = workspaceHref;
 // Only the same-origin workspace may host the settings controls and their messages.
 let embedded = false;

@@ -129,6 +129,10 @@ async def test_public_endpoints_remain_available_and_private_endpoints_require_l
         agent_settings = client.get("/agents?session=fixture", follow_redirects=False)
         assert agent_settings.status_code == 307
         assert agent_settings.headers["location"] == "/settings?session=fixture#agent"
+        project_settings = client.get(
+            "/agents?session=fixture&project_window=1&unknown=ignored", follow_redirects=False
+        )
+        assert project_settings.headers["location"] == "/settings?session=fixture&project_window=1#agent"
         assert client.get("/auth/status").json() == {"enabled": True, "user": None}
         for path in (
             "/settings?embed=1",

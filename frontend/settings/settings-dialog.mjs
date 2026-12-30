@@ -1,13 +1,14 @@
 // A normal settings URL remains usable as a separate page. Opening it from the
 // workspace keeps the current chat, draft and scroll position in the document.
-export function settingsHref(tab, session, host) {
+export function settingsHref(tab, session, host, projectWindow = false) {
   const params = new URLSearchParams();
   if (session) params.set('session', session);
   if (host && host !== 'local') params.set('host', host);
+  if (projectWindow) params.set('project_window', '1');
   return '/settings' + (params.size ? '?' + params : '') + '#' + tab;
 }
 
-export function initSettingsDialog({onOpen, onClose}) {
+export function initSettingsDialog({onOpen, onClose, projectWindow = false}) {
   const dialog = document.getElementById("workspace-settings");
   let frame;
 
@@ -18,7 +19,7 @@ export function initSettingsDialog({onOpen, onClose}) {
     frame.title = document.documentElement.lang === "en" ? "Settings" : "设置";
     const options = new URLSearchParams({embed:"1", tab:location.hash.slice(1) || "appearance"});
     const source = new URLSearchParams(location.search);
-    for (const key of ["session", "host"]) {
+    for (const key of ["session", "host", "project_window"]) {
       if (source.has(key)) options.set(key, source.get(key));
     }
     frame.src = "/settings?" + options;
@@ -31,7 +32,7 @@ export function initSettingsDialog({onOpen, onClose}) {
   }
   function open(tab, session, host) {
     if (dialog.open) return;
-    history.pushState({workspaceSettings:true}, "", settingsHref(tab, session, host));
+    history.pushState({workspaceSettings:true}, "", settingsHref(tab, session, host, projectWindow));
     show();
   }
   document.addEventListener("click", (event) => {

@@ -9,14 +9,14 @@ import {createSessionSidebar} from "./workspace/sidebar-sessions.mjs";
 import {createChatSummary} from "./chat/chat-summary.mjs";
 import {createWorkspaceLayout} from "./workspace/layout.mjs";
 import {installShortcuts} from "./workspace/workspace-shortcuts.mjs";
-import {createWorkspaceHistory} from "./workspace/workspace-history.mjs";
+import {createWorkspaceRouter, workspaces} from "./workspace/router.mjs";
 import {installDesktopToolbar} from './workspace/desktop-chrome.mjs';
 import {createResearch} from './workspace/research.mjs';
 import {createWorkspaceFiles} from "./workspace/files/workspace-files.mjs";
 import {createFileBrowser} from "./workspace/files/file-browser.mjs";
 import {createConversationView} from "./chat/conversation.mjs";
 import {createProgressFeed} from './workspace/compute/progress-feed.mjs';
-import { settingsHref, initSettingsDialog } from "./settings/settings-dialog.mjs";
+import { initSettingsDialog } from "./settings/settings-dialog.mjs";
 import { createProjectDesk } from "./projects/project-desk.mjs";
 import {createStructureBridge, createStructureDocuments, isStructureName} from "./viewers/structure-links.mjs";
 import { createCalculations } from "./workspace/compute/calculations.mjs?v=20261102-general-plans";
@@ -80,47 +80,48 @@ const continuation = createContinuation({
   },
 });
 const jobBoard = initJobBoard();
-const workspaces = {
-  chat: {path:"/", entry:"chat-workspace-entry", panel:"chat-panel", heading:"conversation-title"},
-  research: {path:"/research", entry:"research-entry", panel:"research-page", heading:"research-heading"},
-  monitor: {path:"/monitor", entry:"job-monitor-entry", panel:"queue-page", heading:"queue-heading"},
-  tasks: {path:"/monitor/tasks", entry:"monitor-tasks-entry", panel:"monitor-tasks-page", heading:"monitor-tasks-heading"},
-  board: {path:"/monitor/board", entry:"job-board-entry", panel:"job-board-page", heading:"job-board-heading"},
-  memory: {path:"/memory", entry:"memory-entry", panel:"memory-page", heading:"memory-heading"},
-};
-let activeWorkspace = "chat";
-const projectWindow = new URLSearchParams(location.search).get('project_window') === '1';
-$('project-context').toggleAttribute('data-project-window', projectWindow);
 const layout = createWorkspaceLayout({
-  workspace:() => activeWorkspace, workspaces, owner:() => state.auth.user?.id,
-  focusPage:() => (activeWorkspace === "chat" ? chatHeading() : $(workspaces[activeWorkspace].heading)).focus({preventScroll:true}),
+  workspaces, workspace:() => router.current(), focusPage:() => router.focusPage(),
+  owner:() => state.auth.user?.id,
   closeStructure:() => viewer.reset(), activateFiles:() => fileBrowser.activate(),
 });
 const {sidebar, splitWorkspace, inspectorTabs, syncDrawerAccessibility, setDockMaximized, setInspectorOpen} = layout;
-const navigationHistory = createWorkspaceHistory({
-  current:() => ({workspace:activeWorkspace, session:state.sessionId, project:state.draftProject}),
-  locked:navigationLocked,
-  available:({workspace, project}) => (workspace === "chat" || !$(workspaces[workspace].entry).hidden) &&
-    (!project || projectNavigation.choices.some(item => item.id === project)),
-  async visit({workspace, session, project}) {
-    setWorkspace(workspace, {navigate:true, chatSession:session, record:false});
-    if (session && session !== state.sessionId) await selectSession(session);
-    else if (!session && (state.sessionId || state.draftProject !== project)) {
-      newConversation({restoreSavedDraft:true, projectId:project});
-    }
-    (activeWorkspace === 'chat' ? chatHeading() : $(workspaces[activeWorkspace].heading)).focus({preventScroll:true});
+const router = createWorkspaceRouter({
+  state, layout, locked:navigationLocked, selectSession, newConversation, refreshHealth,
+  hasProject:id => projectNavigation.choices.some(item => item.id === id),
+  onChange() {
+    if (projectNavigation.ready) renderSessions();
+  },
+  pages:{
+    chat:{
+      leave() {
+        chatSummary?.close();
+        conversation.scroll.remember();
+        layout.suspend();
+      },
+      enter() {
+        layout.resume();
+        conversation.scroll.resume();
+      },
+    },
+    memory:{enter:() => memoryWorkspace.activate(location.search), leave:() => memoryWorkspace.closeDialogs()},
+    research:{enter:() => research.activate(), leave:() => research.deactivate()},
+    monitor:{enter:() => jobMonitor.show(true), leave:() => jobMonitor.show(false)},
+    board:{enter:() => jobBoard.show(true), leave:() => jobBoard.show(false)},
+    tasks:{enter:() => continuation.activate()},
   },
 });
+const {navigationHistory, setWorkspace, rememberSession, rememberMemoryLocation, openWorkspaceSession, projectWindow} = router;
 let toastTimer;
 let chatModels, chatSummary;
 const contextMeter = createContextMeter({
-  state, api, toast, updateControls, inChat:() => activeWorkspace === "chat",
+  state, api, toast, updateControls, inChat:router.inChat,
 });
 const {reset:resetContextMeter, refresh:refreshContext} = contextMeter;
 
 async function openMonitoredStep(item) {
   await openWorkspaceSession(item.session_id, item.plan_id);
-  if (state.sessionId !== item.session_id || activeWorkspace !== 'chat') return;
+  if (state.sessionId !== item.session_id || !router.inChat()) return;
   if (!item.plan_id) return;
   selectInspectorTab('calculation');
   if (item.node_id) {
@@ -159,7 +160,7 @@ const research = createResearch({
       return;
     }
     await openWorkspaceSession(item.session, item.plan);
-    if (state.sessionId !== item.session || activeWorkspace !== 'chat') return;
+    if (state.sessionId !== item.session || !router.inChat()) return;
     if (item.file_id) {
       if (isStructureName(item.name)) fileBrowser.openAttachmentStructure(item.file_id, item.name);
       else {
@@ -275,106 +276,13 @@ function toast(message) {
   toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4200);
 }
 
-function rememberSession(id) {
-  $("model-status").href = settingsHref("agent", id);
-  $("workspace-preferences").href = settingsHref("appearance", id);
-  for (const [name, {path, entry}] of Object.entries(workspaces)) {
-    if (name === "memory" && activeWorkspace === "memory") continue;
-    $(entry).href = workspaceHref(path, id);
-  }
-  const storageKey = state.auth.user ? `chemistry.session.${state.auth.user.id}` : "chemistry.session";
-  // Looking at a worker in a separate window must not change the next main launch.
-  if (!projectWindow) {
-    try {
-      if (id) localStorage.setItem(storageKey, id);
-      else localStorage.removeItem(storageKey);
-    } catch { /* Storage can be unavailable in a private browser. */ }
-  }
-  if (history.state?.workspaceSettings || location.pathname === "/memory") return;
-  const url = new URL(location.href);
-  if (id) url.searchParams.set("session", id);
-  else url.searchParams.delete("session");
-  history.replaceState(null, "", url);
-}
-
-function workspaceHref(path, id) {
-  const href = id ? `${path}?session=${encodeURIComponent(id)}` : path;
-  return projectWindow ? href + (id ? '&' : '?') + 'project_window=1' : href;
-}
-
-function rememberMemoryLocation(params) {
-  if (activeWorkspace !== "memory" || location.pathname !== "/memory") return;
-  const href = "/memory" + (params.size ? "?" + params : "");
-  $("memory-entry").href = href;
-  history.replaceState(null, "", href);
-}
-
-function setWorkspace(name, {navigate = false, focus = false, chatSession = state.sessionId, record = true} = {}) {
-  sidebar.close({restoreFocus:false});
-  if (name === activeWorkspace) {
-    if (name === "memory" && !navigate) void memoryWorkspace.activate(location.search);
-    if (name === "research" && !navigate) research.activate();
-    return;
-  }
-  const workspace = workspaces[name];
-  const entry = $(workspace.entry);
-  const chat = name === "chat";
-  if (["monitor","board","tasks"].includes(name) && (state.auth.enabled || (entry.hidden && navigate))) return;
-
-  chatSummary?.close();
-  if (!chat && activeWorkspace === "chat") {
-    conversation.scroll.remember();
-    layout.suspend();
-  }
-  if (activeWorkspace === "memory") memoryWorkspace.closeDialogs();
-  if (activeWorkspace === "research") research.deactivate();
-  activeWorkspace = name;
-  for (const [key, view] of Object.entries(workspaces)) {
-    $(view.panel).hidden = name !== key;
-    $(view.entry).removeAttribute("aria-current");
-  }
-  entry.setAttribute("aria-current", "page");
-  if (navigate) history.pushState(null, "", chat ? workspaceHref(workspace.path, chatSession) : entry.href);
-
-  sidebar.sync();
-  if (record && navigate && (!chat || chatSession === state.sessionId)) navigationHistory.record();
-  jobMonitor.show(name === "monitor");
-  jobBoard.show(name === "board");
-  if (name === "tasks") continuation.activate();
-  if (chat) {
-    layout.resume();
-    conversation.scroll.resume();
-  }
-  if (name === "memory") void memoryWorkspace.activate(location.search);
-  if (name === "research") research.activate();
-  if (projectNavigation.ready) renderSessions();
-  if (focus) (chat ? chatHeading() : $(workspace.heading)).focus({preventScroll:true});
-}
-
-function workspaceForPath(path) {
-  return Object.keys(workspaces).find(name => workspaces[name].path === path) || "chat";
-}
-
-async function openWorkspaceSession(session, plan = null) {
-  if (state.busy) return;
-  setWorkspace("chat", {navigate:true,chatSession:session});
-  if (session !== state.sessionId) await selectSession(session, false, plan);
-  else if (plan) await refreshHealth();
-  chatHeading().focus({preventScroll:true});
-}
-
-function chatHeading() {
-  const heading = $("chat-summary-toggle");
-  return !heading.disabled && heading.getClientRects().length ? heading : $("message-input");
-}
-
 async function goToMessage(session, through) {
   if (navigationLocked() && state.sessionId !== session) {
     toast(t("对话正在处理请求，请稍后打开。"));
     return false;
   }
   await openWorkspaceSession(session);
-  if (state.sessionId !== session || activeWorkspace !== "chat") return false;
+  if (state.sessionId !== session || !router.inChat()) return false;
   sidebar.close();
   setDockMaximized(false);
   if (!splitWorkspace.matches) setInspectorOpen(false, {focus:false, persist:false});
@@ -383,29 +291,6 @@ async function goToMessage(session, through) {
   toast(t("这条消息暂时无法定位，已打开原对话。"));
   return false;
 }
-
-for (const [name, {entry}] of Object.entries(workspaces)) {
-  $(entry).addEventListener("click", event => {
-    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    setWorkspace(name, {navigate:true,focus:event.detail === 0});
-  });
-}
-$("sidebar-home").addEventListener("click", event => {
-  if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  setWorkspace("chat", {navigate:true, focus:event.detail === 0});
-});
-window.addEventListener("popstate", () => {
-  if (history.state?.workspaceSettings || !$("login-screen").hidden) return;
-  const workspace = workspaceForPath(location.pathname);
-  setWorkspace(workspace);
-  if (workspace !== "chat" || state.busy) return navigationHistory.record();
-  const id = new URLSearchParams(location.search).get("session");
-  if (id === state.sessionId) return navigationHistory.record();
-  if (id) void selectSession(id, true);
-  else newConversation({restoreSavedDraft:true});
-});
 
 function navigationLocked() {
   return state.busy || state.loading || chatModels?.saving || calculations.busy();
@@ -443,7 +328,7 @@ function updateControls() {
   $("send-button").setAttribute("aria-label", sendLabel);
   navigationHistory.sync();
   $("new-chat").disabled = $("quick-new-chat").disabled = locked;
-  $("new-chat").setAttribute("aria-current", String(!state.sessionId && !state.draftProject && activeWorkspace === "chat"));
+  $("new-chat").setAttribute("aria-current", String(!state.sessionId && !state.draftProject && router.inChat()));
   $("new-project").disabled = locked;
   document.querySelectorAll("[data-new-in],[data-enable-project],#project-return,#project-delegate,#conversation [data-project-thread]").forEach((button) => { button.disabled = locked; });
   document.querySelectorAll(".session-button").forEach((button) => { button.disabled = locked; });
@@ -562,7 +447,7 @@ chatSummary = createChatSummary({
 const sessionSidebar = createSessionSidebar({
   showSummary:chatSummary.show,
   api, read:readChat, state, projects:projectNavigation, toast, locked:navigationLocked,
-  running:() => runningSessions, activate:openWorkspaceSession, inChat:() => activeWorkspace === "chat",
+  running:() => runningSessions, activate:openWorkspaceSession, inChat:router.inChat,
   refresh:() => refreshSessions(false, true).catch(error => toast(t(error.message))), render:renderSessions,
   openWindow:item => window.open(`/?session=${encodeURIComponent(item.id)}&project_window=1`, "_blank", "noopener,noreferrer"),
 });
@@ -578,7 +463,7 @@ const chatTools = createChatTools({
   api, state, toast, go:goToMessage, projects:projectNavigation, markdown, branches:chatBranches, materials,
   closeMenu:()=>uploads.closeMenu(),
   activate() {
-    if (activeWorkspace !== "chat") setWorkspace("chat", {navigate:true});
+    if (!router.inChat()) setWorkspace("chat", {navigate:true});
     setDockMaximized(false);
     sidebar.close();
     if (!splitWorkspace.matches) setInspectorOpen(false, {focus:false,persist:false});
@@ -587,7 +472,7 @@ const chatTools = createChatTools({
 });
 function availableCommands() {
   return workspaceCommands({
-    state, isChat:activeWorkspace === "chat", locked:navigationLocked(),
+    state, isChat:router.inChat(), locked:navigationLocked(),
     projects:projectNavigation, desk:projectDesk, inspector:inspectorTabs,
     chat:() => startChat(), settings:tab => settingsDialog.open(tab,state.sessionId),
     tools:key => chatTools.open(key), upload:uploads.choose,
@@ -613,7 +498,7 @@ function renderSessions() {
   chatSummary.sync();
   projectDesk.sync();
   if (!state.loading && projectNavigation.ready && layout.consumeFirstVisit(state.sessionId)) {
-    if (activeWorkspace === "chat" && !projectWindow && state.sessionId === projectNavigation.current?.lead_id) {
+    if (router.inChat() && !projectWindow && state.sessionId === projectNavigation.current?.lead_id) {
       projectDesk.showOnFirstVisit();
     }
   }
@@ -1042,7 +927,7 @@ $("conversation").addEventListener("click", async (event) => {
 sidebar.sync();
 installShortcuts({
   find:() => chatTools.open("search",{current:true}),
-  inChat:() => activeWorkspace === "chat",
+  inChat:router.inChat,
   research:() => research.shortcut(),
 });
 document.addEventListener("keydown", layout.handleEscape);
@@ -1100,10 +985,8 @@ async function startWorkspace() {
   $("login-screen").hidden = true;
   const entry = new URL(location.href);
   const setup = entry.searchParams.get("setup") === "compute";
-  let id = entry.searchParams.get("session");
-  const storageKey = state.auth.user ? `chemistry.session.${state.auth.user.id}` : "chemistry.session";
-  try { if (!setup) id ||= localStorage.getItem(storageKey); } catch { /* Optional persistence. */ }
-  setWorkspace(workspaceForPath(entry.pathname));
+  const id = router.initialSession(entry);
+  setWorkspace(router.workspaceForPath(entry.pathname));
   const opening = id ? selectSession(id, true) : null;
   if (!opening) {
     chatModels.newConversation();
@@ -1172,6 +1055,7 @@ window.addEventListener("languagechange", () => {
 });
 setInspectorOpen(false, {focus:false, persist:false});
 const settingsDialog = initSettingsDialog({
+  projectWindow,
   onOpen() { if (document.body.classList.contains("sidebar-open")) sidebar.close(); },
   async onClose() {
     if (!$("login-screen").hidden) return;
@@ -1179,7 +1063,7 @@ const settingsDialog = initSettingsDialog({
     if (state.health?.model_configured) void chatModels.refresh();
   },
 });
-const toolbarCommand = installDesktopToolbar(workspaces, () => activeWorkspace);
+const toolbarCommand = installDesktopToolbar(workspaces, router.current);
 globalThis.__chemDesktopCommand = (command, choice) => {
   if (!$("login-screen").hidden) return false;
   if (document.querySelector("dialog[open]")) return true;

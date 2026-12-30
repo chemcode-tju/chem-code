@@ -34,7 +34,7 @@ def register_pages(app: FastAPI, assets: WorkspaceAssets) -> None:
         parameters = urlencode(
             [
                 (key, request.query_params[key])
-                for key in ("session", "host")
+                for key in ("session", "host", "project_window")
                 if key in request.query_params
             ]
         )

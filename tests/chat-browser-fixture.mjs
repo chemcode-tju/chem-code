@@ -45,8 +45,10 @@ function holdResponse(path,method='POST') {
 async function serve(route) {
   const req=route.request(), url=new URL(req.url()), path=url.pathname;
   if (url.origin!==site) {unexpected.push(url.origin);return route.abort();}
-  if (path==='/' || path.startsWith('/assets/')) {
-    const asset=path==='/'?'index.html':path.slice(8), file=new URL(asset,web);
+  if (["/","/settings","/memory","/research"].includes(path) || path.startsWith("/assets/")) {
+    const settings = path === "/settings" && url.searchParams.get("embed") === "1";
+    const asset = path.startsWith("/assets/") ? path.slice(8) : settings ? "settings.html" : "index.html";
+    const file = new URL(asset,web);
     if (!/^[\w/.-]+$/.test(asset) || asset.includes('..') || asset.split('/').includes('archive') ||
         !file.href.startsWith(web.href) || !existsSync(file)) return route.abort();
     return route.fulfill({body:readFileSync(file),contentType:contentTypes[asset.split('.').at(-1)] || 'application/octet-stream'});
@@ -73,6 +75,7 @@ async function serve(route) {
   if (method!=='GET') {unexpected.push(method+' '+path);return reply({},400);}
   const agent={id:'local-builtin',instance_id:'local-builtin',host_id:'local',name:'Chem Agent',backend:'builtin',model:'deepseek-flash',permission:'user',enabled:true};
   if (path==='/api/projects') return reply([]);
+  if (path.endsWith('/memories')) return reply({items:[], truncated:false});
   if (path==='/api/hosting') return reply({hosts:[{id:'local',name:'本机',enabled:true}],agents:[agent]});
   if (path.endsWith('/models')) return reply({configured:true,models:[{id:'deepseek-flash'}]});
   if (path.endsWith('/approvals') || path==='/api/chat/attention') return reply({items:[]});
