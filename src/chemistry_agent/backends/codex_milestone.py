@@ -91,7 +91,7 @@ async def resumed_planner(
             f"mcp_servers.chem_plan_{uuid4().hex[:12]}": {
                 "command": sys.executable,
                 "args": ["-I", "-B", "-S", BRIDGE_SCRIPT],
-                "env": {"CHEM_MCP_SOCKET": str(bridge.path), "CHEM_MCP_TOKEN": bridge.token},
+                "env": bridge.environment(),
                 "enabled_tools": [TOOL],
                 "tools": {TOOL: {"approval_mode": "approve"}},
                 "tool_timeout_sec": 180,

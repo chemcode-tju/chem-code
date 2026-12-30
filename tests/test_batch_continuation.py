@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import replace
@@ -13,7 +14,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from test_continuation_flow import ENDPOINT, HOST, SUBMITTED, launched
+from test_continuation_flow import ENDPOINT, HOST, SUBMITTED, launched, running_monitor
 from test_project_lead import content, create, reply, wait_for
 from test_project_wakeup import isolate_workbench as isolate_workbench
 
@@ -152,7 +153,6 @@ class Cluster:
 
 @pytest.fixture
 def cluster(settings_factory: Callable, monkeypatch: pytest.MonkeyPatch) -> Iterator[Cluster]:
-    fcntl = pytest.importorskip("fcntl")
     settings = DesktopSettings(
         **settings_factory(
             automation_enabled=True,
@@ -160,6 +160,7 @@ def cluster(settings_factory: Callable, monkeypatch: pytest.MonkeyPatch) -> Iter
             slurm_history_hosts="",
         ).model_dump()
     )
+    monkeypatch.setenv("LOCALAPPDATA", str(settings.monitor_folder.parent))
     write_private(
         settings.platform_path / "environments/registry.json",
         {"environments": [{"id": HOST, "name": HOST, "transport": "ssh", "ssh_alias": HOST}]},
@@ -170,8 +171,7 @@ def cluster(settings_factory: Callable, monkeypatch: pytest.MonkeyPatch) -> Iter
     monkeypatch.setattr(result_fetch, "fetch_results", instance.fetch)
     monkeypatch.setattr("chemistry_agent.automation.continuation.POLL", 0.04)
     monkeypatch.setattr("chemistry_agent.desktop_wake.QUIET_SECONDS", 0)
-    with (instance.folder / "worker.lock").open("wb") as worker:
-        fcntl.flock(worker, fcntl.LOCK_EX)
+    with running_monitor(instance.folder):
         yield instance
 
 
@@ -334,13 +334,13 @@ async def test_legacy_codex_lead_can_plan_on_resume_only(cluster: Cluster, tmp_p
                 "method": "tools/call",
                 "params": {"name": name, "arguments": arguments},
             }
-            request = {"token": env["CHEM_MCP_TOKEN"], "message": message}
-            reader, writer = await asyncio.open_unix_connection(str(socket))
-            writer.write(json.dumps(request).encode() + b"\n")
-            await writer.drain()
-            response = await reader.readline()
-            writer.close()
-            await writer.wait_closed()
+            # Use the same isolated stdio client and transport that Codex starts.
+            process = await asyncio.create_subprocess_exec(
+                descriptor["command"], *descriptor["args"], env={**os.environ, **env},
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            )
+            response, _ = await process.communicate(json.dumps(message).encode() + b"\n")
+            assert process.returncode == 0
             return json.loads(response)["result"]
 
         async with session_project(app.state.store, lead, None, True):
@@ -369,7 +369,8 @@ async def test_legacy_codex_lead_can_plan_on_resume_only(cluster: Cluster, tmp_p
                 descriptor = next(iter(config.values()))
                 assert descriptor["enabled_tools"] == ["project_milestone"]
                 env = descriptor["env"]
-                socket = Path(env["CHEM_MCP_SOCKET"])
+                endpoint = "CHEM_MCP_PORT" if os.name == "nt" else "CHEM_MCP_SOCKET"
+                assert set(env) == {endpoint, "CHEM_MCP_TOKEN"}
                 assert (await invoke("project_delegate", {}))["isError"]
                 assert (await invoke("project_milestone", {"project_id": lead}))["isError"]
                 action = {"action": "plan", "plan": plan}
@@ -377,7 +378,11 @@ async def test_legacy_codex_lead_can_plan_on_resume_only(cluster: Cluster, tmp_p
                 assert not reply["isError"]
                 batch = json.loads(reply["content"][0]["text"])
                 assert batch["origin"] == "lead" and batch["job_ids"] == JOBS
-            assert not await asyncio.to_thread(socket.exists)
+            if os.name == "nt":
+                with pytest.raises(OSError):
+                    await asyncio.open_connection("127.0.0.1", int(env[endpoint]))
+            else:
+                assert not await asyncio.to_thread(Path(env[endpoint]).exists)
             assert record.read_text() == json.dumps(header) + "\n"
             header["payload"]["dynamic_tools"].append({"name": "project_milestone"})
             record.write_text(json.dumps(header) + "\n")

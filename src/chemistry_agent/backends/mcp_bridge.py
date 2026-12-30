@@ -51,12 +51,16 @@ class PlatformMCPBridge:
         self.path.chmod(0o600)
         return self
 
-    def descriptor(self) -> dict:
+    def environment(self) -> dict[str, str]:
+        """Share the turn token and the active local endpoint with stdio clients."""
         endpoint = (
             {"CHEM_MCP_PORT": str(self.port)}
             if self.port is not None
             else {"CHEM_MCP_SOCKET": str(self.path)}
         )
+        return {**endpoint, "CHEM_MCP_TOKEN": self.token}
+
+    def descriptor(self) -> dict:
         return {
             "name": self.name,
             "command": sys.executable,
@@ -65,8 +69,7 @@ class PlatformMCPBridge:
                 {"name": name, "value": value}
                 for name, value in {
                     "PYTHONPATH": str(Path(__file__).resolve().parents[2]),
-                    **endpoint,
-                    "CHEM_MCP_TOKEN": self.token,
+                    **self.environment(),
                 }.items()
             ],
         }

@@ -2,9 +2,10 @@
 
 import asyncio
 import json
+import os
 import time
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import ExitStack, asynccontextmanager, contextmanager
 from pathlib import Path
 from uuid import uuid4
 
@@ -15,6 +16,7 @@ from test_project_lead import content, create, reply, wait_for
 from test_project_wakeup import isolate_workbench as isolate_workbench
 
 from chemistry_agent.api import create_app
+from chemistry_agent.automation.continuation_snapshot import windows_lease
 from chemistry_agent.automation.plan_authority import auto_queue
 from chemistry_agent.automation.slurm_jobs import SlurmJobs
 from chemistry_agent.automation.ssh_profiles import write_private
@@ -27,6 +29,22 @@ ENDPOINT = "/api/job-monitor/continuation"
 HOST = "simulation"
 JOB = "45_7"
 SUBMITTED = "2026-12-27T10:12:18"
+
+
+@contextmanager
+def running_monitor(folder: Path) -> Iterator[None]:
+    """Exercise the same native lock that the desktop checks before a wake."""
+    path = folder / "worker.lock"
+    if os.name == "nt":
+        with windows_lease(path) as owned:
+            assert owned
+            yield
+    else:
+        import fcntl
+
+        with path.open("wb") as worker:
+            fcntl.flock(worker, fcntl.LOCK_EX)
+            yield
 
 
 @asynccontextmanager
@@ -81,13 +99,13 @@ def snapshot(folder: Path, *, terminal: bool) -> None:
 async def test_follow_quit_wake_verify_approve_resume_and_quiet(
     settings_factory: Callable, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    fcntl = pytest.importorskip("fcntl")
     settings = DesktopSettings(
         **settings_factory(
             automation_enabled=True, research_memory_enabled=False, slurm_history_hosts=""
         ).model_dump()
     )
     folder = settings.monitor_folder
+    monkeypatch.setenv("LOCALAPPDATA", str(folder.parent))
     write_private(
         settings.platform_path / "environments/registry.json",
         {"environments": [{"id": HOST, "name": HOST, "transport": "ssh", "ssh_alias": HOST}]},
@@ -129,8 +147,8 @@ async def test_follow_quit_wake_verify_approve_resume_and_quiet(
     monkeypatch.setattr(SlurmJobs, "request", slurm)
     monkeypatch.setattr("chemistry_agent.automation.continuation.POLL", 0.05)
     monkeypatch.setattr("chemistry_agent.desktop_wake.QUIET_SECONDS", 0)
-    with (folder / "worker.lock").open("wb") as worker:
-        fcntl.flock(worker, fcntl.LOCK_EX)
+    with ExitStack() as worker:
+        worker.enter_context(running_monitor(folder))
         async with launched(settings, model) as (_, client):
             project = await create(client)
             unrelated = await create(client, name="无关项目")
@@ -172,9 +190,9 @@ async def test_follow_quit_wake_verify_approve_resume_and_quiet(
         )
         assert DesktopWake.admit(settings) is None  # still running in the queue
         snapshot(folder, terminal=True)
-        fcntl.flock(worker, fcntl.LOCK_UN)
+        worker.close()
         assert DesktopWake.admit(settings) is None  # a stopped helper cannot wake this app
-        fcntl.flock(worker, fcntl.LOCK_EX)
+        worker.enter_context(running_monitor(folder))
         wake = DesktopWake.admit(settings)
         assert wake and wake.allows(lead) and not wake.allows(unrelated["lead_id"])
 
