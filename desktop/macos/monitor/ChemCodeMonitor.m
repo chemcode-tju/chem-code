@@ -231,26 +231,33 @@ static NSTextField *label(NSString *text, NSRect frame, BOOL secondary) {
     NSTimeInterval last = [self.records[host][@"accounted"] doubleValue];
     NSInteger minutes = last ? MAX(30, MIN(10080, (NSInteger)((now()-last)/60) + 10)) : 1440;
     if ([self.records[host][@"unconfirmed"] count]) minutes = MAX(minutes, 1440);
-    NSURL *script = [NSBundle.mainBundle URLForResource:@"queue_probe" withExtension:@"py"];
-    NSFileHandle *source = script ? [NSFileHandle fileHandleForReadingFromURL:script error:nil] : nil;
+    NSURL *script = [NSBundle.mainBundle URLForResource:@"queue_probe" withExtension:@"json"];
+    NSData *resource = script ? [NSData dataWithContentsOfURL:script] : nil;
+    NSDictionary *program = resource ? [NSJSONSerialization JSONObjectWithData:resource options:0 error:nil] : nil;
+    if (![program isKindOfClass:NSDictionary.class] || ![program[@"command"] isKindOfClass:NSString.class] ||
+        ![program[@"loader"] isKindOfClass:NSString.class] || ![program[@"script"] isKindOfClass:NSString.class]) {
+        self.records[host] = CCObserved(self.records[host], alias, nil, now());
+        return;
+    }
     NSTask *task = [NSTask new];
     task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/ssh"];
     NSString *watched = [self watchedIDs:host alias:alias batches:NO];
     NSString *batch = [self watchedIDs:host alias:alias batches:YES];
     task.arguments = @[@"-T", @"-oBatchMode=yes", @"-oStrictHostKeyChecking=yes", @"-oConnectTimeout=8",
         @"-oForwardAgent=no", @"-oForwardX11=no", @"-oClearAllForwardings=yes", @"-oPermitLocalCommand=no",
-        @"-oServerAliveInterval=10", @"-oServerAliveCountMax=2", @"--", alias,
-        [NSString stringWithFormat:@"CHEM_LOOKBACK=%ld CHEM_WATCH_IDS='%@' CHEM_BATCH_IDS='%@' python3 -I -B -",
-            (long)minutes, watched, batch]];
+        @"-oServerAliveInterval=10", @"-oServerAliveCountMax=2", @"--", alias, program[@"command"]];
+    NSData *arguments = [NSJSONSerialization dataWithJSONObject:@{
+        @"CHEM_LOOKBACK":@(minutes), @"CHEM_WATCH_IDS":watched, @"CHEM_BATCH_IDS":batch
+    } options:0 error:nil];
     NSPipe *pipe = [NSPipe pipe];
-    task.standardInput = source;
+    NSPipe *input = [NSPipe pipe];
+    task.standardInput = input;
     task.standardOutput = pipe;
     task.standardError = NSFileHandle.fileHandleWithNullDevice;
-    if (!source || ![task launchAndReturnError:nil]) {
+    if (!arguments || ![task launchAndReturnError:nil]) {
         self.records[host] = CCObserved(self.records[host], alias, nil, now());
         return;
     }
-    [source closeFile];
     self.requests[host] = task;
     NSTimeInterval started = now();
     __block BOOL timeout = NO;
@@ -261,9 +268,24 @@ static NSTextField *label(NSString *text, NSRect frame, BOOL secondary) {
         }
     });
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSData *body = [pipe.fileHandleForReading readDataToEndOfFileAndReturnError:nil];
+        NSFileHandle *reader = pipe.fileHandleForReading, *writer = input.fileHandleForWriting;
+        NSData *marker = [reader readDataUpToLength:1 error:nil];
+        BOOL sentLoader = [marker isEqualToData:[NSData dataWithBytes:"L" length:1]];
+        if (sentLoader) {
+            NSData *loader = [[NSData alloc] initWithBase64EncodedString:program[@"loader"] options:0];
+            marker = loader && [writer writeData:loader error:nil] ? [reader readDataUpToLength:1 error:nil] : nil;
+        }
+        BOOL hit = [marker isEqualToData:[NSData dataWithBytes:"H" length:1]];
+        BOOL ready = hit;
+        if ([marker isEqualToData:[NSData dataWithBytes:"M" length:1]]) {
+            NSData *code = [[NSData alloc] initWithBase64EncodedString:program[@"script"] options:0];
+            ready = code && [writer writeData:code error:nil];
+        }
+        ready = ready && [writer writeData:arguments error:nil];
+        [writer closeAndReturnError:nil];
+        NSData *body = [reader readDataToEndOfFileAndReturnError:nil];
         [task waitUntilExit];
-        id parsed = !task.terminationStatus && body.length && body.length <= 8 * 1024 * 1024
+        id parsed = ready && !task.terminationStatus && body.length && body.length <= 8 * 1024 * 1024
             ? [NSJSONSerialization JSONObjectWithData:body options:0 error:nil] : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (self.stopping || self.requests[host] != task) return;
@@ -273,6 +295,11 @@ static NSTextField *label(NSString *text, NSRect frame, BOOL secondary) {
                 NSDictionary *sample = (timeout || now() - started > 55 || started > now() + 5) ? @{@"error":@"timeout"} :
                     [parsed isKindOfClass:NSDictionary.class] ? parsed : nil;
                 [self observe:sample host:host alias:alias];
+                if (sample && !sample[@"error"]) {
+                    NSMutableDictionary *row = [self.records[host] mutableCopy];
+                    row[@"cache_hit"] = @(hit && !sentLoader);
+                    self.records[host] = row;
+                }
             }
             if (self.requests.count) [self publish];
             else [self finishSampling];

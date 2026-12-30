@@ -2,16 +2,33 @@
 
 import asyncio
 import json
-import shlex
 import time
+from functools import cache
 from pathlib import Path
 
+from chemistry_agent.automation.ssh_cache import Program, managed_request, program
+from chemistry_agent.automation.ssh_helpers import helper_source, packed_helper
 from chemistry_agent.errors import AgentError
 from chemistry_agent.hosting import monitor_worker
 from chemistry_agent.hosting.connection import connection
 from chemistry_agent.hosting.registry import Hosting
 
 WORKER = Path(monitor_worker.__file__).read_text()
+
+
+@cache
+def control_program(provision: bool) -> Program:
+    """Only an explicit handoff needs the observer code. Ordinary reads send no scripts."""
+    if not provision:
+        return program(WORKER)
+    channels = {
+        action: tuple(packed_helper(action)[:3]) for action in ("status", "observe_external")
+    }
+    # Keep the shared local reader for existing spools. Forwarded observations
+    # use exactly the same action digests and cache as direct SSH.
+    worker = f"CHANNELS = {channels!r}\n" + WORKER
+    reader = helper_source("monitor")
+    return program(f"BUNDLE = ({reader!r}, {worker!r})\n" + worker)
 
 
 class MonitorPlacement:
@@ -48,8 +65,6 @@ class MonitorPlacement:
         return value
 
     async def call(self, host: str, record: dict, generation: int, operation: str) -> dict:
-        from chemistry_agent.automation.slurm_jobs import REMOTE_HELPER
-
         target = self.hosting.environments.get(record["host"])
         if target and target.transport == "runner":
             raise AgentError(
@@ -66,18 +81,15 @@ class MonitorPlacement:
             "request": self.request(record),
             "target": None if same else alias,
         }
-        if operation in {"prepare", "enable"}:
-            payload.update(reader=REMOTE_HELPER, worker=WORKER)
-        async with connection(self.hosting, host) as ssh:
-            async with asyncio.timeout(60):
-                result = await ssh.run(
-                    "python3 -u -c " + shlex.quote(WORKER), input=json.dumps(payload), check=False
-                )
+        helper = control_program(operation in {"prepare", "enable"})
         try:
-            data = json.loads(result.stdout)
-        except ValueError as exc:
+            async with connection(self.hosting, host) as ssh:
+                async with asyncio.timeout(60):
+                    stdout, _, code = await managed_request(ssh, helper, payload)
+            data = json.loads(stdout)
+        except (OSError, ValueError, asyncio.IncompleteReadError) as exc:
             raise AgentError("monitor_connection", "远端监控未返回有效记录。", 503) from exc
-        if data.get("error") or data.get("fenced") or result.exit_status:
+        if data.get("error") or data.get("fenced") or code:
             raise AgentError("monitor_handoff", data.get("error") or "监控所有权已变更。", 409)
         return data
 

@@ -19,16 +19,6 @@ from typing import NamedTuple
 if os.name != "nt":
     import pwd
 
-QUEUE_ACTIONS = {
-    "queue",
-    "queue_history",
-    "queue_dashboard",
-    "queue_dashboard_snapshot",
-    "queue_root",
-    "queue_browse",
-    "queue_metadata",
-    "queue_dump_frame",
-}
 TERMINAL_STATES = {
     "COMPLETED",
     "CANCELLED",
@@ -726,39 +716,67 @@ def job_root(payload: dict) -> Path:
     return root
 
 
+def read_dashboard(payload: dict) -> dict:
+    return queue_dashboard(payload.get("period", "year"))
+
+
+def read_dashboard_snapshot(payload: dict) -> dict:
+    return dashboard_snapshot(payload.get("period", "all"))
+
+
+def current_queue(payload: dict) -> dict:
+    return {"jobs": queue_entries(), "home": str(Path.home())} | queue_partitions()
+
+
+def past_queue(payload: dict) -> dict:
+    rows = queue_history()
+    return {
+        "jobs": rows[:HISTORY_LIMIT],
+        "truncated": len(rows) > HISTORY_LIMIT,
+        "home": str(Path.home()),
+    } | queue_partitions()
+
+
+def browser_metadata(payload: dict) -> dict:
+    root = Path(payload["directory"])
+    if root.resolve(strict=True) != root or any(
+        part.casefold() == "archive" for part in root.parts
+    ):
+        raise ValueError("无法访问此目录。")
+    return {"companions": dump_companions(queue_path(root, payload["path"]))}
+
+
+def queue_root(payload: dict) -> dict:
+    return {"directory": str(job_root(payload))}
+
+
+def queue_metadata(payload: dict) -> dict:
+    return {"companions": dump_companions(queue_path(job_root(payload), payload.get("path", "")))}
+
+
+def queue_dump_frame(payload: dict) -> dict:
+    return latest_dump_frame(queue_path(job_root(payload), payload.get("path", "")))
+
+
+QUEUE_HANDLERS = {
+    "queue": current_queue,
+    "queue_history": past_queue,
+    "queue_dashboard": read_dashboard,
+    "queue_dashboard_snapshot": read_dashboard_snapshot,
+    "queue_root": queue_root,
+    "queue_metadata": queue_metadata,
+    "queue_dump_frame": queue_dump_frame,
+    "browser_metadata": browser_metadata,
+}
+
+QUEUE_ACTIONS = (set(QUEUE_HANDLERS) - {"browser_metadata"}) | {"queue_browse"}
+
+
 def queue_operation(payload: dict) -> dict:
-    action = payload["action"]
-    if action == "queue_dashboard":
-        return queue_dashboard(payload.get("period", "year"))
-    if action == "queue_dashboard_snapshot":
-        return dashboard_snapshot(payload.get("period", "all"))
-    home = str(Path.home())
-    if action == "queue":
-        return {"jobs": queue_entries(), "home": home} | queue_partitions()
-    if action == "queue_history":
-        rows = queue_history()
-        return {
-            "jobs": rows[:HISTORY_LIMIT],
-            "truncated": len(rows) > HISTORY_LIMIT,
-            "home": home,
-        } | queue_partitions()
-    if action == "browser_metadata":
-        root = Path(payload["directory"])
-        if root.resolve(strict=True) != root or any(
-            part.casefold() == "archive" for part in root.parts
-        ):
-            raise ValueError("无法访问此目录。")
-        path = queue_path(root, payload["path"])
-        return {"companions": dump_companions(path)}
-    root = job_root(payload)
-    if action == "queue_root":
-        return {"directory": str(root)}
-    path = queue_path(root, payload.get("path", ""))
-    if action == "queue_metadata":
-        return {"companions": dump_companions(path)}
-    if action == "queue_dump_frame":
-        return latest_dump_frame(path)
-    raise ValueError("不支持的作业操作。")
+    handler = QUEUE_HANDLERS.get(payload["action"])
+    if not handler:
+        raise ValueError("不支持的作业操作。")
+    return handler(payload)
 
 
 def is_dump_file(path: PurePosixPath) -> bool:

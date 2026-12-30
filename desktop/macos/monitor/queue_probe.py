@@ -7,6 +7,7 @@ import os
 import pwd
 import re
 import subprocess
+import sys
 
 # Configuration
 history_minutes = 30
@@ -187,4 +188,9 @@ def sample() -> dict:
 
 
 if __name__ == "__main__":
+    # Both tray clients use the same cached script. Only IDs and a time range vary.
+    options = json.load(sys.stdin)
+    for key in ("CHEM_LOOKBACK", "CHEM_WATCH_IDS", "CHEM_BATCH_IDS"):
+        if key in options:
+            os.environ[key] = str(options[key])
     print(json.dumps(sample()))

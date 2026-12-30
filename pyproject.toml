@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "zotero-chemistry-agent"
-version = "0.2.0"
+version = "0.2.1"
 description = "Local research workspace for computational chemistry and materials science."
 readme = "README.md"
 requires-python = ">=3.11"

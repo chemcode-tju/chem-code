@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import plistlib
+import shlex
 import shutil
 import stat
 import subprocess
@@ -272,21 +273,24 @@ esac""",
             '#!/bin/sh\n[ "$LC_ALL" = C ] && [ "$SLURM_TIME_FORMAT" = standard ] || exit 7\n' + body
         )
         script.chmod(0o700)
+    from chemistry_agent.automation.ssh_cache import program
+
+    helper = program(Path(probe.__file__).read_text())
     result = subprocess.run(
-        [sys.executable, "-I", "-B", "-"],
+        [sys.executable, *shlex.split(helper.command)[1:]],
         env={
             "PATH": str(tmp_path),
             "HOME": str(tmp_path),
-            "CHEM_BATCH_IDS": "34,33_7,32,77",
             "SLURM_TIME_FORMAT": "relative",
         },
         cwd=tmp_path,
-        input=Path(probe.__file__).read_bytes(),
+        input=helper.loader + helper.script + b'{"CHEM_BATCH_IDS":"34,33_7,32,77"}',
         capture_output=True,
         check=True,
         timeout=15,
     )
-    sample = json.loads(result.stdout)
+    assert result.stdout[:2] == b"LM"
+    sample = json.loads(result.stdout[2:])
     assert sample["account"] == owner and sample["jobs"][0]["id"] == "77"
     assert len(sample["recent"]) == 203
     assert [entry["state"] for entry in sample["recent"][200:]] == [
@@ -467,7 +471,7 @@ def test_signed_package_uses_staged_icon_and_standalone_installer(tmp_path: Path
         assert signed.read(f"{installer.NAME}/{installer.ICON}") == icon
         for member in signed.infolist():
             data = signed.read(member)
-            if member.filename.endswith("/queue_probe.py"):
+            if member.filename.endswith("/queue_probe.json"):
                 data += b"\n# changed after signing\n"
             damaged.writestr(member, data)
     with pytest.raises(subprocess.CalledProcessError):

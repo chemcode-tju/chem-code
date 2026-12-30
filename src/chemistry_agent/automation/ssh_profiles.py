@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import tempfile
+import time
 from pathlib import Path
 from uuid import UUID
 
@@ -12,15 +13,24 @@ from chemistry_agent.errors import AgentError
 
 def write_private(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as temporary:
-        try:
+    temporary = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False)
+    source = Path(temporary.name)
+    try:
+        with temporary:
             json.dump(data, temporary, ensure_ascii=False)
             temporary.flush()
             os.fsync(temporary.fileno())
-        except BaseException:
-            Path(temporary.name).unlink(missing_ok=True)
-            raise
-    Path(temporary.name).replace(path)
+        # A concurrent Windows reader may briefly deny FILE_SHARE_DELETE.
+        for delay in (0.01, 0.03, 0.1, 0):
+            try:
+                source.replace(path)
+                return
+            except PermissionError:
+                if os.name != "nt" or not delay:
+                    raise
+                time.sleep(delay)
+    finally:
+        source.unlink(missing_ok=True)
 
 
 def pin_path(root: Path, hostname: str, port: int) -> Path:

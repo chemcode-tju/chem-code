@@ -71,8 +71,8 @@ function hostState(host) {
 export function assistantView(snapshot) {
   const {desktop, assistant:a} = snapshot;
   const extra = !desktop ? t('平台关闭后暂停检查。') :
-    !a.installed || !a.running ? t('打开菜单栏助手可在退出后监控。') :
-    a.paused || !a.wake_enabled || !a.hosts.length ? t('请检查菜单栏助手的监控设置。') : '';
+    !a.installed || !a.running ? t('从 Chem Code 菜单打开监控助手，退出后仍可监控。') :
+    a.paused || !a.wake_enabled || !a.hosts.length ? t('请检查监控助手的服务器和唤醒设置。') : '';
   const live=desktop && a.installed && a.running && !a.paused && a.wake_enabled && a.hosts.length;
   const parts = [`<span class="workflow-state" data-state="${live?'completed':''}">${esc(assistantState(snapshot))}</span>`];
   if (a.running && !a.paused && a.interval > 0) parts.push(esc(t('采样间隔')) + ' ' + esc(duration(a.interval)));

@@ -1,7 +1,7 @@
-const { app, BrowserWindow, dialog, Menu, session, shell } = require("electron");
+const { app, BrowserWindow, dialog, Menu, Notification, session, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
-const { existsSync, mkdirSync, mkdtempSync, openSync, closeSync, rmSync } = require("node:fs");
+const { existsSync, mkdirSync, mkdtempSync, openSync, closeSync, readFileSync, rmSync } = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
@@ -10,6 +10,13 @@ let worker;
 let window;
 let quitting = false;
 let handshake;
+const monitorWake = process.env.CHEM_CODE_MONITOR_WAKE === "1";
+delete process.env.CHEM_CODE_MONITOR_WAKE;
+let foregroundRequested = !monitorWake;
+let attention;
+let serviceReady = false;
+let opening = false;
+let relaunch = false;
 const port = Number(process.env.CHEM_CODE_DESKTOP_PORT || 17895);
 const origin = `http://127.0.0.1:${port}`;
 const localAppData = process.env.LOCALAPPDATA || path.join(app.getPath("home"), "AppData", "Local");
@@ -17,22 +24,27 @@ const dataRoot = path.join(localAppData, "Chem Code");
 const workspace = path.join(dataRoot, "Workspace");
 const token = randomBytes(32).toString("base64url");
 
-function requestReady() {
+function desktopRequest(endpoint) {
   return new Promise((resolve) => {
-    const request = http.get(`${origin}/__desktop/ready`, {
+    const request = http.get(`${origin}/__desktop/${endpoint}`, {
       headers: { "x-chem-code-launch": token },
-      timeout: 1500,
+      timeout: endpoint === "start" ? 30000 : 2000,
       agent: false,
     }, (response) => {
-      response.resume();
-      resolve(response.statusCode === 200);
+      let text = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk) => { text += chunk.slice(0, 512 - text.length); });
+      response.on("error", () => resolve({}));
+      response.on("end", () => resolve({
+        code: response.statusCode, text, location: response.headers.location,
+      }));
     });
     request.on("timeout", () => request.destroy());
-    request.on("error", () => resolve(false));
+    request.on("error", () => resolve({}));
   });
 }
 
-function startWorker() {
+function startWorker(background) {
   const python = path.join(process.resourcesPath, "Python", "python.exe");
   handshake = mkdtempSync(path.join(dataRoot, "startup-"));
   const readyFile = path.join(handshake, "bound");
@@ -46,6 +58,7 @@ function startWorker() {
         ...process.env,
         LOCALAPPDATA: localAppData,
         CHEM_CODE_DESKTOP_DATA: workspace,
+        CHEM_CODE_MONITOR_WAKE: background ? "1" : "0",
         CHEM_CODE_DESKTOP_PORT: String(port),
         CHEM_CODE_DESKTOP_TOKEN: token,
         CHEM_CODE_DESKTOP_READY_FILE: readyFile,
@@ -94,12 +107,47 @@ function protectNavigation(contents) {
   contents.on("did-create-window", (child) => protectNavigation(child.webContents));
 }
 
+function startMonitor(show = true) {
+  const helper = path.join(process.resourcesPath, "Python", "Chem Code Monitor.exe");
+  if (!show) {
+    // A portable update can move the app. Replace a previously enabled helper
+    // only when it points into another installation.
+    try {
+      const file = path.join(workspace, "monitor-assistant", "preferences.json");
+      const saved = JSON.parse(readFileSync(file, "utf8")).executable;
+      if (!saved || saved.toLowerCase() === helper.toLowerCase()) return;
+    } catch {
+      return;
+    }
+  }
+  const child = spawn(helper, ["-I", "-B", "-X", "utf8", "-m", "chemistry_agent.windows_monitor"], {
+    detached: true,
+    stdio: "ignore",
+    windowsHide: true,
+    cwd: path.dirname(helper),
+    env: {
+      ...process.env, LOCALAPPDATA: localAppData,
+      CHEM_CODE_TRAY_OPEN: show ? "1" : "0",
+      CHEM_CODE_TRAY_UPGRADE: show ? "0" : "1",
+    },
+  });
+  child.once("error", (error) => {
+    if (show) dialog.showErrorBox("Chem Code Monitor", error.message);
+  });
+  child.unref();
+}
+
 function installMenu() {
   const chinese = app.getLocale().startsWith("zh");
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {
       label: "Chem Code",
       submenu: [
+        {
+          id: "open-monitor",
+          label: chinese ? "打开监控助手" : "Open Monitor",
+          click: () => startMonitor(),
+        },
         {
           label: chinese ? "打开应用数据目录" : "Open app data folder",
           click: () => void shell.openPath(workspace),
@@ -129,8 +177,42 @@ function removeHandshake() {
 
 function startupError(error) {
   if (quitting) return;
-  dialog.showErrorBox("Chem Code", `${error.message}\n\n${path.join(dataRoot, "service.log")}`);
+  if (foregroundRequested) dialog.showErrorBox("Chem Code", `${error.message}\n\n${path.join(dataRoot, "service.log")}`);
   app.quit();
+}
+
+function reopen() {
+  foregroundRequested = true;
+  if (window?.isMinimized()) window.restore();
+  if (window) window.focus();
+  else if (serviceReady) void openWorkspace().catch(startupError);
+}
+
+async function followWake() {
+  let missed = 0;
+  while (!foregroundRequested && !quitting) {
+    const status = await desktopRequest("monitor");
+    if (foregroundRequested || quitting) return;
+    if (status.code !== 200) {
+      if (++missed >= 20) throw new Error("Desktop monitor did not respond.");
+    } else {
+      missed = 0;
+      if (status.text === "idle") {
+        app.quit();
+        return;
+      }
+      if (status.text === "approval" && !attention && Notification.isSupported()) {
+        const zh = app.getLocale().startsWith("zh");
+        attention = new Notification({
+          title: "Chem Code",
+          body: zh ? "主对话正在等你确认。点击打开项目。" : "The project lead needs your input. Click to open.",
+        });
+        attention.on("click", reopen);
+        attention.show();
+      }
+    }
+    await delay(2000);
+  }
 }
 
 async function run() {
@@ -138,7 +220,49 @@ async function run() {
     throw new Error("Invalid desktop service port.");
   }
   mkdirSync(workspace, { recursive: true });
+  const background = !foregroundRequested;
+  const readyFile = startWorker(background);
+  let startupFailure;
+  worker.once("error", (error) => {
+    startupFailure = error;
+    if (serviceReady) startupError(error);
+  });
+  worker.once("exit", (code) => {
+    startupFailure = new Error(`The local service exited (code ${code}).`);
+    if (serviceReady) startupError(startupFailure);
+  });
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline) {
+    if (quitting) return;
+    if (startupFailure) {
+      if (background && foregroundRequested) {
+        // A manual launch raced a wake which the database no longer accepts.
+        removeHandshake();
+        return run();
+      }
+      throw startupFailure;
+    }
+    if (existsSync(readyFile) && (await desktopRequest("ready")).text === "ready") break;
+    await delay(150);
+  }
+  if (Date.now() >= deadline) throw new Error("The local service did not finish starting.");
+  removeHandshake();
+  if (quitting) return;
+  serviceReady = true;
+  if (foregroundRequested) await openWorkspace();
+  else await followWake();
+}
+
+async function openWorkspace() {
+  if (opening || quitting || window) return;
+  opening = true;
+  attention?.close();
+  const response = await desktopRequest("start");
+  if (response.code !== 303 || !/^\/(\?session=[a-z0-9-]+)?$/i.test(response.location || "")) {
+    throw new Error("The desktop workspace could not be opened.");
+  }
   installMenu();
+  startMonitor(false);
   const profile = session.fromPartition("persist:workspace");
   await profile.setProxy({ mode: "direct" });
   profile.setPermissionRequestHandler((_contents, permission, done, details) => {
@@ -147,27 +271,6 @@ async function run() {
   profile.setPermissionCheckHandler((_contents, permission, requestingOrigin) => (
     permission === "clipboard-sanitized-write" && isLocal(requestingOrigin)
   ));
-
-  const readyFile = startWorker();
-  let startupFailure;
-  worker.once("error", (error) => {
-    startupFailure = error;
-    if (window) startupError(error);
-  });
-  worker.once("exit", (code) => {
-    startupFailure = new Error(`The local service exited (code ${code}).`);
-    if (window) startupError(startupFailure);
-  });
-  const deadline = Date.now() + 60000;
-  while (Date.now() < deadline) {
-    if (quitting) return;
-    if (startupFailure) throw startupFailure;
-    if (existsSync(readyFile) && await requestReady()) break;
-    await delay(150);
-  }
-  if (Date.now() >= deadline) throw new Error("The local service did not finish starting.");
-  removeHandshake();
-  if (quitting) return;
   await profile.cookies.set({
     url: origin,
     name: "chem_code_desktop",
@@ -188,19 +291,27 @@ async function run() {
   protectNavigation(window.webContents);
   window.once("ready-to-show", () => window.show());
   window.on("closed", () => { window = undefined; });
-  await window.loadURL(origin);
+  await window.loadURL(origin + response.location);
+  opening = false;
 }
 
 const browserData = path.join(dataRoot, "Browser");
 mkdirSync(browserData, { recursive: true });
 app.setPath("userData", browserData);
-if (!app.requestSingleInstanceLock()) {
+if (!app.requestSingleInstanceLock({ monitorWake })) {
   app.quit();
 } else {
   app.setAppUserModelId("org.chemcode.desktop");
-  app.on("second-instance", () => {
-    if (window?.isMinimized()) window.restore();
-    window?.focus();
+  app.on("second-instance", (_event, _argv, _cwd, data) => {
+    if (data?.monitorWake) return;
+    if (!quitting) {
+      reopen();
+    } else if (!relaunch) {
+      // A user double-click during shutdown must outlive the old service and
+      // its exclusive profile lock. Never inherit the wake flag or arguments.
+      relaunch = true;
+      app.relaunch({ args: [] });
+    }
   });
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", (event) => {
@@ -216,6 +327,7 @@ if (!app.requestSingleInstanceLock()) {
     worker.once("close", () => {
       clearTimeout(timer);
       removeHandshake();
+      app.releaseSingleInstanceLock();
       app.quit();
     });
   });

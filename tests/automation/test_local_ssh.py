@@ -1,3 +1,4 @@
+import asyncio
 import json
 from types import SimpleNamespace
 
@@ -46,10 +47,8 @@ def test_selection_api_without_aiida(settings_factory, tmp_path, monkeypatch):
             client.put("/api/automation/ssh/local-aliases", json={"hosts": ["unknown"]}).status_code
             == 422
         )
-        assert (
-            client.put("/api/automation/ssh/local-aliases", json={"hosts": ["cluster-b"]}).status_code
-            == 200
-        )
+        selected = client.put("/api/automation/ssh/local-aliases", json={"hosts": ["cluster-b"]})
+        assert selected.status_code == 200
         assert client.get("/health").json()["ssh_hosts"] == ["cluster-b"]
 
 
@@ -64,11 +63,16 @@ def test_selection_api_without_aiida(settings_factory, tmp_path, monkeypatch):
 async def test_ssh_response_distinguishes_empty_and_real_errors(tmp_path, monkeypatch, payload):
     class Process:
         returncode = 0
+        stdout = asyncio.StreamReader()
+        stdin = None  # A cache hit needs no upload before communicate().
 
         async def communicate(self, data):
+            assert json.loads(data) == {"action": "environment"}
             return json.dumps(payload).encode(), b""
 
     async def create(*args, **kwargs):
+        Process.stdout.feed_data(b"H")
+        Process.stdout.feed_eof()
         return Process()
 
     monkeypatch.setattr("asyncio.create_subprocess_exec", create)
@@ -84,8 +88,6 @@ async def test_ssh_response_distinguishes_empty_and_real_errors(tmp_path, monkey
 async def test_enabled_shell_host_needs_no_turn_header_and_revokes_immediately(
     tmp_path, monkeypatch
 ):
-    import asyncio
-
     class Process:
         returncode = 0
         stdin = SimpleNamespace(write=lambda data: None, close=lambda: None)

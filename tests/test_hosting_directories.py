@@ -1,5 +1,8 @@
 """Directory setup uses the configured host, with explicit filesystem mutations."""
 
+import asyncio
+import json
+from contextlib import asynccontextmanager
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 
@@ -77,9 +80,20 @@ def test_remote_picker_tree_and_job_share_sftp(settings_factory, monkeypatch):
         async def wait_closed(self):
             pass
 
-        async def run(self, command, *, input, **kwargs):
-            commands.append(input)
-            return SimpleNamespace(exit_status=0, stdout='{"directory":"/project"}')
+        @asynccontextmanager
+        async def create_process(self, command, *, encoding):
+            assert encoding is None
+            stdout = asyncio.StreamReader()
+            stdout.feed_data(b"H")
+            stdout.feed_eof()
+
+            async def communicate(data):
+                commands.append(json.loads(data))
+                return b'{"directory":"/project"}', b""
+
+            yield SimpleNamespace(
+                exit_status=0, stdout=stdout, stdin=None, communicate=communicate
+            )
 
     class Files:
         async def realpath(self, path):

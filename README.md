@@ -76,20 +76,20 @@
 
 ## Releases & Installation
 
-### Desktop v0.2.0
+### Desktop v0.2.1
 
-Choose the matching file on [GitHub Releases](https://github.com/chemcode-tju/chem-code/releases/tag/v0.2.0) and verify the download against `SHA256SUMS.txt`.
+Choose the matching file on [GitHub Releases](https://github.com/chemcode-tju/chem-code/releases/tag/v0.2.1) and verify the download against `SHA256SUMS.txt`.
 
 | System | Processor | File |
 | --- | --- | --- |
-| macOS 14+ | Apple Silicon | `Chem-Code-0.2.0-macOS-arm64.dmg` |
-| macOS 14+ | Intel | `Chem-Code-0.2.0-macOS-x86_64.dmg` |
-| Windows | Intel or AMD 64-bit | `Chem-Code-0.2.0-Windows-x64.zip` |
-| Windows 11 | ARM64 | `Chem-Code-0.2.0-Windows-arm64.zip` |
+| macOS 14+ | Apple Silicon | `Chem-Code-0.2.1-macOS-arm64.dmg` |
+| macOS 14+ | Intel | `Chem-Code-0.2.1-macOS-x86_64.dmg` |
+| Windows | Intel or AMD 64-bit | `Chem-Code-0.2.1-Windows-x64.zip` |
+| Windows 11 | ARM64 | `Chem-Code-0.2.1-Windows-arm64.zip` |
 
 **macOS** Quit the old app, open the DMG and drag **Chem Code.app** into Applications. Both builds use ad hoc signatures and have not been notarized by Apple.
 
-**Windows** Extract the entire ZIP to a fresh local folder and open **Chem Code.exe**. The Windows packages have no Chem Code publisher signature. The separate menu bar monitor and the local ASE script sandbox are available on macOS only.
+**Windows** Extract the entire ZIP to a fresh local folder and open **Chem Code.exe**. The Windows packages have no Chem Code publisher signature. Starting with v0.2.1, use **Chem Code → Open Monitor** for an independent system tray monitor. The local ASE script sandbox requires macOS.
 
 The app stores workspaces separately. Keep the same workspace to retain conversations and attachments when upgrading. Connect an authorized local agent or configure a model before chatting.
 

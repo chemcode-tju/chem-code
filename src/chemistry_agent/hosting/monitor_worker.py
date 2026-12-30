@@ -2,11 +2,11 @@
 
 import json
 import os
-import shlex
 import subprocess
 import sys
 import time
 from pathlib import Path
+from threading import Timer
 
 # Configuration
 poll_seconds = 30
@@ -19,29 +19,52 @@ def write(path: Path, data: dict) -> None:
     temporary.replace(path)
 
 
+def forwarded_observation(target: str, request: dict) -> dict:
+    """Query a second host without retransmitting the reader on every tick."""
+    command, loader, script = globals()["CHANNELS"][request["action"]]
+    args = [
+        "ssh", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
+        "-oConnectTimeout=8", "-oClearAllForwardings=yes", "-oForwardAgent=no",
+        "-oForwardX11=no", "-oPermitLocalCommand=no", "--", target, command,
+    ]
+    with subprocess.Popen(
+        args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+    ) as process:
+        timer = Timer(45, process.kill)
+        timer.start()
+        try:
+            marker = process.stdout.read(1)
+            if marker == b"L":
+                process.stdin.write(loader)
+                process.stdin.flush()
+                marker = process.stdout.read(1)
+            if marker not in (b"H", b"M"):
+                raise ValueError("Invalid remote observer response")
+            body = (script if marker == b"M" else b"") + json.dumps(request).encode()
+            data, _ = process.communicate(body)
+        finally:
+            timer.cancel()
+            if process.poll() is None:
+                process.kill()
+        if process.returncode:
+            raise RuntimeError("Scheduler observation failed")
+        return json.loads(data)
+
+
 def observe(directory: Path, watch: dict) -> dict:
     request = watch["request"]
     if request["action"] not in {"status", "observe_external"}:
         raise ValueError("Monitor accepts observation only")
-    command = [sys.executable, str(directory / "slurm-reader.py")]
     if watch.get("target"):
-        command = [
-            "ssh",
-            "-T",
-            "-oBatchMode=yes",
-            "-oStrictHostKeyChecking=yes",
-            "-oConnectTimeout=8",
-            "-oClearAllForwardings=yes",
-            "--",
-            watch["target"],
-            "python3 -c " + shlex.quote((directory / "slurm-reader.py").read_text()),
-        ]
-    result = subprocess.run(
-        command, input=json.dumps(request), capture_output=True, text=True, timeout=45, check=False
-    )
-    if result.returncode:
-        raise RuntimeError(result.stderr[-1000:] or "Scheduler observation failed")
-    data = json.loads(result.stdout)
+        data = forwarded_observation(watch["target"], request)
+    else:
+        command = [sys.executable, "-I", "-S", "-B", str(directory / "slurm-reader.py")]
+        result = subprocess.run(
+            command, input=json.dumps(request), capture_output=True, text=True, timeout=45
+        )
+        if result.returncode:
+            raise RuntimeError(result.stderr[-1000:] or "Scheduler observation failed")
+        data = json.loads(result.stdout)
     if data.get("error"):
         raise RuntimeError(data["error"])
     return data
@@ -97,8 +120,11 @@ def control(request: dict) -> dict:
         operation = request["operation"]
         if request.get("reader"):
             write_reader = directory / "slurm-reader.py"
-            write_reader.write_text(request["reader"])
-            write_reader.chmod(0o600)
+            if not write_reader.exists() or write_reader.read_text() != request["reader"]:
+                temporary = directory / f".reader-{os.getpid()}.tmp"
+                temporary.write_text(request["reader"])
+                temporary.chmod(0o600)
+                temporary.replace(write_reader)
         if operation in {"prepare", "enable"}:
             if not old or old["generation"] != generation:
                 old = {
@@ -139,7 +165,10 @@ def main() -> None:
         worker(Path(os.environ["CHEM_MONITOR_HOME"]))
     else:
         try:
-            print(json.dumps(control(json.load(sys.stdin))), flush=True)
+            request = json.load(sys.stdin)
+            if "BUNDLE" in globals():
+                request["reader"], request["worker"] = globals()["BUNDLE"]
+            print(json.dumps(control(request)), flush=True)
         except Exception as exc:
             print(json.dumps({"error": f"{type(exc).__name__}: {exc}"}), flush=True)
 

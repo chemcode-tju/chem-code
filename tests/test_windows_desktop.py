@@ -25,7 +25,7 @@ def test_desktop_data_stays_inside_local_app_data(
     settings = workspace_settings(appdata / "Chem Code" / "Workspace", 17895)
     assert settings.database_path.is_relative_to(appdata)
     assert not settings.auth_enabled
-    assert settings.monitor_folder is None
+    assert settings.monitor_folder == settings.database_path.parent / "monitor-assistant"
     outside = tmp_path / "other"
     with pytest.raises(ValueError, match="Local AppData"):
         workspace_settings(outside, 17895)

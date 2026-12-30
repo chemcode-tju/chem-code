@@ -155,12 +155,16 @@ def build_bundle(destination: Path, build: Path, version: str) -> None:
     shutil.copy2(shell_source / "README.md", app / "使用说明 README.md")
 
     install_python(resources, build)
+    shutil.copy2(ROOT / "desktop/macos/monitor/queue_probe.py", resources)
+    runtime = resources / "Python"
+    shutil.copy2(runtime / "pythonw.exe", runtime / "Chem Code Monitor.exe")
     executables = audit(app, build)
     if os.name == "nt":
         subprocess.run(
             [
                 resources / "Python/python.exe", "-I", "-B", "-X", "utf8", "-c",
                 "from chemistry_agent.api import WEB_DIRECTORY; "
+                "from chemistry_agent.windows_monitor import tray; "
                 "import ase, asyncssh, matplotlib, numpy, scipy, websockets, sysconfig; "
                 f"assert sysconfig.get_platform() == 'win-{embed_arch}'; "
                 "assert (WEB_DIRECTORY / 'index.html').is_file()",

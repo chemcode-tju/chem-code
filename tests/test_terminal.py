@@ -179,13 +179,27 @@ def test_queue_directory_rechecked_on_same_ssh_before_starting_pty(
         assert job.host == "two" and job.payload() == payload
         yield Remote(ssh, None, None, None), PurePosixPath(root)
 
-    async def check(command: str, **options: Any) -> SimpleNamespace:
-        assert "python3" in command and options["timeout"] == 30 and ssh.open_count == 0
-        lookups.append(json.loads(options["input"]))
-        return SimpleNamespace(exit_status=0, stdout=json.dumps({"directory": current}))
+    terminal_process = ssh.create_process
+
+    @asynccontextmanager
+    async def check(command: str, **options: Any) -> AsyncIterator[Any]:
+        if "term_type" in options:
+            async with terminal_process(command, **options) as pty:
+                yield pty
+            return
+        assert "python3" in command and options["encoding"] is None and ssh.open_count == 0
+        stdout = asyncio.StreamReader()
+        stdout.feed_data(b"H")
+        stdout.feed_eof()
+
+        async def communicate(data: bytes) -> tuple[bytes, bytes]:
+            lookups.append(json.loads(data))
+            return json.dumps({"directory": current}).encode(), b""
+
+        yield SimpleNamespace(exit_status=0, stdout=stdout, stdin=None, communicate=communicate)
 
     monkeypatch.setattr(file_browser, "job_filesystem", files)
-    monkeypatch.setattr(ssh, "run", check, raising=False)
+    monkeypatch.setattr(ssh, "create_process", check)
     params = payload | {"source": "job:two", "terminal": True}
     key = client.get("/api/file-browser/directory", params=params).json()["terminal_job"]
     assert len(key) == 32

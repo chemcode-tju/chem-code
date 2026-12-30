@@ -18,7 +18,7 @@ import pytest
 from test_result_fetch import Scheduler, _log_frame, _write_label
 from test_result_fetch import scheduler as scheduler
 
-from chemistry_agent.automation import result_remote, slurm_jobs, slurm_remote
+from chemistry_agent.automation import result_remote, slurm_jobs, slurm_observation, slurm_remote
 from chemistry_agent.automation.result_fetch import fetch_results, observe_history
 from chemistry_agent.automation.result_materials import analyze
 from chemistry_agent.errors import AgentError
@@ -112,8 +112,12 @@ esac
     async def ssh(*argv: str, **options: object) -> asyncio.subprocess.Process:
         assert argv[0] == "ssh" and argv[-3:-1] == ("--", "node-test")
         command = shlex.split(argv[-1])
-        helper = slurm_jobs.HISTORY_HELPER if not calls else slurm_jobs.RESULT_HELPER
-        assert command == ["python3", "-I", "-S", "-B", "-c", helper]
+        from chemistry_agent.automation.ssh_helpers import helper_source, packed_helper
+
+        action = "fetch_results" if calls else "observe_external"
+        helper = helper_source(action, own_only=not calls)
+        assert argv[-1] == packed_helper(action, own_only=not calls)[0]
+        assert command[:5] == ["python3", "-I", "-S", "-B", "-c"]
         assert len(argv[-1].encode()) < 32768
         assert not any(word in helper for word in ("scancel", "sbatch", "from chemistry_agent."))
         calls.append(command)
@@ -145,7 +149,7 @@ def observe_local(
 ) -> None:
     """Keep all scheduler communication in-process for malformed-record tests."""
     fake.number, fake.name = NUMBER, TITLE
-    monkeypatch.setattr(slurm_remote, "pwd", fake.profile)
+    monkeypatch.setattr(slurm_observation, "pwd", fake.profile)
 
     def run(argv: list[str]) -> subprocess.CompletedProcess:
         fake.commands.append(argv)

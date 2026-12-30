@@ -5,9 +5,20 @@ Intel 或 AMD 处理器请选择 x64 包，Windows 11 ARM 设备请选择原生 
 - 打开即可进入工作台，无需注册或登录 Chem Code。对话需要本机已授权的 Codex 或 Antigravity，或在「设置 → Agent 与模型」配置模型服务。可以填写 Agent 的 `.exe` 路径。
 - 在对话的运行位置栏选择研究目录，也可以直接输入 `C:\Research\Project` 或 `C:/Research/Project`。远端主机在「设置 → 服务器与环境」中配置。
 - 升级时退出旧版再解压到新文件夹。会话、项目状态、设置和浏览器缓存保存在当前 Windows 用户的 `%LOCALAPPDATA%\Chem Code`。可以从 Chem Code 菜单打开应用数据目录。关闭应用会结束本地服务。
-- 生成的 ASE Python 脚本需要 macOS 的执行沙箱。Windows 版支持打开结构和轨迹、项目资料空间与 SSH 终端。在应用内监控作业时请保持应用运行，退出后没有独立菜单栏助手。
+- 生成的 ASE Python 脚本需要 macOS 的执行沙箱。Windows 版支持打开结构和轨迹、项目资料空间与 SSH 终端。
 
 Choose x64 for Intel/AMD or ARM64 for Windows 11 on Arm. Extract the entire ZIP and open **Chem Code.exe**. The workbench opens without a Chem Code account. Chat requires an authorized local Agent or a configured model service. Use the conversation's folder picker to select a research directory. User data is stored in `%LOCALAPPDATA%\Chem Code`.
+
+## 退出后继续监控
+
+1. 在「设置 → 服务器与环境」启用 Windows OpenSSH 别名。先确认在同一 Windows 账号下可以用系统 OpenSSH 无交互登录，已核对服务器指纹。托管密码连接不能用于退出后的监控。
+2. 选择「Chem Code → 打开监控助手」。在任务栏通知区域点绿色波形图标，在「监控服务器」中分别勾选目标服务器，如 `nd2` 和 `nd3`。图标可能位于隐藏图标菜单。可以设置 1、2、5 或 15 分钟的刷新间隔。
+3. 需要跨登录常驻时勾选「登录时启动」。该设置只作用于当前 Windows 用户。取消勾选可撤销，退出助手则只停止本次运行。移动应用或升级后，先打开新目录中的 Chem Code，让助手更新路径。
+4. 在项目的「主对话接续」中启用规则并登记作业，托盘中保留「作业结束后唤醒主对话」。若要整批只汇报一次，选择「整批汇报」，可设置最早汇报时间。正常退出 Chem Code 后可以在托盘继续查看队列。
+
+只有已授权项目的作业经记账核验后才会启动后台。需要审批时请打开桌面端处理。工作结束后后台自行退出。助手不会提交或取消作业。锁屏联网时可继续监控，休眠和关机期间暂停，唤醒后补查。SSH 查询按内容校验并复用远端当前账号的脚本缓存，不需要在集群上常驻服务。
+
+Use **Chem Code → Open Monitor** and choose enabled system OpenSSH aliases under **Servers**. Turn on **Start at sign-in** if desired. Enable project continuation, register the jobs and keep the tray wake option checked. Quitting the desktop leaves the tray running. Only confirmed jobs from an authorized project can wake its lead. A batch waits for every member. Sleep pauses sampling until the computer resumes.
 
 ## 构建 / Build
 

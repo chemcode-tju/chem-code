@@ -4,6 +4,7 @@ import asyncio
 import os
 import socket
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from secrets import compare_digest, token_urlsafe
 from threading import Thread
@@ -32,9 +33,7 @@ class DesktopSettings(Settings):
     """Only explicit desktop settings can decide what workspace and credentials to use."""
 
     @property
-    def monitor_folder(self) -> Path | None:
-        if os.name == "nt":
-            return None
+    def monitor_folder(self) -> Path:
         return self.database_path.parent / "monitor-assistant"
 
     @classmethod
@@ -216,7 +215,12 @@ def main() -> None:
     if background and not wake:
         return
 
-    with socket.create_server((HOST, port)) as server_socket:
+    from chemistry_agent.automation.continuation_snapshot import windows_lease
+
+    lease = windows_lease(root / "desktop.lock") if os.name == "nt" else nullcontext(True)
+    with lease as acquired, socket.create_server((HOST, port)) as server_socket:
+        if not acquired:
+            raise RuntimeError("This workspace is already in use.")
         mcp_token_file = root / "knowledge-mcp.token"
         if not mcp_token_file.exists():
             mcp_token_file.write_text(token_urlsafe(32) + "\n")

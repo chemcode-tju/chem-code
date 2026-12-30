@@ -76,20 +76,20 @@
 
 ## 下载与安装（Release）
 
-### 桌面版 v0.2.0
+### 桌面版 v0.2.1
 
-从 [GitHub Releases](https://github.com/chemcode-tju/chem-code/releases/tag/v0.2.0) 下载符合处理器架构的文件，并用 `SHA256SUMS.txt` 核对下载内容。
+从 [GitHub Releases](https://github.com/chemcode-tju/chem-code/releases/tag/v0.2.1) 下载符合处理器架构的文件，并用 `SHA256SUMS.txt` 核对下载内容。
 
 | 系统 | 处理器 | 下载文件 |
 | --- | --- | --- |
-| macOS 14 及以上 | Apple Silicon（M 系列） | `Chem-Code-0.2.0-macOS-arm64.dmg` |
-| macOS 14 及以上 | Intel | `Chem-Code-0.2.0-macOS-x86_64.dmg` |
-| Windows | Intel / AMD 64 位 | `Chem-Code-0.2.0-Windows-x64.zip` |
-| Windows 11 | ARM64 | `Chem-Code-0.2.0-Windows-arm64.zip` |
+| macOS 14 及以上 | Apple Silicon（M 系列） | `Chem-Code-0.2.1-macOS-arm64.dmg` |
+| macOS 14 及以上 | Intel | `Chem-Code-0.2.1-macOS-x86_64.dmg` |
+| Windows | Intel / AMD 64 位 | `Chem-Code-0.2.1-Windows-x64.zip` |
+| Windows 11 | ARM64 | `Chem-Code-0.2.1-Windows-arm64.zip` |
 
 **macOS** 先退出旧版，打开 DMG，将 **Chem Code.app** 拖进「应用程序」并替换旧版。应用使用本地临时签名，尚未经过 Apple 公证。
 
-**Windows** 将 ZIP 完整解压到新的本机文件夹，打开 **Chem Code.exe**。Windows 包尚未使用发布者证书签名。独立菜单栏监控助手与本机 ASE 脚本沙箱目前仅在 macOS 提供。
+**Windows** 将 ZIP 完整解压到新的本机文件夹，打开 **Chem Code.exe**。Windows 包尚未使用发布者证书签名。从 v0.2.1 开始，选择「Chem Code → 打开监控助手」即可在系统托盘独立监控作业。本机 ASE 脚本沙箱目前仅在 macOS 提供。
 
 桌面程序与工作区分开保存，更新时沿用原工作区即可保留历史对话和附件。首次对话前，请配置模型或连接已授权的本机 Agent。
 

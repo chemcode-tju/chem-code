@@ -113,7 +113,7 @@ def watch_description(
     if assistant.paused:
         return "paused", "监控助手已暂停"
     if item["host"] not in assistant.selected:
-        return "unavailable", "请在菜单栏助手中勾选此服务器"
+        return "unavailable", "请在监控助手中勾选此服务器"
     if item["host"] not in assistant.records:
         return "unavailable", "等待服务器恢复连接"
     if not assistant.wake_enabled:

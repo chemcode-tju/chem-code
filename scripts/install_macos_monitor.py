@@ -1,9 +1,11 @@
 """Install the optional Chem Code monitor from source or a signed desktop package."""
 
+import base64
 import json
 import os
 import platform
 import plistlib
+import runpy
 import shutil
 import stat
 import subprocess
@@ -26,8 +28,8 @@ PAYLOAD = "ChemCodeMonitor.zip"
 INSTALLER = "install_macos_monitor.py"
 IDENTITY = {
     "CFBundleIdentifier": LABEL,
-    "CFBundleVersion": "3",
-    "CFBundleShortVersionString": "1.2",
+    "CFBundleVersion": "4",
+    "CFBundleShortVersionString": "1.3",
     "CFBundleExecutable": Path(PROGRAM).name,
     "ChemCodeWakeProtocol": 1,
     "LSUIElement": True,
@@ -35,7 +37,7 @@ IDENTITY = {
 REQUIRED = {
     PROGRAM,
     "Contents/Info.plist",
-    "Contents/Resources/queue_probe.py",
+    "Contents/Resources/queue_probe.json",
     "Contents/_CodeSignature/CodeResources",
 }
 ICON = "Contents/Resources/ChemCode.icns"
@@ -76,7 +78,15 @@ def build(app: Path, *, icon: Path | None = None) -> None:
         ],
         check=True,
     )
-    shutil.copy2(SOURCE / "queue_probe.py", resources)
+    # A signed copy of the same wire program used by Windows. The installed
+    # native helper needs neither a local Python interpreter nor source paths.
+    cache = runpy.run_path(str(ROOT / "src/chemistry_agent/automation/ssh_cache.py"))
+    probe = cache["program"]((SOURCE / "queue_probe.py").read_text(encoding="utf-8"))
+    (resources / "queue_probe.json").write_text(json.dumps({
+        "command": probe.command,
+        "loader": base64.b64encode(probe.loader).decode(),
+        "script": base64.b64encode(probe.script).decode(),
+    }), encoding="utf-8")
     info = {
         **IDENTITY,
         "CFBundleName": "Chem Code Monitor",

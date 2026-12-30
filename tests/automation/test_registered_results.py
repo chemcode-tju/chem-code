@@ -14,7 +14,7 @@ from test_slurm_jobs import cluster as cluster_fixture
 
 from chemistry_agent.api import create_app
 from chemistry_agent.automation.result_reader import result_snapshot
-from chemistry_agent.automation.slurm_jobs import REMOTE_HELPER
+from chemistry_agent.automation.ssh_helpers import helper_source
 from chemistry_agent.errors import AgentError
 from chemistry_agent.platform.records import RecordRepository
 from chemistry_agent.platform.results import (
@@ -106,7 +106,7 @@ def test_portable_manifest_arbitrary_layout_and_scope(tmp_path):
 def test_remote_helper_is_self_contained(tmp_path):
     path_step(tmp_path, 0)
     response = subprocess.run(
-        [sys.executable, "-I", "-c", REMOTE_HELPER],
+        [sys.executable, "-I", "-c", helper_source("result_snapshot")],
         input=json.dumps({"root": str(tmp_path), "action": "result_snapshot", "source": source()}),
         text=True,
         capture_output=True,
@@ -349,7 +349,7 @@ def test_endpoint_outcar_reference_is_separate_and_partial_reads_preserve_path(t
         ResultSource(endpoint_outcars={"initial": "../OUTCAR"})
     # Standalone SSH helper includes the parser, with no external packages.
     response = subprocess.run(
-        [sys.executable, "-I", "-c", REMOTE_HELPER],
+        [sys.executable, "-I", "-c", helper_source("result_snapshot")],
         input=json.dumps({"root": str(tmp_path), "action": "result_snapshot", "source": settings}),
         text=True,
         capture_output=True,
@@ -378,7 +378,7 @@ def test_neb_sequence_reads_one_complete_step_in_image_order(tmp_path):
     with pytest.raises(ValueError, match="单个结构"):
         result_snapshot(tmp_path, source(), "paths/step_000/image_00.vasp", path_step=0)
     response = subprocess.run(
-        [sys.executable, "-I", "-c", REMOTE_HELPER],
+        [sys.executable, "-I", "-c", helper_source("result_snapshot")],
         input=json.dumps(
             {"root": str(tmp_path), "action": "result_snapshot", "source": source(), "path_step": 1}
         ),

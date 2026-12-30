@@ -21,7 +21,8 @@ from chemistry_agent.automation import result_remote, slurm_jobs, slurm_remote
 from chemistry_agent.automation.continuation import plan_entry
 from chemistry_agent.automation.result_fetch import _decode, fetch_results, validate_patterns
 from chemistry_agent.automation.result_materials import analyze, first_metric
-from chemistry_agent.automation.slurm_jobs import RESULT_HELPER, SlurmJobs
+from chemistry_agent.automation.slurm_jobs import SlurmJobs
+from chemistry_agent.automation.ssh_helpers import helper_source, packed_helper
 from chemistry_agent.errors import AgentError
 
 
@@ -654,10 +655,12 @@ async def test_isolated_ssh_runs_embedded_program_only_for_pinned_alias(
         assert argv[0] == "ssh" and argv[-3:-1] == ("--", "node-test")
         assert "-oStrictHostKeyChecking=yes" in argv and "-oBatchMode=yes" in argv
         command = shlex.split(argv[-1])
-        assert command == ["python3", "-I", "-S", "-B", "-c", RESULT_HELPER]
+        assert argv[-1] == packed_helper("fetch_results")[0]
+        assert command[:5] == ["python3", "-I", "-S", "-B", "-c"]
         assert len(argv[-1].encode()) < 32 * 1024
         assert all(
-            word not in RESULT_HELPER for word in ("sbatch", "scancel", "from chemistry_agent.")
+            word not in helper_source("fetch_results")
+            for word in ("sbatch", "scancel", "from chemistry_agent.")
         )
         return await fake.local_process(sys.executable, *command[1:], env=environment, **options)
 
@@ -742,7 +745,8 @@ async def test_over_limit_response_is_stopped_without_hanging_reader(
             "-S",
             "-B",
             "-c",
-            "import sys; sys.stdin.read(); sys.stdout.buffer.write(b'x' * 2000000)",
+            "import sys; print('H', end='', flush=True); sys.stdin.read(); "
+            "sys.stdout.buffer.write(b'x' * 2000000)",
             **kwargs,
         )
 

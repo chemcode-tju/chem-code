@@ -1,84 +1,25 @@
 """Durable Slurm jobs without an AiiDA profile, daemon or software-specific plugin."""
 
-import ast
 import asyncio
 import base64
 import hashlib
-import inspect
 import json
-import shlex
+import os
 import sqlite3
+import subprocess
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from chemistry_agent.automation import queue_remote, result_reader, result_remote, slurm_remote
+from chemistry_agent.automation import result_remote
 from chemistry_agent.automation.job_models import JobSettings, artifact_path
+from chemistry_agent.automation.ssh_cache import managed_request, negotiate
+from chemistry_agent.automation.ssh_helpers import ssh_request
 from chemistry_agent.automation.ssh_profiles import load_profile, shell_profiles, write_private
 from chemistry_agent.errors import AgentError
 from chemistry_agent.store import utc_now
 
 CHUNK_BYTES = 1024 * 1024
-REMOTE_HELPER = (
-    Path(slurm_remote.__file__)
-    .read_text()
-    .replace(
-        "from chemistry_agent.automation.result_reader import result_snapshot",
-        Path(result_reader.__file__).read_text(),
-    )
-)
-QUEUE_HELPER = Path(queue_remote.__file__).read_text()
-HISTORY_HELPER = "\n".join(
-    (
-        "from __future__ import annotations",
-        "import json, os, pwd, re, subprocess, sys",
-        "from pathlib import Path",
-        f"EXTERNAL_JOB_FORMAT = {slurm_remote.EXTERNAL_JOB_FORMAT!r}",
-        f"TERMINAL_STATES = set({sorted(slurm_remote.TERMINAL_STATES)!r})",
-        inspect.getsource(slurm_remote.run),
-        inspect.getsource(slurm_remote.array_accounting),
-        inspect.getsource(slurm_remote._unconfirmed),
-        inspect.getsource(slurm_remote._external_job),
-        inspect.getsource(slurm_remote.external_job),
-        "if __name__ == '__main__':",
-        "    request = json.load(sys.stdin)",
-        "    request['own_only'] = True",
-        "    print(json.dumps(external_job(request)))",
-    )
-)
-
-
-def _result_source() -> str:
-    """Keep the quoted SSH command under 32 KiB while retaining readable Python."""
-    source = Path(result_remote.__file__).read_text()
-    source = source.replace(inspect.getsource(result_remote.follow_logs), "")
-    omit = set()
-    for node in ast.parse(source).body:
-        if isinstance(node, ast.FunctionDef) and len(node.body) > 1 and ast.get_docstring(node):
-            doc = node.body[0]
-            omit.update(range(doc.lineno, (doc.end_lineno or doc.lineno) + 1))
-    return "\n".join(
-        line
-        for number, line in enumerate(source.splitlines(), 1)
-        if number not in omit and not line.lstrip().startswith("#")
-    )
-
-
-# Never send the submission/cancellation code to a result-only SSH session. All
-# variable-size data, including the array membership, travels on stdin.
-RESULT_HELPER = "\n".join(
-    (
-        "from __future__ import annotations",
-        "import sys",
-        _result_source(),
-        inspect.getsource(slurm_remote.run),
-        inspect.getsource(slurm_remote.array_accounting),
-        f"TERMINAL_STATES = set({sorted(slurm_remote.TERMINAL_STATES)!r})",
-        "if __name__ == '__main__':",
-        "    result = remote_results(json.load(sys.stdin), run, array_accounting, TERMINAL_STATES)",
-        "    print(json.dumps(result))",
-    )
-)
 RESULT_REPLY_BYTES = 4 * ((result_remote.RESULT_BYTES + 2) // 3) + 1024 * 1024
 
 
@@ -143,15 +84,15 @@ def submission_script(identifier: str, settings: JobSettings) -> str:
 
 async def queue_request(connection: Any, payload: dict) -> dict:
     """Verify a queue item on the same SSH connection used for files or a terminal."""
-    result = await connection.run(
-        shlex.join(["python3", "-c", QUEUE_HELPER]),
-        input=json.dumps(payload),
-        timeout=30,
-    )
-    if result.exit_status != 0:
+    try:
+        async with asyncio.timeout(30):
+            stdout, _, code = await managed_request(connection, ssh_request(payload), payload)
+    except (OSError, ValueError, asyncio.IncompleteReadError) as exc:
+        raise AgentError("job_ssh_failed", "无法核验作业目录。", 503) from exc
+    if code:
         raise AgentError("job_ssh_failed", "无法核验作业目录。", 503)
     try:
-        data = json.loads(result.stdout)
+        data = json.loads(stdout)
         if not isinstance(data, dict):
             raise ValueError
     except ValueError as exc:
@@ -203,11 +144,6 @@ class SlurmJobs:
             if environment.transport != "ssh":
                 return await environments.slurm(host, payload)
             host = environment.ssh_alias or host
-        source = QUEUE_HELPER if payload["action"] in queue_remote.QUEUE_ACTIONS else REMOTE_HELPER
-        if fetching:
-            source = HISTORY_HELPER if history else RESULT_HELPER
-        command = ("python3 -I -S -B -c " if fetching else "python3 -c ") + shlex.quote(source)
-        encoded = json.dumps(payload).encode()
         process = None
         try:
             timeout = 80 if fetching else (1800 if payload["action"] == "copy" else 45)
@@ -221,13 +157,11 @@ class SlurmJobs:
                     async with await connect(
                         self.root, load_profile(self.root, profiles[host])
                     ) as ssh:
-                        response = await ssh.run(command, input=encoded, encoding=None, check=False)
-                        stdout, stderr, code = (
-                            response.stdout,
-                            response.stderr,
-                            response.exit_status,
+                        stdout, stderr, code = await managed_request(
+                            ssh, ssh_request(payload), payload
                         )
                 else:
+                    helper = ssh_request(payload)
                     process = await asyncio.create_subprocess_exec(
                         "ssh",
                         "-T",
@@ -240,11 +174,20 @@ class SlurmJobs:
                         "-oPermitLocalCommand=no",
                         "--",
                         host,
-                        command,
+                        helper.command,
+                        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
                         stdin=asyncio.subprocess.PIPE,
                         stdout=asyncio.subprocess.PIPE,
                         stderr=asyncio.subprocess.DEVNULL if fetching else asyncio.subprocess.PIPE,
                     )
+                    try:
+                        encoded = await negotiate(process.stdout, process.stdin, helper, payload)
+                    except asyncio.IncompleteReadError as exc:
+                        _, error = await process.communicate()
+                        message = (error or b"").decode(errors="replace")[-4000:]
+                        raise AgentError(
+                            "job_ssh_failed", message or "远端助手未启动。", 503
+                        ) from exc
                     if fetching:
                         stdout, stderr = await _result_reply(process, encoded), b""
                     else:

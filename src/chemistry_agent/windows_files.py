@@ -46,14 +46,16 @@ def pinned_directory(path: Path) -> Iterator[Path]:
             kernel.CloseHandle(handle)
 
 
-def open_regular_file(path: Path) -> int:
+def open_regular_file(path: Path, *, lock: bool = False) -> int:
     """Open the directory entry itself so a late reparse point cannot redirect the read."""
     import msvcrt
     import os
     import stat
 
+    # A lock is created if absent, without truncating a file another process is using.
     handle = kernel.CreateFileW(
-        str(path), 0x80000000, 3, None, 3, 0x00200000, None
+        str(path), 0xC0000000 if lock else 0x80000000, 3, None, 4 if lock else 3,
+        0x00200000, None
     )
     if handle == INVALID_HANDLE:
         raise ctypes.WinError(ctypes.get_last_error())
@@ -61,7 +63,9 @@ def open_regular_file(path: Path) -> int:
         info = path.lstat()
         if not stat.S_ISREG(info.st_mode) or info.st_file_attributes & 0x400:
             raise PermissionError("The file is a reparse point.")
-        return msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+        if lock and info.st_nlink != 1:
+            raise PermissionError("The lock has multiple links.")
+        return msvcrt.open_osfhandle(handle, (os.O_RDWR if lock else os.O_RDONLY) | os.O_BINARY)
     except BaseException:
         kernel.CloseHandle(handle)
         raise

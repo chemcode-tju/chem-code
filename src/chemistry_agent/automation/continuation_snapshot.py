@@ -8,7 +8,8 @@ import os
 import re
 import stat
 import time
-from contextlib import suppress
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from uuid import UUID
 
@@ -28,13 +29,19 @@ def read_object(folder: Path | None, name: str) -> dict:
     if folder is None or not private_directory(folder):
         return {}
     try:
-        fd = os.open(folder / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        if os.name == "nt":
+            from chemistry_agent.windows_files import open_regular_file, pinned_directory
+
+            with pinned_directory(folder):
+                fd = open_regular_file(folder / name)
+        else:
+            fd = os.open(folder / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as stream:
             info = os.fstat(stream.fileno())
             if (
                 not stat.S_ISREG(info.st_mode)
-                or info.st_uid != os.getuid()
-                or info.st_mode & 0o077
+                or info.st_nlink != 1
+                or os.name != "nt" and (info.st_uid != os.getuid() or info.st_mode & 0o077)
                 or info.st_size > MAX_BYTES
             ):
                 return {}
@@ -47,6 +54,14 @@ def read_object(folder: Path | None, name: str) -> dict:
 def private_directory(folder: Path) -> bool:
     try:
         info = folder.lstat()
+        if os.name == "nt":
+            local = os.environ.get("LOCALAPPDATA")
+            return bool(
+                local and stat.S_ISDIR(info.st_mode)
+                and not info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                and folder.resolve() == folder
+                and folder.parent.is_relative_to(Path(local).resolve())
+            )
         return (
             stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077
         )
@@ -58,12 +73,47 @@ def write_object(folder: Path, name: str, data: dict) -> None:
     folder.mkdir(mode=0o700, exist_ok=True)
     if not private_directory(folder):
         raise PermissionError("监控助手的目录不可用。")
-    write_private(folder / name, data)
+    if os.name == "nt":
+        from chemistry_agent.windows_files import pinned_directory
+
+        with pinned_directory(folder):
+            write_private(folder / name, data)
+    else:
+        write_private(folder / name, data)
+
+
+@contextmanager
+def windows_lease(path: Path) -> Iterator[bool]:
+    """Hold one byte until exit. Windows automatically releases it on a process crash."""
+    import msvcrt
+
+    from chemistry_agent.windows_files import open_regular_file, pinned_directory
+
+    if not private_directory(path.parent):
+        raise PermissionError("Invalid desktop profile.")
+    with pinned_directory(path.parent):
+        fd = open_regular_file(path, lock=True)
+    with os.fdopen(fd, "r+b"):
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        except PermissionError:
+            yield False
+        else:
+            try:
+                yield True
+            finally:
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
 
 
 def worker_locked(folder: Path | None) -> bool:
     if folder is None or not private_directory(folder):
         return False
+    if os.name == "nt":
+        try:
+            with windows_lease(folder / "worker.lock") as acquired:
+                return not acquired
+        except OSError:
+            return False
     import fcntl
 
     try:
@@ -214,7 +264,9 @@ class AssistantSnapshot:
                 }
             )
         self.info = {
-            "installed": bool(folder and (raw or read_object(folder, "preferences.json"))),
+            "installed": bool(
+                folder and (os.name == "nt" or raw or read_object(folder, "preferences.json"))
+            ),
             "running": self.running,
             "paused": self.paused,
             "interval": interval,
