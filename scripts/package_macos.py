@@ -77,7 +77,7 @@ def compile_launcher(executable: Path) -> None:
         "AppKit",
         "-framework",
         "WebKit",
-        ROOT / "apps/macos/ChemCode.m",
+        *sorted((ROOT / "apps/macos").glob("*.m")),
         "-o",
         executable,
     )

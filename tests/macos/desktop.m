@@ -1,7 +1,6 @@
 // Exercise the actual AppKit shutdown handshake without a visible window or Python workspace.
-#define main ChemDesktopMain
-#import "../../apps/macos/ChemCode.m"
-#undef main
+#import "../../apps/macos/ChemCode.h"
+#import "../../apps/macos/WorkerPaths.h"
 
 @interface StartupTest : ChemCode
 @property(nonatomic) BOOL sawTimeout;
@@ -11,6 +10,16 @@
 @implementation StartupTest
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    NSArray *login = @[@"/login/tools", @"/opt/homebrew/bin", @"/usr/bin"];
+    NSString *standard = ChemWorkerPath(@{@"PATH":@"/usr/bin:/bin"}, @"/test", login);
+    NSString *custom = ChemWorkerPath(@{@"PATH":@"/chosen/bin:/bin"}, @"/test", login);
+    if (![standard hasPrefix:@"/login/tools:/opt/homebrew/bin:/usr/bin:"] ||
+        ![custom hasPrefix:@"/chosen/bin:/bin:/login/tools:"] ||
+        [custom componentsSeparatedByString:@"/opt/homebrew/bin"].count != 2 ||
+        ![standard containsString:@"/test/.local/bin"]) {
+        NSLog(@"Worker PATH ordering or deduplication changed");
+        exit(6);
+    }
     // Toolbar commands keep native symbols with a shared canvas. The title is a
     // text button with its own small disclosure indicator.
     NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"TestWorkbench"];

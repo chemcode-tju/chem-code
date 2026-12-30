@@ -80,6 +80,7 @@ def test_native_timeout_can_finish_worker_shutdown(tmp_path: Path) -> None:
             "-framework",
             "WebKit",
             ROOT / "tests/macos/desktop.m",
+            *(file for file in sorted((ROOT / "apps/macos").glob("*.m")) if file.name != "main.m"),
             "-o",
             program,
         ],
