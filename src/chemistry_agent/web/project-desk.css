@@ -7,7 +7,7 @@
 }
 body {--project-dock:clamp(328px,calc((100vw - var(--sidebar)) * 0.38),540px);}
 .desk-narrow-header {display:none;}
-body[data-project-pane] #project-delegate {display:none;}
+body[data-project-pane]:has(#desk-new-task:not([hidden])) #project-delegate {display:none;}
 body[data-project-pane] {--dock-default:var(--project-dock);}
 @media(max-width:687px) {
   body.inspector-open[data-project-pane] {grid-template-rows:minmax(0,1fr);}

@@ -2,6 +2,13 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 
+export async function projectClick(page, selector) {
+  if (/^\[data-(new-in|edit-project)=/.test(selector)) {
+    await page.locator('.project-heading:has(' + selector + ')').hover();
+  }
+  await page.locator(selector).click();
+}
+
 export async function manageSubtasks(page) {
   await page.click('#project-open');
   await page.locator('.project-menu').getByRole('menuitem',{name:/管理子任务|Manage subtasks/}).click();
@@ -381,7 +388,7 @@ const cases = {
       assert.deepEqual(retry.request().postDataJSON(),{...body,request_id:item.id});
       assert.equal(await saved(),draft);
       assert.equal(await input.inputValue(),'Do not replace this draft');
-      assert.equal(await page.innerText('#attachment-list a.file-open[download]'),'Next-draft.txt');
+      assert.equal(await page.textContent('#attachment-list a.file-open[download]'),'Next-draft.txt');
     }
     // The server can fail again before the first poll with exactly the same
     // error and timestamp. Its receipt must replace the optimistic queued row.
@@ -551,7 +558,7 @@ export async function projectRaceTests({browser,serve,origin,info:base,added,cap
       const page = await context.newPage();
       await page.goto(`${origin}/?session=${lead}`);
       await page.waitForSelector('#project-open');
-      await exercise({page,context,origin,info,added,lead,worker,route,reply,capture,input:page.locator('#message-input'),click:selector=>page.click(selector)});
+      await exercise({page,context,origin,info,added,lead,worker,route,reply,capture,input:page.locator('#message-input'),click:selector=>projectClick(page,selector)});
       assert.deepEqual(errors,[]);
     } catch (error) {
       failures.push(`${name} — ${error.stack}`);

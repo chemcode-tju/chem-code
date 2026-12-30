@@ -48,6 +48,7 @@ export function createChatSummary({state, api, projects, selection, toast}) {
 
   function editing(active) {
     if (active && !options.contains(choices)) options.append(choices);
+    if (!active && options.contains(choices)) $("chat-form").prepend(choices);
     choices.hidden = !active && !offersLocation(state);
     choices.classList.toggle("composer-header", !active);
     options.hidden = !active;
@@ -55,23 +56,31 @@ export function createChatSummary({state, api, projects, selection, toast}) {
     adjust.setAttribute("aria-expanded", String(active));
   }
 
-  function draw() {
-    const {item, current, loading, error} = request;
-    const binding = current ? selection() : request.binding;
-    const title = current ? $("conversation-title").textContent : item.title;
-    $("chat-summary-title").textContent = title;
-    const project = projects.forChat(item.id);
-    const fields = summaryFields(project, item.id, binding, projects.inventory);
+  function renderFields(fields) {
+    const localized = fields.map(([label, value]) => [t(label), value]);
+    // Keep text selection intact while background activity refreshes.
+    const signature = JSON.stringify(localized);
+    if (signature === request.signature) return;
+    request.signature = signature;
     const fragment = document.createDocumentFragment();
-    for (const [label, value] of fields) {
+    for (const [label, value] of localized) {
       const term = document.createElement("dt");
       const content = document.createElement("dd");
-      term.textContent = t(label);
+      term.textContent = label;
       content.setAttribute("data-no-i18n", "");
       content.textContent = value;
       fragment.append(term, content);
     }
     values.replaceChildren(fragment);
+  }
+
+  function draw() {
+    const {item, current, loading, error} = request;
+    const binding = current ? selection() : request.binding;
+    const title = current ? $("conversation-title").textContent : item.title;
+    const heading = $("chat-summary-title");
+    if (heading.textContent !== title) heading.textContent = title;
+    renderFields(summaryFields(projects.forChat(item.id), item.id, binding, projects.inventory));
     const reading = loading || (current && state.metadataLoading);
     status.hidden = !!binding && !error;
     status.textContent = status.hidden ? "" : t(reading ? "正在读取…" : "未能读取对话位置。");
@@ -85,7 +94,7 @@ export function createChatSummary({state, api, projects, selection, toast}) {
     const blank = offersLocation(state);
     button.hidden = state.loading || !(state.sessionId || state.draftProject);
     button.disabled = !!state.auth.enabled;
-    if (request && (request.navigation !== state.navigation || request.account !== state.accountVersion ||
+    if (request && (state.auth.enabled || request.navigation !== state.navigation || request.account !== state.accountVersion ||
         request.current && button.hidden)) popup.close();
     if (blank && choices.parentElement !== $("chat-form")) $("chat-form").prepend(choices);
     const edit = request?.current && !options.hidden;

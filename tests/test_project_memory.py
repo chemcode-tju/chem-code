@@ -11,6 +11,21 @@ from chemistry_agent.context import SUMMARY_SYSTEM_PROMPT
 from chemistry_agent.schemas import TokenUsage
 
 
+def assert_project_unchanged(before: dict, after: dict) -> None:
+    """Only the lead session's activity clock can advance after a chat or compaction."""
+    def lead(project: dict) -> dict:
+        return next(row for row in project["sessions"] if row["id"] == project["lead_id"])
+
+    previous = lead(before)
+    current = lead(after)
+    assert current["updated_at"] >= previous["updated_at"]
+    expected_sessions = [
+        dict(row, updated_at=current["updated_at"]) if row is previous else row
+        for row in before["sessions"]
+    ]
+    assert after == {**before, "sessions": expected_sessions}
+
+
 async def test_multiline_decision_replayed_after_other_updates_is_one_record(
     settings_factory: Callable,
 ) -> None:
@@ -60,7 +75,8 @@ async def test_ambiguous_overlapping_text_cannot_change_scientific_identifier(
         )
         result = response.json()["tool_calls"][0]
         assert not result["success"] and result["result"]["error"] == "project_changed"
-        assert (await client.get(f"/api/projects/{project['id']}/overview")).json() == project
+        current = await client.get(f"/api/projects/{project['id']}/overview")
+        assert_project_unchanged(project, current.json())
 
 
 async def test_context_meter_and_manual_compaction_include_project_reference(
@@ -82,9 +98,8 @@ async def test_context_meter_and_manual_compaction_include_project_reference(
         compressed = await client.post(f"{path}/compact")
         assert compressed.status_code == 200, compressed.text
         assert compressed.json()["context"]["input_tokens_after"] == after["estimated_input_tokens"]
-        assert (
-            await client.get(f"/api/projects/{project['id']}/overview")
-        ).json() == changed.json()
+        current = await client.get(f"/api/projects/{project['id']}/overview")
+        assert_project_unchanged(changed.json(), current.json())
 
 
 async def test_memory_recovery_requires_model_to_see_intervening_edit(
@@ -218,7 +233,8 @@ async def test_after_model_switch_use_resolved_window_for_project_reference(
             assert brief["instructions"] == "以 eV 为单位"
             if details:
                 assert "project_overview section=memory" in brief["memory"]
-            assert (await client.get(f"/api/projects/{project['id']}/overview")).json() == project
+            current = await client.get(f"/api/projects/{project['id']}/overview")
+            assert_project_unchanged(project, current.json())
 
 
 async def test_long_lead_recovers_exact_first_turn_after_repeated_compaction_and_restart(

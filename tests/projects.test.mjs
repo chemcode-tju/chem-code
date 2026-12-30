@@ -45,7 +45,7 @@ test('lead counts only conversation state, children show their own state', () =>
   assert.equal(projectActivity(project, 'waiting'), 'Awaiting reply');
   project.threads.find(item => item.id === 'waiting').pending_approval = true;
   assert.equal(projectActivity(project, 'waiting'), 'Approval required');
-  assert.equal(projectActivity({threads:[]}, lead), 'Project overview');
+  assert.equal(projectActivity({threads:[]}, lead), '', 'hide a redundant overview label for an empty project');
 });
 
 test('all receipts, approvals, reviews and thread notes stay separate from scientific plans', () => {

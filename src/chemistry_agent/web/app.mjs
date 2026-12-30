@@ -95,7 +95,7 @@ let restoreChatInspector = false;
 const sidebar = createSidebarLayout({
   workspace:() => activeWorkspace,
   onChange:syncDrawerAccessibility,
-  focusPage:() => $(workspaces[activeWorkspace].heading).focus({preventScroll:true}),
+  focusPage:() => (activeWorkspace === "chat" ? chatHeading() : $(workspaces[activeWorkspace].heading)).focus({preventScroll:true}),
   restoreDock:() => setDockMaximized(false),
 });
 const navigationHistory = createWorkspaceHistory({
@@ -416,7 +416,8 @@ async function openWorkspaceSession(session, plan = null) {
 }
 
 function chatHeading() {
-  return $("chat-summary-toggle").hidden ? $("message-input") : $("chat-summary-toggle");
+  const heading = $("chat-summary-toggle");
+  return !heading.disabled && heading.getClientRects().length ? heading : $("message-input");
 }
 
 // A status refresh may replace the entire conversation just after a search or branch jump.
@@ -512,7 +513,8 @@ function restoreInspector(id, fresh = false) {
   firstVisitId = !saved && id ? id : null;
   setDockMaximized(false);
   inspectorTabs.restore(saved);
-  setInspectorOpen(saved?.open === true, {focus:false, persist:false});
+  const overlay = saved?.tab === "project" && !splitWorkspace.matches;
+  setInspectorOpen(!overlay && saved?.open === true, {focus:false, persist:false});
 }
 function setInspectorOpen(open, { focus = true, persist = true } = {}) {
   if (activeWorkspace !== "chat" && open) { restoreChatInspector = true; return; }
@@ -706,9 +708,9 @@ const sessionSidebar = createSessionSidebar({
 const projectDesk = createProjectDesk({
   api, state, projects:projectNavigation, inspector:inspectorTabs, continuation, materials,
   navigate:openWorkspaceSession, locked:navigationLocked, onVisibility:syncDrawerAccessibility,
-  close:() => {
-    setInspectorOpen(false, {focus:false});
-    $("project-pane-toggle").focus({preventScroll:true});
+  close:({focus = true, persist = true} = {}) => {
+    setInspectorOpen(false, {focus:false, persist});
+    if (focus) $("project-pane-toggle").focus({preventScroll:true});
   },
 });
 const chatTools = createChatTools({

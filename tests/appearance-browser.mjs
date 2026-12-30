@@ -25,7 +25,7 @@ async function serve(route) {
   }
   const respond = json => route.fulfill({json});
   if (path === "/auth/status") return respond({enabled:false});
-  if (path === "/health") return respond({model_configured:true, model:agent.model, agent_backend:"builtin"});
+  if (path === "/health") return respond({model_configured:true, model:agent.model, agent_backend:"builtin",chat_tools:true});
   if (path === "/api/hosting") return respond({hosts, agents:[agent]});
   if (path === "/api/projects" || path === "/sessions") return respond([]);
   if (path === "/api/chat/activity") return respond({version:1, running:[]});

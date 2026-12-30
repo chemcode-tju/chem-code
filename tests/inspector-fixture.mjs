@@ -23,7 +23,7 @@ export async function inspectorPage(browser,{width,height,panel,theme,touch,spli
     const body=asset==='index.html'?contents.toString().replace(/<script[^>]*>.*?<\/script>/gs,'').replace('auth-checking workspace-shell','workspace-shell inspector-open'):contents;
     return route.fulfill({body,contentType:types[asset.split('.').at(-1)] || 'application/octet-stream'});
   });
-  await page.goto(site);
+  await page.goto(site,{timeout:20000});
   await page.addScriptTag({url:site+'/assets/theme.js'});
   await page.evaluate(async ({panel,theme,split})=>{
     window.chemistryTheme.apply({mode:theme,palette:theme==='dark'?'jade':'iris'});

@@ -45,18 +45,19 @@ def test_workspace_preserves_attachments_structures_models_and_routes(settings_f
         assert 'id="structure-upload"' not in html and 'id="sidebar-add"' not in html
         assert 'id="agent-settings-entry"' not in html
         assert 'class="sidebar-toolbar"' not in html
-        full_rail = html.split('class="workspace-rail"', 1)[1].split("</nav>", 1)[0]
-        assert 'id="rail-brand"' in full_rail
-        workspace_rail = html.split('class="workspace-rail-section"', 1)[1].split("</nav>", 1)[0]
+        full_rail = html.split('class="window-navigation"', 1)[1].split("</nav>", 1)[0]
+        assert 'id="navigate-back"' in full_rail and 'id="navigate-forward"' in full_rail
+        workspace_rail = html.split('class="sidebar-destinations"', 1)[1].split("</nav>", 1)[0]
         assert 'id="job-monitor-entry"' in workspace_rail
-        assert 'id="memory-entry" class="icon-button" href="/memory"' in workspace_rail
+        assert 'id="memory-entry" class="sidebar-link" href="/memory"' in workspace_rail
         sidebar_content = html.split('id="sidebar-content"', 1)[1].split("</aside>", 1)[0]
+        assert 'id="sidebar-home"' in sidebar_content
         assert html.count('id="new-chat"') == 1
         assert sidebar_content.index('id="new-chat"') < sidebar_content.index('id="sidebar-scroll"')
         assert "新聊天" in sidebar_content
         assert 'id="research-shortcut"' not in html and 'id="research-new"' not in html
-        assert 'id="research-entry"' in full_rail
-        assert 'aria-keyshortcuts="Meta+k Control+k"' in full_rail
+        assert 'id="research-entry"' in workspace_rail
+        assert 'aria-keyshortcuts="Meta+K Control+K ' in sidebar_content
         assert 'id="sidebar-toggle"' in full_rail
         assert 'aria-controls="sidebar-content"' in full_rail
         assert html.count('id="sidebar-toggle"') == 1

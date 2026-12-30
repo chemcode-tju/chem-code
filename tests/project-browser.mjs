@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {existsSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {manageSubtasks,projectRaceTests} from './project-browser-races.mjs';
+import {manageSubtasks,projectClick,projectRaceTests} from './project-browser-races.mjs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 const web = new URL('../src/chemistry_agent/web/',import.meta.url);
@@ -149,7 +149,7 @@ try {
   await context.route('**/*',serve);
   const page = await context.newPage();
   const el = selector=>page.locator(selector);
-  const click = selector=>el(selector).click();
+  const click = selector=>projectClick(page,selector);
   const visible = selector=>el(selector).waitFor({state:'visible'});
   const confirm = ()=>page.once('dialog',dialog=>dialog.accept());
   const focus = ()=>page.evaluate(()=>window.dispatchEvent(new Event('focus')));
@@ -290,6 +290,11 @@ try {
   await visible('#message-input:enabled');
   assert.equal(new URL(page.url()).searchParams.get('session'),worker);
   await click('#project-return');
+  await visible('#conversation [data-project-thread]');
+  if (await el('#desk-new-task').isVisible()) {
+    assert.ok(await el('#project-delegate').isHidden());
+    await click('#project-pane-toggle');
+  }
   await visible('#project-delegate');
 
   // Another window enables the folder and then changes the coordinated project.

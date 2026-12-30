@@ -250,7 +250,8 @@ export function createProjectDesk({api, state, projects, inspector, continuation
 
   narrow.addEventListener("change", () => {
     if (!visible) return;
-    if (narrow.matches && !root.contains(document.activeElement)) backToChat.focus({preventScroll:true});
+    // A side-by-side panel must not become a modal over an active conversation.
+    if (narrow.matches && !root.contains(document.activeElement)) close({focus:false, persist:false});
     else if (document.activeElement === backToChat) el("tab-" + tab).focus({preventScroll:true});
   });
   toggle.addEventListener("click", () => panelOpen() ? close() : open());

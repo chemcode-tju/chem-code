@@ -23,8 +23,12 @@
 .project-row-actions {display:flex;align-items:center;flex:none;}
 .sidebar .project-row-actions .icon-button {width:max(28px,var(--nav-hit));}
 @media (hover:hover) and (pointer:fine) {
+  .project-row-actions {position:absolute;inset-inline-end:0;}
+  .project-heading:is(:hover,:focus-within,:has([aria-haspopup][aria-expanded=true])) .project-home {
+    margin-inline-end:calc(2 * max(28px,var(--nav-hit)));
+  }
   .project-heading:not(:hover,:focus-within,:has([aria-haspopup][aria-expanded=true])) .project-row-actions {
-    position:absolute;inset-inline-end:0;opacity:0;pointer-events:none;
+    opacity:0;pointer-events:none;
   }
 }
 .project-children {margin:0 0 4px;}
