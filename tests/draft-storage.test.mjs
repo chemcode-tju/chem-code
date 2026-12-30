@@ -9,6 +9,7 @@ function setup(t) {
   Object.defineProperty(globalThis, "localStorage", {configurable:true, value:{
     getItem:key => store.get(key) ?? null,
     setItem:(key, text) => store.set(key, text),
+    removeItem:key => store.delete(key),
   }});
   t.after(() => {
     if (old) Object.defineProperty(globalThis, "localStorage", old);
@@ -73,6 +74,18 @@ test("only a matching receipt restores; loading cannot overwrite an existing dra
   store.set(draftKey(), source);
   restoreDraft();
   assert.equal(state.pending, null);
+});
+
+test("adopting a new chat never deletes a newer draft written in another window", t => {
+  const {store, input, saveDraft, consumeBlank, draftKey} = setup(t);
+  input.value = "First draft";
+  saveDraft();
+  input.value = "Another draft";
+  consumeBlank();
+  assert.equal(JSON.parse(store.get(draftKey())).text,"First draft");
+  input.value = "First draft";
+  consumeBlank();
+  assert.equal(store.has(draftKey()),false);
 });
 
 test("corrupt storage never leaks the prior conversation's delivery target", t => {

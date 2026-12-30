@@ -312,6 +312,67 @@ const cases = {
     assert.deepEqual(await page.locator('#attachment-list a.file-open[download]').allTextContents(),['Next.txt']);
   },
 
+  async uncertainSend({input,page,click,route,reply}) {
+    const slow = gate(), sent = [];
+    await route('/chat/requests',async request=>{
+      const body = request.postDataJSON();
+      sent.push(body);
+      if (sent.length === 1) {
+        await slow.wait;
+        return reply(request,{id:randomUUID(),status:"queued"});
+      }
+      return reply(request,{id:body.request_id,status:"completed"});
+    });
+    await input.fill("Repeat only after confirmation");
+    try {
+      await Promise.all([page.waitForRequest(request=>new URL(request.url()).pathname==="/chat/requests"),click('#send-button')]);
+      await page.waitForSelector('#chat-form[aria-busy="true"]');
+      await page.locator('#chat-form').evaluate(form=>form.requestSubmit());
+      assert.equal(sent.length,1);
+    } finally { slow.release(); }
+    await page.waitForSelector('#retry-message');
+    assert.equal(await input.inputValue(),"Repeat only after confirmation");
+    await click('#send-button');
+    await page.waitForSelector('#retry-message',{state:'detached'});
+    await page.waitForSelector('#chat-form[aria-busy="false"]');
+    assert.equal(sent.length,2);
+    assert.deepEqual(sent[1],sent[0],"Retrying an unchanged draft keeps its original request id");
+    assert.equal(await input.inputValue(),"");
+  },
+
+  async changedFilesAfterDisconnect({page,click,route,reply,input,origin}) {
+    const original = {id:randomUUID(),name:'old.txt',size:7};
+    const replacement = {id:randomUUID(),name:'next.txt',size:7};
+    const sent = [];
+    await route('/chat/requests',request=>{
+      const body = request.postDataJSON();
+      sent.push(body);
+      if (sent.length < 3) return reply(request,{error:{message:'Uncertain delivery'}},503);
+      return reply(request,{id:body.request_id,status:'completed'});
+    });
+    async function attach(file) {
+      await route('/api/files',request=>reply(request,file));
+      await page.setInputFiles('#file-picker',{name:file.name,mimeType:'text/plain',buffer:Buffer.from('Fixture')});
+      await page.waitForSelector(`[data-remove-file="${file.id}"]`);
+    }
+    const send = async selector => {
+      await Promise.all([page.waitForResponse(origin+'/chat/requests'),click(selector)]);
+      await page.waitForSelector('#chat-form[aria-busy="false"]');
+    };
+    await attach(original);
+    await input.fill('Read this attachment');
+    await send('#send-button');
+    await page.locator("#attachment-list .attachment-chip").hover();
+    await click(`[data-remove-file="${original.id}"]`);
+    await attach(replacement);
+    await send('#retry-message');
+    assert.deepEqual(sent[1],sent[0],"The retry button sends the original request, including its original files");
+    await send('#send-button');
+    assert.deepEqual(sent[2].file_ids,[replacement.id],"The main composer sends the visibly selected attachment");
+    assert.notEqual(sent[2].request_id, sent[0].request_id);
+    assert.equal(await page.locator('#attachment-list .attachment-chip').count(),0);
+  },
+
   async consecutiveSends({page,click,lead,route,reply,input}) {
     const sidebar = gate(), firstPoll = gate(), sent = [];
     let delayed = false;

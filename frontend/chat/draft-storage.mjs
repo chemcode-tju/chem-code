@@ -36,5 +36,13 @@ export function createDraftStorage({state, delivery, input, changed, resize}) {
     resize();
   }
 
-  return {draftTarget, draftKey, saveDraft, restoreDraft};
+  function consumeBlank() {
+    if (state.sessionId) return;
+    const key = draftKey();
+    try {
+      if (JSON.parse(localStorage.getItem(key) || "{}").text === input.value) localStorage.removeItem(key);
+    } catch { /* Storage is optional. */ }
+  }
+
+  return {draftTarget, draftKey, saveDraft, restoreDraft, consumeBlank};
 }

@@ -442,7 +442,10 @@ export function createCalculations({ api, getSession, isBusy, toast, onConfirmed
     },
     selection() { return [...selected]; },
     selectedIds() { return selected.map((item) => item.id); },
-    clearSelection() { selected = []; drawAttachments(); },
+    clearSelection(accepted) {
+      selected = accepted ? selected.filter(item => !accepted.includes(item.id)) : [];
+      drawAttachments();
+    },
     reset(nextSession = null) {
       requestNumber++;
       focusPlan = null;
