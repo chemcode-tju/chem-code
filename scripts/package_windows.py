@@ -102,6 +102,9 @@ def install_python(resources: Path, build: Path) -> None:
             shutil.rmtree(scripts)
     for cache in site.rglob("__pycache__"):
         shutil.rmtree(cache)
+    from package_bytecode import cache_startup
+
+    print(f"Source-checked desktop modules: {cache_startup(site, python_version)}")
     shutil.copy2(runtime / "LICENSE.txt", resources / "LICENSE-Python.txt")
     versions = sorted(
         f"{item.metadata['Name']}=={item.version}"
@@ -112,9 +115,11 @@ def install_python(resources: Path, build: Path) -> None:
 
 def audit(app: Path, build: Path) -> int:
     """Reject incompatible binaries, installation data and paths tied to this build."""
-    from package_audit import PathAudit
+    from package_audit import PathAudit, audit_workspace
 
-    paths = PathAudit(ROOT, build, app / "resources/Python/Lib/site-packages")
+    site = app / "resources/Python/Lib/site-packages"
+    print(f"Verified {audit_workspace(ROOT, site)} application files against source.")
+    paths = PathAudit(ROOT, build, site)
     private_names = {".env", ".git", "auth.json", "agent.sqlite3", "knowledge-mcp.token"}
     private_key = re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")
     binaries = 0

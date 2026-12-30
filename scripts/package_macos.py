@@ -121,6 +121,9 @@ def install_runtime(resources: Path, build: Path) -> Path:
     run(*install, "-r", "pyproject.toml", "--extra", "automation", env=env)
     run(*install, "--no-deps", wheel, env=env)
     make_runtime_relocatable(runtime, managed / interpreter, site_packages)
+    from package_bytecode import cache_startup
+
+    print(f"Source-checked desktop modules: {cache_startup(site_packages, python_version)}")
     shutil.copy2(ROOT / "LICENSE", resources / "LICENSE")
     versions = sorted(
         f"{item.metadata['Name']}=={item.version}"
@@ -161,9 +164,11 @@ def make_runtime_relocatable(runtime: Path, source: Path, site_packages: Path) -
 
 def check_private_paths(app: Path, build: Path) -> None:
     """Fail the build if package metadata or binaries reintroduce a developer path."""
-    from package_audit import PathAudit
+    from package_audit import PathAudit, audit_workspace
 
-    paths = PathAudit(ROOT, build, app / "Contents/Resources/Python/lib/python3.11/site-packages")
+    site = app / "Contents/Resources/Python/lib/python3.11/site-packages"
+    print(f"Verified {audit_workspace(ROOT, site)} application files against source.")
+    paths = PathAudit(ROOT, build, site)
     private_names = {".env", "auth.json", "agent.sqlite3", "knowledge-mcp.token"}
     for path in app.rglob("*"):
         if path.is_symlink() or not path.is_file():
@@ -202,16 +207,7 @@ def sign_and_check(app: Path, executable: Path) -> None:
             "import platform; "
             f"assert platform.machine() == '{architecture}'; "
             "import asyncssh, ase, keyring, matplotlib, scipy, websockets; "
-            "assert (WEB_DIRECTORY / 'index.html').is_file(); "
-            "assert all((WEB_DIRECTORY / asset).is_file() for asset in ("
-            "'workspace/desktop-chrome.mjs', 'projects/project-dialog.mjs', 'projects/project-mail.mjs', "
-            "'projects/continuation.mjs', 'projects/continuation-view.mjs', 'projects/continuation-batch.mjs', "
-            "'projects/continuation.css', "
-            "'projects/project-space.mjs', 'projects/project-space-data.mjs', 'projects/project-space-view.mjs', "
-            "'projects/project-space.css', 'projects/project-materials.mjs', 'projects/project-materials.css', "
-            "'viewers/material-table.mjs', 'viewers/material-table.css', "
-            "'viewers/structure/materials.glsl', 'viewers/structure/vendor/xtc-decoder.js', "
-            "'viewers/structure/analysis.js', 'viewers/structure/workbench.css'))"
+            "assert (WEB_DIRECTORY / 'index.html').is_file()"
         ),
     )
 

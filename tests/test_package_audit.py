@@ -14,6 +14,40 @@ audit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audit)
 
 
+def test_workspace_package_matches_all_dynamic_assets_and_sources(tmp_path: Path) -> None:
+    root = tmp_path / "checkout"
+    site = tmp_path / "wheel"
+    package = site / "chemistry_agent"
+    for source_name, target_name in (
+        ("src/chemistry_agent/desktop.py", "desktop.py"),
+        ("backend/compute/query.py", "compute/query.py"),
+        ("apps/monitor/windows_monitor/tray.py", "windows_monitor/tray.py"),
+        ("frontend/projects/reader.mjs", "frontend/projects/reader.mjs"),
+        ("frontend/vendor/font.woff2", "frontend/vendor/font.woff2"),
+    ):
+        for path in (root / source_name, package / target_name):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"v1")
+    cache = package / "compute/__pycache__"
+    cache.mkdir()
+    (cache / "query.pyc").write_bytes(b"bytecode")
+    assert audit.audit_workspace(root, site) == 5
+    (root / "frontend/projects/reader.mjs").write_bytes(b"v2")
+    with pytest.raises(RuntimeError, match="differs from source.*reader.mjs"):
+        audit.audit_workspace(root, site)
+    (package / "frontend/projects/reader.mjs").unlink()
+    with pytest.raises(RuntimeError, match="Missing package file.*reader.mjs"):
+        audit.audit_workspace(root, site)
+    (package / "frontend/projects/reader.mjs").write_bytes(b"v2")
+    (package / "legacy.py").write_bytes(b"v1")
+    with pytest.raises(RuntimeError, match="Unexpected package file.*legacy.py"):
+        audit.audit_workspace(root, site)
+    (root / "src/chemistry_agent/compute").mkdir()
+    (root / "src/chemistry_agent/compute/query.py").write_bytes(b"v1")
+    with pytest.raises(RuntimeError, match="Duplicate package path.*query.py"):
+        audit.audit_workspace(root, site)
+
+
 @pytest.mark.parametrize("encoding", ["utf-8", "utf-16-le"])
 def test_build_paths_may_mix_separators(tmp_path: Path, encoding: str) -> None:
     root = tmp_path / "source"
