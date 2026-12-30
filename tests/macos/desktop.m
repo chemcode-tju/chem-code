@@ -2,6 +2,41 @@
 #import "../../apps/macos/ChemCode.h"
 #import "../../apps/macos/WorkerPaths.h"
 
+@interface ReopenProbe : ChemCode
+@property(nonatomic) NSUInteger restarts;
+@property(nonatomic) NSUInteger failures;
+@end
+
+@implementation ReopenProbe
+- (void)startLocalWorkerForWake:(BOOL)wake {
+    if (wake || self.worker || self.workerInput || self.handshakeDirectory) exit(7);
+    self.workerWasBackground = NO;
+    self.restarts++;
+}
+- (void)startupError:(NSString *)detail {
+    self.failures++;
+}
+@end
+
+static void checkReopen(void) {
+    for (NSString *program in @[@"/usr/bin/true", @"/usr/bin/false"]) {
+        ReopenProbe *app = [ReopenProbe new];
+        app.workerWasBackground = YES;
+        app.monitorWake = NO;  // Finder reopened the app before the wake was admitted.
+        for (NSUInteger index = 0; index < 2; index++) {
+            NSTask *worker = [NSTask new];
+            worker.executableURL = [NSURL fileURLWithPath:program];
+            if (![worker launchAndReturnError:nil]) exit(8);
+            [worker waitUntilExit];
+            app.worker = worker;
+            [app workerExited];
+        }
+        // Only the first, clean exit from a background worker is retried.
+        NSUInteger expected = [program hasSuffix:@"/true"] ? 1 : 0;
+        if (app.restarts != expected || app.failures != 2 - expected) exit(9);
+    }
+}
+
 @interface StartupTest : ChemCode
 @property(nonatomic) BOOL sawTimeout;
 @property(nonatomic) BOOL sawExit;
@@ -10,6 +45,7 @@
 @implementation StartupTest
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    checkReopen();
     NSArray *login = @[@"/login/tools", @"/opt/homebrew/bin", @"/usr/bin"];
     NSString *standard = ChemWorkerPath(@{@"PATH":@"/usr/bin:/bin"}, @"/test", login);
     NSString *custom = ChemWorkerPath(@{@"PATH":@"/chosen/bin:/bin"}, @"/test", login);

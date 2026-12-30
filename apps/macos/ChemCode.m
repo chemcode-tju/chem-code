@@ -69,8 +69,26 @@ static const NSTimeInterval DesktopStartupTimeout = 60;
         [self connectSharedUntil:[NSDate dateWithTimeIntervalSinceNow:30]];
         return;
     }
+    // A login shell can take up to 1.5s. Keep the splash and Quit responsive.
+    // Preserve the original wake intent so an accepted receipt can still be acknowledged.
+    BOOL wake = self.monitorWake;
+    NSString *home = files.homeDirectoryForCurrentUser.path;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *path = ChemWorkerPath(environment, home, ChemLoginShellPaths(environment));
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (self.stopping) return;
+            self.workerPath = path;
+            [self startLocalWorkerForWake:wake];
+        });
+    });
+}
+
+- (void)startLocalWorkerForWake:(BOOL)wake {
+    if (self.worker || self.stopping) return;
+    self.workerWasBackground = wake;
+    self.waitingInBackground = NO;
     NSError *error = nil;
-    if (![self startWorker:environment error:&error]) {
+    if (![self startWorker:NSProcessInfo.processInfo.environment error:&error]) {
         [self startupError:error.localizedDescription];
         return;
     }
@@ -103,9 +121,9 @@ static const NSTimeInterval DesktopStartupTimeout = 60;
     worker.executableURL = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"Python/bin/python3.11"];
     worker.arguments = @[@"-I", @"-B", @"-m", @"chemistry_agent.desktop"];
     worker.currentDirectoryURL = self.dataDirectory;
-    NSString *home = files.homeDirectoryForCurrentUser.path;
     NSMutableDictionary *child = [environment mutableCopy];
-    child[@"PATH"] = ChemWorkerPath(environment, home, ChemLoginShellPaths(environment));
+    child[@"PATH"] = self.workerPath;
+    child[@"CHEM_CODE_MONITOR_WAKE"] = self.workerWasBackground ? @"1" : @"0";
     child[@"PYTHONDONTWRITEBYTECODE"] = @"1";
     child[@"CHEM_CODE_DESKTOP_DATA"] = self.dataDirectory.path;
     child[@"CHEM_CODE_DESKTOP_PORT"] = self.origin.port.stringValue;
@@ -275,7 +293,8 @@ static const NSTimeInterval DesktopStartupTimeout = 60;
 }
 
 - (void)checkWorkspaceUntil:(NSDate *)deadline {
-    if (self.stopping || (!self.sharedDirectory && !self.worker.running)) return;
+    NSTask *worker = self.worker;
+    if (self.stopping || self.reportedError || self.webView || (!self.sharedDirectory && !worker.running)) return;
     if (deadline.timeIntervalSinceNow <= 0) {
         [self startupError:@"本地服务启动超时。"];
         return;
@@ -288,7 +307,8 @@ static const NSTimeInterval DesktopStartupTimeout = 60;
     [[self.readiness dataTaskWithRequest:[self launchRequest:@"__desktop/ready"]
         completionHandler:^(NSData *body, NSURLResponse *response, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (self.stopping || (!self.sharedDirectory && !self.worker.running)) return;
+            if (self.stopping || self.reportedError || self.webView || worker != self.worker ||
+                (!self.sharedDirectory && !worker.running)) return;
             NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
             if (!error && http.statusCode == 200 && [body isEqualToData:[@"ready" dataUsingEncoding:NSUTF8StringEncoding]]) {
                 if (self.monitorWake) {
@@ -357,8 +377,9 @@ static const NSTimeInterval DesktopStartupTimeout = 60;
 }
 
 - (void)retryWorkspaceUntil:(NSDate *)deadline {
+    NSTask *worker = self.worker;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-        [self checkWorkspaceUntil:deadline];
+        if (worker == self.worker) [self checkWorkspaceUntil:deadline];
     });
 }
 
@@ -383,12 +404,19 @@ static const NSTimeInterval DesktopStartupTimeout = 60;
 }
 
 - (void)workerExited {
+    NSTask *finished = self.worker;
     [self removeHandshake];
     [self.workerInput closeFile];
     self.workerInput = nil;
     self.worker = nil;
     if (self.stopping) {
         [NSApp replyToApplicationShouldTerminate:YES];
+    } else if (self.workerWasBackground && !self.webView && !self.reportedError &&
+               finished.terminationReason == NSTaskTerminationReasonExit && finished.terminationStatus == 0) {
+        // An expired wake exits normally before binding a port. A concurrent Finder
+        // launch still needs a foreground worker, exactly once, with no replay.
+        if (self.monitorWake) [self performSelector:@selector(endMonitorWake) withObject:nil afterDelay:0];
+        else [self startLocalWorkerForWake:NO];
     } else {
         [self startupError:[NSString stringWithFormat:@"本地服务已退出。若端口 %@ 已被占用，请查看日志。", self.origin.port]];
     }
@@ -440,8 +468,8 @@ static const NSTimeInterval DesktopStartupTimeout = 60;
     for (NSWindow *popup in self.popups) connections += [self webViewForWindow:popup].terminalConnections;
     if (![self confirmDisconnect:connections]) return NSTerminateCancel;
     NSTask *worker = self.worker;
-    if (!worker.running) return NSTerminateNow;
     self.stopping = YES;
+    if (!worker.running) return NSTerminateNow;
     [self.workerInput closeFile];
     self.workerInput = nil;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
@@ -455,7 +483,13 @@ static const NSTimeInterval DesktopStartupTimeout = 60;
         self.monitorWake = NO;
         NSApp.dockTile.badgeLabel = nil;
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-        if (self.waitingInBackground) [self checkWorkspaceUntil:[NSDate dateWithTimeIntervalSinceNow:DesktopStartupTimeout]];
+        if (self.workerWasBackground && !self.worker) {
+            // Reopen can also arrive between workerExited and the deferred quit.
+            self.reportedError = NO;
+            [self startLocalWorkerForWake:NO];
+        } else if (self.waitingInBackground) {
+            [self checkWorkspaceUntil:[NSDate dateWithTimeIntervalSinceNow:DesktopStartupTimeout]];
+        }
         [NSApp activate];
     }
     [self.window makeKeyAndOrderFront:nil];
