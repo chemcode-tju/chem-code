@@ -251,7 +251,10 @@ async def sidebar_activity(request: Request) -> dict:
         ) as cursor:
             projects = [tuple(row) for row in await cursor.fetchall()]
     version = hashlib.sha256(json.dumps([sessions, projects]).encode()).hexdigest()
-    return {"version": version, "running": [row[0] for row in sessions if row[-1]]}
+    activity = {"version": version, "running": [row[0] for row in sessions if row[-1]]}
+    if build := getattr(request.app.state, "desktop_build", ""):
+        activity["desktop_build"] = build
+    return activity
 
 
 @router.get("/api/chat/attention")

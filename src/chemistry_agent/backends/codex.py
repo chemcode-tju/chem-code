@@ -9,6 +9,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from chemistry_agent.agent import RunProgress
 from chemistry_agent.backends.codex_home import CodexHomes
+from chemistry_agent.backends.codex_milestone import resumed_planner
 from chemistry_agent.backends.executables import (
     discover_codex_candidates,
     probe_binary_version,
@@ -17,7 +18,7 @@ from chemistry_agent.backends.executables import (
 from chemistry_agent.backends.runtime import delivery_attempt
 from chemistry_agent.backends.transport import CodexTransport
 from chemistry_agent.errors import AgentError
-from chemistry_agent.project_scope import project_prompt, project_role
+from chemistry_agent.project_scope import external_review, project_prompt, project_role
 from chemistry_agent.provider import ToolCall
 from chemistry_agent.runtime.checkpoint import current_checkpoint
 from chemistry_agent.schemas import TokenUsage, ToolExecution
@@ -132,6 +133,16 @@ class CodexBackend:
             f"\nAgent 主机：{config.host_id}；研究目录：{workspace}。"
             "原生终端操作此主机，其他计算节点通过平台工具访问。"
         )
+        if external_review.get():
+            params.update(
+                sandbox="read-only",
+                approvalPolicy="never",
+                developerInstructions=(
+                    "你是项目主对话。本轮只根据外部作业的接续通知和数值证据，"
+                    "用中文简短说明结果和待复核项。不得调用工具或执行操作。"
+                ),
+                config={"features.shell_tool": False, "mcp_servers": {}, "web_search": "disabled"},
+            )
         if config.codex_model:
             params["model"] = config.codex_model
         if config.codex_effort:
@@ -180,9 +191,13 @@ class CodexBackend:
         thread_id, turn_id = binding["external_thread_id"], None
         checkpoint = current_checkpoint.get()
         steps, calls, tail = [], [], []
-        async with self.turn_transport(executable, session_id, thread_id, progress) as rpc:
+        async with (
+            self.turn_transport(executable, session_id, thread_id, progress) as rpc,
+            resumed_planner(self.registry, rpc, thread_id, session_id, run_id) as extra,
+        ):
             params = self.session_params(config, workspace)
             if thread_id:
+                params["config"].update(extra)
                 response = await rpc.request("thread/resume", {**params, "threadId": thread_id})
             else:
                 params["dynamicTools"] = [
@@ -216,12 +231,16 @@ class CodexBackend:
                     str(m.get("content", "")) for m in messages[history_count:]
                 )
                 if not binding["external_thread_id"] and history_count:
+                    from chemistry_agent.chat_branch import native_reference
                     from chemistry_agent.hosting.native import history_name
 
-                    content = (
-                        f"平台已有对话见工作目录 {history_name(config, session_id)}，请先读取。\n\n"
-                        + content
+                    quotation = await native_reference(
+                        self.router.store, session_id, run_id, messages[:history_count]
                     )
+                    history = history_name(config, session_id)
+                    prefix = f"平台已有对话见工作目录 {history}"
+                    reference = "。\n" + quotation if quotation else "，请先读取。\n\n"
+                    content = prefix + reference + content
                 progress.native_turn_sent = True
                 response = await rpc.request(
                     "turn/start",
@@ -342,6 +361,12 @@ class CodexBackend:
             if params.get("turnId", turn_id) != turn_id:
                 continue
             await self.router.context.codex_event(session, thread_id, event)
+            if external_review.get() and "id" in event and method:
+                await rpc.send({
+                    "id": event["id"],
+                    "error": {"code": -32601, "message": "Read-only job review. No tool access."},
+                })
+                continue
             if method == "item/tool/call":
                 call = ToolCall.model_validate(
                     {

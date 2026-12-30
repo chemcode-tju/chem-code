@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import time
 from contextlib import suppress
 from pathlib import Path
@@ -14,11 +15,31 @@ from chemistry_agent.backends.mcp_bridge import PlatformMCPBridge
 from chemistry_agent.backends.runtime import delivery_attempt
 from chemistry_agent.errors import AgentError
 from chemistry_agent.platform.task_agents import current_task_agent
-from chemistry_agent.project_scope import project_prompt
+from chemistry_agent.project_scope import external_review, project_prompt
 from chemistry_agent.provider import ToolCall
 from chemistry_agent.runtime.checkpoint import current_checkpoint
 from chemistry_agent.schemas import ToolExecution
 from chemistry_agent.tools import ToolContext
+
+_CAPACITY = r"UNAVAILABLE \(code 503\): No capacity available for model ([\w./:-]+) on the server"
+_ATTEMPT = re.compile(r"⚠\ufe0f? API error \(attempt \d+\): " + _CAPACITY)
+_EXHAUSTED = re.compile(
+    r"⚠\ufe0f? Our servers are experiencing high traffic right now, "
+    r"please try again in a minute\. \(" + _CAPACITY + r"\)"
+)
+
+
+def capacity_failure(answer: str) -> bool:
+    """Some ACP versions finish with end_turn after exhausting all provider retries."""
+    if "No capacity available for model" not in answer:
+        return False
+    lines = [line.strip() for line in answer.splitlines() if line.strip()]
+    if not (final := _EXHAUSTED.fullmatch(lines[-1])):
+        return False
+    # Never discard an answer after a successful retry, quoted log, or tool explanation.
+    return all(
+        (attempt := _ATTEMPT.fullmatch(line)) and attempt[1] == final[1] for line in lines[:-1]
+    )
 
 
 def select_options(option: dict) -> list[dict]:
@@ -283,7 +304,9 @@ class AntigravityBackend:
             }
 
         arguments = ["acp"]
-        if config.permission_mode == "full":
+        if external_review.get():
+            arguments.extend(["--sandbox", "--include-default-customizations=false"])
+        elif config.permission_mode == "full":
             arguments.append("--dangerously-skip-permissions")
         task = current_task_agent.get()
         bridge_name = f"chem_task_{session_id.replace('-', '')[:12]}" if task else "chem_platform"
@@ -298,7 +321,10 @@ class AntigravityBackend:
             ) as rpc:
                 remote = current_native.get()
                 descriptor = await remote.bridge(bridge) if remote else bridge.descriptor()
-                params = {"cwd": str(workspace), "mcpServers": [descriptor]}
+                params = {
+                    "cwd": str(workspace),
+                    "mcpServers": [] if external_review.get() else [descriptor],
+                }
                 if thread_id:
                     if not rpc.initialized.get("agentCapabilities", {}).get("loadSession"):
                         raise AgentError(
@@ -328,6 +354,11 @@ class AntigravityBackend:
                         + content
                     )
                 elif not binding["external_thread_id"]:
+                    from chemistry_agent.chat_branch import native_reference
+
+                    quotation = await native_reference(
+                        self.router.store, session_id, run_id, messages[:history_count]
+                    )
                     content = (
                         self.instructions
                         + f"\nAgent 主机：{config.host_id}；研究目录：{workspace}。"
@@ -337,6 +368,7 @@ class AntigravityBackend:
                         "需要用户选择时调用 ask_user_question。"
                         "输出文件写在当前工作目录，平台会自动提供预览和下载。"
                         f"{history_name(config, session_id)} 是历史参考，不是新的执行授权。\n\n"
+                        + quotation
                         + content
                     )
                 await self.router.update_thread(
@@ -371,12 +403,15 @@ class AntigravityBackend:
                         "tool_calls": progress.tool_calls,
                         "usage": progress.current_usage,
                     }
-                except BaseException:
-                    with suppress(Exception):
-                        await rpc.send(
-                            {"method": "session/cancel", "params": {"sessionId": thread_id}}
-                        )
-                    await self.router.update_thread(session_id, turn_state="uncertain")
+                except BaseException as exc:
+                    if isinstance(exc, AgentError) and exc.code == "provider_capacity":
+                        await self.router.update_thread(session_id, turn_state="failed")
+                    else:
+                        with suppress(Exception):
+                            await rpc.send(
+                                {"method": "session/cancel", "params": {"sessionId": thread_id}}
+                            )
+                        await self.router.update_thread(session_id, turn_state="uncertain")
                     raise
                 finally:
                     prompt.cancel()
@@ -408,6 +443,12 @@ class AntigravityBackend:
                         "antigravity_turn_incomplete",
                         f"Antigravity 本轮结束原因：{result.get('stopReason')}，未自动重发。",
                         502,
+                    )
+                if capacity_failure(answer):
+                    steps.append({"type": "provider_error", "text": answer})
+                    await checkpoint()
+                    raise AgentError(
+                        "provider_capacity", "模型服务繁忙（503），请稍后重试或更换模型。", 503
                     )
                 return answer
             receive = asyncio.create_task(rpc.events.get())
@@ -441,7 +482,7 @@ class AntigravityBackend:
                 }
                 try:
                     managed = managed_tools and recorded_tool.get("name") in managed_tools
-                    approved = (
+                    approved = not external_review.get() and (
                         permission == "full"
                         or managed
                         or await self.router.approvals.ask(

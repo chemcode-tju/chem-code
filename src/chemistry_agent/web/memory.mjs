@@ -1,6 +1,7 @@
 import {escapeHtml} from './core.mjs';
-import {documentBody, resultCard, memoryScope} from './memory-view.mjs';
+import {dateText, documentBody, resultCard, memoryScope} from './memory-view.mjs';
 import {t} from './i18n.mjs';
+import {fileIcon} from './file-actions.mjs';
 
 
 export function createMemoryWorkspace({api, markdown, updateLocation, openSession}) {
@@ -16,6 +17,33 @@ export function createMemoryWorkspace({api, markdown, updateLocation, openSessio
   let activeSearch = null, sessionPage = null, visit = 0, account = 0;
   const controls = panel.querySelector('.memory-controls');
   const resultPlaceholder = $('detail').innerHTML;
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'memory-back quiet-button';
+  back.innerHTML = fileIcon('chevron-left') + '<span>返回列表</span>';
+  back.setAttribute('aria-controls','results');
+  $('memory-heading').before(back);
+  function returnToList() {
+    panel.classList.remove('reading-document');
+    const active = $('results').querySelector('[aria-pressed=true]');
+    active?.focus({preventScroll:true});
+    active?.scrollIntoView({block:'nearest'});
+  }
+  back.onclick = returnToList;
+  narrow.addEventListener('change', () => panel.classList.remove('reading-document'));
+  window.addEventListener('languagechange', () => {
+    for (const time of panel.querySelectorAll('.document-meta time, .version-row time')) {
+      time.textContent = dateText(time.dateTime);
+    }
+  });
+  panel.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && panel.classList.contains('reading-document') &&
+        !event.defaultPrevented && !document.querySelector('dialog[open]')) {
+      event.preventDefault();
+      returnToList();
+    }
+  });
+  $('new-note').setAttribute('aria-haspopup', 'dialog');
 
   function syncLocation(context) {
     const params = new URLSearchParams(Object.entries(context).filter(([,value]) => value));
@@ -30,6 +58,7 @@ export function createMemoryWorkspace({api, markdown, updateLocation, openSessio
     event?.preventDefault();
     const turn = ++generation;
     if (!append) {
+      panel.classList.remove('reading-document');
       detailGeneration++;
       offset = 0; selected = null;
       searchContext = {...memoryScope($('scope').value,$('session').value,$('project').value), query:$('query').value.trim(), kind:$('kind').value};
@@ -56,11 +85,13 @@ export function createMemoryWorkspace({api, markdown, updateLocation, openSessio
         const button = document.createElement('button'); button.type = 'button'; button.className = 'result-card';
         button.dataset.memoryId = item.id; button.setAttribute('aria-pressed', String(selected === item.id));
         button.innerHTML = resultCard(item);
-        button.addEventListener('click',async()=>{
-          await show(item.id, context.session, item.session_title);
-          if (narrow.matches && selected === item.id && !panel.hidden) {
-            $('detail').scrollIntoView({block:'start'});
+        button.setAttribute('aria-controls','detail');
+        button.addEventListener('click',()=>{
+          if (narrow.matches) {
+            panel.classList.add('reading-document');
+            back.focus({preventScroll:true});
           }
+          void show(item.id, context.session, item.session_title);
         });
         $('results').append(button);
       }
@@ -131,13 +162,16 @@ export function createMemoryWorkspace({api, markdown, updateLocation, openSessio
       $('versions-content').replaceChildren();
       for (const row of rows) {
         const block=document.createElement('details'); block.className='version-row';
-        const title=document.createElement('summary'); title.textContent=`v${row.version} · ${new Date(row.created_at).toLocaleString('zh-CN')}`;
+        const title=document.createElement('summary'); title.textContent=`v${row.version} · `;
+        const stamp=document.createElement('time');
+        stamp.dataset.noI18n=''; stamp.dateTime=row.created_at; stamp.textContent=dateText(row.created_at);
+        title.append(stamp);
         block.append(title);
         block.addEventListener('toggle',async()=>{
           if (!block.open || block.dataset.loaded) return;
           block.dataset.loaded='true';
           const text=document.createElement('pre'); text.textContent=t('正在读取…'); block.append(text);
-          try { const version=await api(`${path}/versions/${row.version}`); text.textContent=version.content; }
+          try { const version=await api(`${path}/versions/${row.version}`); text.dataset.noI18n=''; text.textContent=version.content; }
           catch(error) { text.textContent=error.message; }
         });
         $('versions-content').append(block);
@@ -204,6 +238,7 @@ export function createMemoryWorkspace({api, markdown, updateLocation, openSessio
     if (activeSearch === params.toString()) return;
     const turn = ++visit;
     ++generation; ++detailGeneration;
+    panel.classList.remove('reading-document');
     activeSearch = null;
     $('results').replaceChildren();
     $('detail').innerHTML = resultPlaceholder;
@@ -258,6 +293,7 @@ export function createMemoryWorkspace({api, markdown, updateLocation, openSessio
   }
 
   function reset() {
+    panel.classList.remove('reading-document');
     ++account; ++visit; ++generation; ++detailGeneration;
     activeSearch = null;
     sessionPage = null;

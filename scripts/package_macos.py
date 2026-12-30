@@ -6,19 +6,19 @@ import os
 import platform
 import plistlib
 import re
+import runpy
 import shutil
 import subprocess
 import tempfile
 import tomllib
 from pathlib import Path
-
-from PIL import Image, ImageDraw, ImageOps
+from uuid import uuid4
 
 # Configuration
 output = Path(__file__).resolve().parents[1] / "output" / "macos"
 python_version = "3.11.15"
 minimum_macos = "14.0"
-build_number = "2026.12.13"
+build_number = "2026.12.29"
 
 ROOT = Path(__file__).resolve().parents[1]
 MACHO_MAGIC = {
@@ -34,6 +34,8 @@ def run(*command: str | Path, **options: object) -> subprocess.CompletedProcess[
 
 
 def make_icon(resources: Path, build: Path) -> None:
+    from PIL import Image, ImageDraw, ImageOps
+
     mark = (ROOT / "src/chemistry_agent/web/favicon.svg").read_text()
     mark = re.sub(r"<style>.*?</style>", "", mark).replace("currentColor", "#000000")
     source = build / "mark.svg"
@@ -77,6 +79,12 @@ def compile_launcher(executable: Path) -> None:
         "-o",
         executable,
     )
+
+
+def stage_monitor(resources: Path) -> None:
+    """Resolve the standalone installer beside this script, including for external builds."""
+    helper = runpy.run_path(str(ROOT / "scripts/install_macos_monitor.py"))
+    helper["stage_monitor"](resources)
 
 
 def install_runtime(resources: Path, build: Path) -> Path:
@@ -190,6 +198,11 @@ def sign_and_check(app: Path, executable: Path) -> None:
             "assert Chem.MolFromSmiles('CCO') and (WEB_DIRECTORY / 'index.html').is_file(); "
             "assert all((WEB_DIRECTORY / asset).is_file() for asset in ("
             "'desktop-chrome.mjs', 'project-dialog.mjs', 'project-mail.mjs', "
+            "'continuation.mjs', 'continuation-view.mjs', 'continuation-batch.mjs', "
+            "'continuation.css', "
+            "'project-space.mjs', 'project-space-data.mjs', 'project-space-view.mjs', "
+            "'project-space.css', 'project-materials.mjs', 'project-materials.css', "
+            "'material-table.mjs', 'material-table.css', "
             "'structure/materials.glsl', 'structure/vendor/xtc-decoder.js', "
             "'structure/analysis.js', 'structure/workbench.css'))"
         ),
@@ -221,14 +234,22 @@ def main() -> None:
             "CFBundlePackageType": "APPL",
             "CFBundleShortVersionString": version,
             "CFBundleVersion": build_number,
+            # Preview builds can share both display versions. Identify this
+            # particular set of Python modules, web assets and native code.
+            "ChemCodeBuildID": uuid4().hex,
+            "ChemCodeWakeProtocol": 1,
             "LSApplicationCategoryType": "public.app-category.education",
             "LSMinimumSystemVersion": minimum_macos,
             "NSHighResolutionCapable": True,
+            "NSDesktopFolderUsageDescription": "用于读取你选择的桌面项目中的报告、图片和数据。",
+            "NSDocumentsFolderUsageDescription": "用于访问你选择的项目文件夹及研究资料。",
+            "NSDownloadsFolderUsageDescription": "用于访问你选择的下载文件和项目目录。",
             "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
         }
         (app / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
         compile_launcher(launcher)
         make_icon(resources, build)
+        stage_monitor(resources)
         executable = install_runtime(resources, build)
         sign_and_check(app, executable)
         check_private_paths(app, build)

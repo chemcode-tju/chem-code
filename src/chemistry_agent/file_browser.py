@@ -259,10 +259,13 @@ class LocalFilesystem:
                         kind = "file"
                     else:
                         continue
-                    size = child.stat(follow_symlinks=True).st_size if kind == "file" else None
+                    metadata = child.stat(follow_symlinks=True) if kind == "file" else None
                 except (OSError, RuntimeError, AgentError):
                     continue
-                entries.append({"name": child.name, "kind": kind, "size": size})
+                entry = {"name": child.name, "kind": kind, "size": None}
+                if metadata is not None:
+                    entry.update(size=metadata.st_size, mtime=metadata.st_mtime)
+                entries.append(entry)
         return entries
 
     async def entries(
@@ -431,7 +434,10 @@ class RemoteFilesystem:
             if attrs.type == self.ssh.FILEXFER_TYPE_DIRECTORY:
                 entries.append({"name": name, "kind": "directory"})
             elif not directories_only and attrs.type == self.ssh.FILEXFER_TYPE_REGULAR:
-                entries.append({"name": name, "kind": "file", "size": attrs.size})
+                entries.append(
+                    {"name": name, "kind": "file", "size": attrs.size,
+                     "mtime": getattr(attrs, "mtime", None)}
+                )
 
         async def add_link(name: str) -> None:
             try:
@@ -519,22 +525,9 @@ class RemoteFilesystem:
         return attrs.size if attrs.size is not None else len(data), data
 
     async def queue_request(self, payload: dict) -> dict:
-        from chemistry_agent.automation.slurm_jobs import QUEUE_HELPER
+        from chemistry_agent.automation.slurm_jobs import queue_request
 
-        result = await self.connection.run(
-            shlex.join(["python3", "-c", QUEUE_HELPER]),
-            input=json.dumps(payload),
-            timeout=30,
-        )
-        if result.exit_status != 0:
-            raise AgentError("job_ssh_failed", "无法核验作业目录。", 503)
-        try:
-            data = json.loads(result.stdout)
-        except ValueError as exc:
-            raise AgentError("job_remote_error", "远端作业目录响应格式无效。", 502) from exc
-        if data.get("error"):
-            raise AgentError("job_remote_error", data["error"], 422)
-        return data
+        return await queue_request(self.connection, payload)
 
     @staticmethod
     def trajectory_version(target: PurePosixPath, attrs) -> TrajectoryVersion:
@@ -1062,22 +1055,38 @@ async def directory(
     root: str = Query(default="", max_length=4096),
     path: str = Query(default="", max_length=4096),
     offset: int = Query(default=0, ge=0),
+    details: bool = False,
+    terminal: bool = False,
 ) -> dict:
     relative = checked_path(path)
     async with resolved_filesystem(request, source, session, root) as (backend, base):
         entries = await backend.entries(base, relative)
     sort_entries(entries)
     end = offset + PAGE_SIZE
-    if not source.startswith("job:"):
-        entries = [{key: value for key, value in item.items() if key != "size"} for item in entries]
+    # Reuse the metadata already obtained while listing. Preserve the compact
+    # legacy response and never stat each entry again for an SSH directory.
+    page = entries[offset:end]
+    if not details:
+        omit = {"mtime"} if source.startswith("job:") else {"size", "mtime"}
+        page = [{key: value for key, value in item.items() if key not in omit} for item in page]
+    link = {}
+    if terminal and source.startswith("job:") and isinstance(backend, RemoteFilesystem):
+        from chemistry_agent.hosting.terminal import remember_job
+
+        job = JobLocation.from_request(request, source.removeprefix("job:"))
+        if key := remember_job(request.app, job.host, job.payload(), str(base)):
+            link["terminal_job"] = key
     return {
+        **link,
         "root": None if source == "workspace" else str(base),
-        "entries": entries[offset:end],
+        "entries": page,
         "next_offset": end if end < len(entries) else None,
     }
 
 
-async def match_files(backend: Filesystem, root: PurePosixPath, query: str) -> dict:
+async def match_files(
+    backend: Filesystem, root: PurePosixPath, query: str, *, details: bool = False
+) -> dict:
     """Search names and relative paths without reading file contents or walking links."""
     pending = deque([PurePosixPath()])
     files = []
@@ -1104,7 +1113,10 @@ async def match_files(backend: Filesystem, root: PurePosixPath, query: str) -> d
                         else:
                             limited = True
                     elif query in str(path).casefold():
-                        files.append({"name": entry["name"], "kind": "file", "path": str(path)})
+                        match = {"name": entry["name"], "kind": "file", "path": str(path)}
+                        if details:
+                            match.update({key: entry.get(key) for key in ("size", "mtime")})
+                        files.append(match)
                         if len(files) >= SEARCH_MATCHES:
                             return {"files": files, "limited": True}
     except TimeoutError:
@@ -1119,11 +1131,12 @@ async def search(
     session: UUID | None = None,
     root: str = Query(default="", max_length=4096),
     q: str = Query(min_length=1, max_length=200),
+    details: bool = False,
 ) -> dict:
     async with resolved_filesystem(request, source, session, root) as (backend, base):
         if not q.strip():
             return {"files": [], "limited": False}
-        return await match_files(backend, base, q.strip().casefold())
+        return await match_files(backend, base, q.strip().casefold(), details=details)
 
 
 @router.get("/preview")

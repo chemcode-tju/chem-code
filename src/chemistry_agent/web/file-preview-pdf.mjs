@@ -88,8 +88,9 @@ export async function showPdf(target, url, signal, reportError) {
   page.onchange = () => navigate(page.valueAsNumber);
   controls.append(page, document.createTextNode(`/ ${pdf.numPages}`));
   const next = button('下一页', fileIcon('chevron'), () => navigate(number + 1));
-  const smaller = button('缩小', '−', () => changeZoom(1 / 1.25));
-  const larger = button('放大', '+', () => changeZoom(1.25));
+  const smaller = button('缩小', fileIcon('minus'), () => changeZoom(1 / 1.25));
+  const reset = button('还原缩放', '100%', () => { zoom=1; render(); });
+  const larger = button('放大', fileIcon('plus'), () => changeZoom(1.25));
 
   function navigate(value) {
     if (Number.isInteger(value)) number = Math.max(1, Math.min(pdf.numPages, value));
@@ -105,6 +106,7 @@ export async function showPdf(target, url, signal, reportError) {
     previous.disabled = number === 1;
     next.disabled = number === pdf.numPages;
     smaller.disabled = zoom <= .5;
+    reset.textContent = Math.round(zoom*100)+'%';
     larger.disabled = zoom >= 4;
     canvas.setAttribute('aria-label', `${t('页码')} ${number}`);
     const version = ++revision;

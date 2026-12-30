@@ -4,6 +4,8 @@ Exactly one JSON request/response per connection. A durable reservation and Slur
 job name reconcile an interrupted sbatch without issuing another submission.
 """
 
+from __future__ import annotations
+
 import base64
 import fcntl
 import json
@@ -18,6 +20,11 @@ from pathlib import Path
 from chemistry_agent.automation.result_reader import result_snapshot
 
 VASP_OUTCAR_LIMIT = 32 * 1024 * 1024
+
+EXTERNAL_JOB_FORMAT = (
+    "--format=JobID%100,Cluster%128,User%128,Submit,WorkDir%4096,"
+    "State%50,ExitCode,Partition%128,Account%128,JobName%256"
+)
 
 TERMINAL_STATES = {
     "COMPLETED",
@@ -43,7 +50,23 @@ def write_json(path: Path, value: dict) -> None:
 
 
 def run(arguments: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(arguments, capture_output=True, text=True, timeout=25, check=False)
+    options = {}
+    if arguments[0] in {"scontrol", "sacct"}:
+        # Match the menu helper's receipt timestamps without changing the submission environment.
+        options["env"] = dict(os.environ, LC_ALL="C", SLURM_TIME_FORMAT="standard")
+    return subprocess.run(
+        arguments, capture_output=True, text=True, timeout=25, check=False, **options
+    )
+
+
+def array_accounting(command: list[str]) -> subprocess.CompletedProcess:
+    """Slurm releases before --array support already list individual allocations."""
+    accounting = run(["sacct", "--array", *command[1:]])
+    if accounting.returncode and re.search(
+        r"(?:unrecognized|unknown|invalid) option[^\n]*--array\b", accounting.stderr or "", re.I
+    ):
+        return run(command)
+    return accounting
 
 
 def safe_file(root: Path, value: str) -> Path:
@@ -170,8 +193,8 @@ def status(root: Path) -> dict:
             "scheduler_state": query.stdout.strip().splitlines()[0],
             "terminal": False,
         }
-    accounting = run(
-        ["sacct", "--array", "-X", "-n", "-P", "-j", job_id, "--format=JobID%100,State,ExitCode"]
+    accounting = array_accounting(
+        ["sacct", "-X", "-n", "-P", "-j", job_id, "--format=JobID%100,State,ExitCode"]
     )
     tasks = []
     lines = accounting.stdout.splitlines() if accounting.returncode == 0 else []
@@ -222,19 +245,56 @@ def status(root: Path) -> dict:
     }
 
 
+def _unconfirmed(reason: str) -> dict:
+    return {"known": False, "terminal": False, "sync_error": reason}
+
+
 def external_job(request: dict) -> dict:
     """Observe a specific existing allocation without creating files or submitting jobs."""
+    try:
+        return _external_job(request)
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return _unconfirmed("Slurm 查询未完成，作业状态待确认。")
+
+
+def _external_job(request: dict) -> dict:
     job_id = request["scheduler_job_id"]
-    if not re.fullmatch(r"[0-9]+(?:_[0-9]+)?", job_id):
+    if not re.fullmatch(r"[0-9]{1,32}(?:_[0-9]{1,32})?", job_id):
         raise ValueError("使用实际作业号或具体数组元素编号，不使用数组范围或 job step。")
+    owner = pwd.getpwuid(os.getuid()).pw_name if request.get("own_only") else ""
+    expected = request.get("identity", {})
+    submitted = expected.get("submitted_at") or request.get("submitted_at")
+    if submitted and not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d", submitted):
+        return _unconfirmed("无法核实作业提交时间，待确认。")
     config = run(["scontrol", "show", "config"])
-    cluster = re.search(r"(?m)^ClusterName\s*=\s*(\S+)", config.stdout)
+    cluster = re.search(r"(?m)^[ \t]*ClusterName[ \t]*=[ \t]*(\S+)", config.stdout)
     if config.returncode or not cluster:
-        return {"known": False, "terminal": False, "sync_error": "无法核实 Slurm 集群身份。"}
+        return _unconfirmed("无法核实 Slurm 集群身份。")
     current = run(["scontrol", "-o", "show", "job", job_id])
     records = []
     for line in current.stdout.splitlines() if current.returncode == 0 else []:
-        fields = dict(re.findall(r"(?:^|\s)(\w+)=(.*?)(?=\s+\w+=|$)", line.strip()))
+        # Keep spaced path components such as "run=2 T=300" intact and
+        # recognize Slurm fields with punctuation, including AllocNode:Sid.
+        pairs = re.findall(
+            r"(?:^|\s)([A-Z][\w:/]{2,})=(.*?)(?=\s+[A-Z][\w:/]{2,}=|$)", line.strip()
+        )
+        fields = {}
+        for field, value in pairs:
+            if field in fields and field in {
+                "JobId",
+                "JobName",
+                "ArrayJobId",
+                "ArrayTaskId",
+                "UserId",
+                "WorkDir",
+                "SubmitTime",
+                "JobState",
+                "ExitCode",
+                "StdOut",
+                "StdErr",
+            }:
+                return _unconfirmed("作业记录有歧义，待确认。")
+            fields[field] = value
         if "ArrayJobId" in fields and "_" not in job_id:
             raise ValueError("数组父任务请按具体元素编号分别登记，不能把部分元素当整个数组。")
         if fields.get("HetJobId"):
@@ -246,6 +306,8 @@ def external_job(request: dict) -> dict:
         )
         if identity != job_id:
             continue
+        if owner and fields.get("UserId") != f"{owner}({os.getuid()})":
+            return _unconfirmed("无法核实本账号的作业。")
         records.append(
             {
                 "cluster": cluster[1],
@@ -264,27 +326,55 @@ def external_job(request: dict) -> dict:
             }
         )
     if not records:
-        # Controller records may have expired; query a pinned submission window if known.
-        expected = request.get("identity", {})
-        accounting = run(
-            [
-                "sacct",
-                "-X",
-                "-D",
-                "--array",
-                "-n",
-                "-P",
-                "-j",
-                job_id,
-                "-S",
-                expected.get("submitted_at") or request.get("submitted_at") or "1970-01-01",
-                "--format=JobID%100,Cluster%128,User%128,Submit,WorkDir%4096,State,ExitCode,Partition%128,Account%128,JobName%256",
-            ]
-        )
-        for line in accounting.stdout.splitlines() if accounting.returncode == 0 else []:
-            values = line.removesuffix("|").split("|")
-            if len(values) != 10 or values[0].strip() != job_id:
+        if not current.returncode and "JobId=" in current.stdout:
+            # A grouped array or a different current allocation cannot be
+            # replaced by a historical record for the same numeric ID.
+            return _unconfirmed("当前作业或数组元素编号不匹配，待确认。")
+        # -j without -s already searches from the epoch. Passing a literal
+        # 1970-01-01 instead can be rejected by a controller's date parser.
+        command = [
+            "sacct",
+            "-X",
+            "-D",
+            "--local",
+            "-n",
+            "-P",
+            "-j",
+            job_id,
+        ]
+        if owner:
+            command.extend(["-u", owner])
+        if submitted:
+            command.extend(["-S", submitted])
+        log_fields = bool(owner)
+        fields = EXTERNAL_JOB_FORMAT + (",StdOut%4096,StdErr%4096" if log_fields else "")
+        accounting = array_accounting([*command, fields])
+        if (
+            log_fields
+            and accounting.returncode
+            and re.search(
+                r"(?:invalid|unknown|unsupported) field[^\n]*std(?:out|err)",
+                accounting.stderr or "",
+                re.I,
+            )
+        ):
+            log_fields = False
+            accounting = array_accounting([*command, EXTERNAL_JOB_FORMAT])
+        if accounting.returncode or len(accounting.stdout) > 4 * 1024 * 1024:
+            return _unconfirmed("Slurm 记账不可用，作业状态待确认。")
+        for line in accounting.stdout.splitlines():
+            # The legacy format ends in the job name, which may contain pipes.
+            # For paths we must reject ambiguous field boundaries outright.
+            values = line.split("|") if log_fields else line.split("|", 9)
+            allocation = values[0].strip()
+            if "_" not in job_id and allocation.startswith(job_id + "_"):
+                return _unconfirmed("数组作业需核对具体元素编号。")
+            if allocation != job_id:
                 continue
+            if len(values) != (12 if log_fields else 10):
+                return _unconfirmed("作业记账字段不完整，待确认。")
+            if not log_fields:
+                values[-1] = values[-1].removesuffix("|")
             keys = (
                 "scheduler_job_id",
                 "cluster",
@@ -297,7 +387,11 @@ def external_job(request: dict) -> dict:
                 "account",
                 "name",
             )
-            row = dict(zip(keys, (v.strip() for v in values), strict=True))
+            if log_fields:
+                keys += ("stdout", "stderr")
+            if owner and (values[2] != owner or any(v.strip() != v for v in values)):
+                return _unconfirmed("无法核实本账号的作业。")
+            row = dict(zip(keys, (v.strip() for v in values)))  # noqa: B905 - remote Python 3.9
             if request.get("submitted_at") and row["submitted_at"] != request["submitted_at"]:
                 continue
             if expected and any(
@@ -308,22 +402,30 @@ def external_job(request: dict) -> dict:
             records.append(row)
     unique = {json.dumps(row, sort_keys=True): row for row in records}
     if len(unique) != 1:
-        return {
-            "known": False,
-            "terminal": False,
-            "sync_error": "作业记录缺失或存在多个实例；请提供提交时间，暂不推断结束。",
-        }
+        return _unconfirmed("作业记录缺失或存在多个实例，请提供提交时间，暂不推断结束。")
     row = next(iter(unique.values()))
     if request.get("submitted_at") and row["submitted_at"] != request["submitted_at"]:
-        return {"known": False, "terminal": False, "sync_error": "提交时间不匹配。"}
+        return _unconfirmed("提交时间不匹配。")
     if not all(
         row.get(k) and row[k] not in {"Unknown", "N/A", "(null)"}
         for k in ("submitted_at", "remote_directory", "user", "queue")
     ):
-        return {"known": False, "terminal": False, "sync_error": "作业身份或目录不完整。"}
-    if not Path(row["remote_directory"]).is_absolute():
-        return {"known": False, "terminal": False, "sync_error": "Slurm WorkDir 不是绝对路径。"}
-    row["remote_directory"] = str(Path(row["remote_directory"]).resolve())
+        return _unconfirmed("作业身份或目录不完整。")
+    if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d", row["submitted_at"]):
+        return _unconfirmed("无法核实作业提交时间，待确认。")
+    directory = Path(row["remote_directory"])
+    if not directory.is_absolute():
+        return _unconfirmed("Slurm WorkDir 不是绝对路径。")
+    if any(p.casefold() == "archive" for p in directory.parts):
+        return _unconfirmed("作业目录不可用。")
+    if owner:
+        # Never resolve an old WorkDir through symlinks before a read-only
+        # fetch can verify each directory descriptor.
+        if ".." in directory.parts or directory.anchor != "/" or row["user"] != owner:
+            return _unconfirmed("无法核实本账号的作业目录。")
+        row["verified_user"] = owner
+    else:
+        row["remote_directory"] = str(directory.resolve())
     identity = {
         key: row[key]
         for key in ("cluster", "scheduler_job_id", "submitted_at", "user", "remote_directory")
@@ -331,9 +433,14 @@ def external_job(request: dict) -> dict:
     if identity["cluster"] != cluster[1] or (
         request.get("identity") and request["identity"] != identity
     ):
-        return {"known": False, "terminal": False, "sync_error": "作业身份已变化，停止匹配旧作业。"}
-    row["scheduler_state"] = row["scheduler_state"].split()[0].rstrip("+")
+        return _unconfirmed("作业身份已变化，停止匹配旧作业。")
+    state = re.fullmatch(r"([A-Z_]+)\+?(?: by \d+)?", row["scheduler_state"])
+    if not state or state[1] == "UNKNOWN":
+        return _unconfirmed("Slurm 作业状态缺失，待确认。")
+    row["scheduler_state"] = state[1]
     terminal = row["scheduler_state"] in TERMINAL_STATES
+    if terminal and not re.fullmatch(r"\d+:\d+", row.get("exit_code") or ""):
+        return _unconfirmed("Slurm 退出码缺失，待确认。")
     return {
         **row,
         "known": True,
@@ -797,6 +904,10 @@ def scientific_snapshot(root: Path, requested: str = "info") -> dict:
 
 
 def dispatch(request: dict) -> dict:
+    if request["action"] == "fetch_results":
+        from chemistry_agent.automation.result_remote import remote_results
+
+        return remote_results(request, run, array_accounting, TERMINAL_STATES)
     root = Path(request["root"]).expanduser().resolve()
     if "archive" in root.parts:
         raise ValueError("不能在 archive 目录操作。")

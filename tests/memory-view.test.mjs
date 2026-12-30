@@ -46,6 +46,19 @@ test('memory scope drops inactive filters so hidden selectors cannot override se
   assert.deepEqual(memoryScope('session','selected-chat','old-project'),{scope:'session',session:'selected-chat',project_id:''});
 });
 
+test('memory keeps source provenance while shortening only a matching title prefix',()=>{
+  const source = 'Cu(111) / H₂O';
+  const record = {...item, session_title:source, title:source+' / 第一步 / SCF'};
+  const card = resultCard(record);
+  const body = documentBody(record,source,markdown);
+  assert.match(card,/class="card-title" data-no-i18n>第一步 \/ SCF<\/span>/);
+  assert.equal(card.split(source).length,2);
+  assert.ok(body.includes(`title="${record.title}">第一步 / SCF</h2>`));
+  assert.ok(body.includes('data-memory-source href="/?session=source"'));
+  assert.doesNotMatch(documentBody({...record,session_id:null},source,markdown),/data-memory-source/);
+  assert.ok(resultCard({...record,session_title:'Other'}).includes(record.title));
+});
+
 test('scientific caveats appear with their evidence rather than on every document',()=>{
   const lesson=documentBody(item,'source',markdown);
   assert.match(lesson,/参数变化不等于已证实的报错根因/);

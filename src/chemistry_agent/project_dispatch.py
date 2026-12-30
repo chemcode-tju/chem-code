@@ -568,6 +568,14 @@ async def turn_scope(
         if primary:
             rows = await thread_rows(store, owner, lead["project_id"], detail=True, limit=4)
             data["recent_threads"] = [compact_thread(row, 150) for row in rows]
+            if local and not generated and await store._one(
+                "SELECT 1 FROM continuation_policies WHERE project_id=? AND lead_id=? AND enabled",
+                (lead["project_id"], session),
+            ):
+                data["reporting"] = (
+                    "在用户授权的研究范围内，用 project_milestone 自主安排同批作业和汇报时机。"
+                    "整批结束后向导师汇报一次，突出发现、依据、待决问题和下一里程碑。"
+                )
     role = (
         "你是 Chem Code 的项目主对话，协调线程，用 project_memory 维护目标和已确认的记忆。"
         if primary
@@ -604,4 +612,5 @@ async def turn_scope(
         lead["revision"],
         role + json.dumps(compact, ensure_ascii=False),
         generated,
+        reporting="reporting" in data,
     )

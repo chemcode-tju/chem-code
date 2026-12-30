@@ -187,6 +187,8 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
     $('step-actual-parameters').replaceChildren();
     $('step-group-path').hidden=true;
     activeFile=''; activeSnapshot=null; focusStep=null; info=null;viewerPosition=null; bridge.reset(); $('step-viewer-shell').hidden=true;
+    $('step-monitor-label').textContent=t('计算监控');
+    $('step-refresh').removeAttribute('aria-busy');
     for (const id of ['step-note','step-error','step-progress','step-file-source','step-downloads','step-output','step-code','step-chart','step-figures','step-investigation-log']) $(id).replaceChildren();
     for (const id of ['step-investigation','step-output-section','step-code-section']) $(id).hidden=true;
     for (const section of screen.querySelectorAll('.step-sections > details')) section.open=false;
@@ -274,6 +276,7 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
     const view=current;
     if (!view || (!view.general && view.key==='energies') || view.loading) return;
     view.loading=true;
+    $('step-refresh').setAttribute('aria-busy','true');
     const runtime=view.plan?.runtime?.[view.key] || {};
     const initialJob=view.selectedJob || runtime.accepted_jobs?.at(-1) || runtime.jobs?.at(-1) || runtime.generic_job_id;
     const registeredRead=view.genericJob && !view.plan.imported?results.refresh(view.base,initialJob):Promise.resolve(null);
@@ -309,7 +312,9 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
       }).join('');
       drawFiles();
       $('step-note').textContent=next.note === $('step-error').textContent ? '' : next.note || '';
-      $('step-monitor-label').textContent=t(next.monitor?.kind==='md'?'分子动力学':'离子步收敛');
+      $('step-monitor-label').textContent=next.monitor?.kind==='md'
+        ? [next.monitor.engine,t('分子动力学')].filter(Boolean).join(' · ')
+        : t('VASP 离子步收敛');
       $('step-progress').textContent=next.ionic_step!=null
         ? next.monitor?.kind==='md'?`${next.ionic_step} MD 步`:`${next.ionic_step}${view.nsw>0?' / '+view.nsw:''} 步` : '';
       convergence.update({...next,nsw:view.nsw},view.id+':'+view.key+':'+(next.selected_job_id || next.pk || ''));
@@ -336,7 +341,10 @@ export function createStepDetail({api,rememberCount,onAttentionChange}) {
         $('step-note').textContent=error.message;
         if(!info?.points?.length)convergence.update({...info,error:true},view.id+':'+view.key);
       }
-    } finally { view.loading=false; }
+    } finally {
+      view.loading=false;
+      if(current===view) $('step-refresh').removeAttribute('aria-busy');
+    }
   }
   function jobQuery(view) {return view.selectedJob?'?job_id='+encodeURIComponent(view.selectedJob):'';}
   $('step-job-select').onchange=()=>{

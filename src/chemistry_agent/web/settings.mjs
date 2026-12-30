@@ -1,3 +1,4 @@
+import { initAppearance } from "./appearance.mjs";
 import { createAgentSettings } from "./agent-settings.mjs";
 import { createHostingSettings } from "./hosting-settings.mjs";
 import { t, getLanguage, setLanguage, translateUI } from "./i18n.mjs";
@@ -241,29 +242,15 @@ $("clear-key").addEventListener("click", () => action(async () => {
 let modelLoaded = false;
 window.addEventListener("pagehide", () => clearTimeout(polling));
 
-const theme = globalThis.chemistryTheme;
-function displayAppearance() {
-  const value = theme.read();
-  selectedMode = value.mode;
-  document.querySelectorAll("[data-mode]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.mode === value.mode)));
-  $("chat-font-size").value = String(value.fontSize);
-}
-let selectedMode = theme.read().mode;
-function saveAppearance() {
-  const saved = theme.save({ mode: selectedMode, fontSize: Number($("chat-font-size").value) });
-  $("appearance-notice").textContent = saved ? "" : "浏览器未能保存外观设置。";
-  if (saved) displayAppearance();
-}
-document.querySelectorAll("[data-mode]").forEach((button) => button.addEventListener("click", () => { selectedMode = button.dataset.mode; saveAppearance(); }));
-$("chat-font-size").addEventListener("change", saveAppearance);
-displayAppearance();
-window.addEventListener("storage", (event) => { if (event.key === "chemistry.appearance") displayAppearance(); });
+initAppearance();
 api("/auth/status").then((data) => {
-  const name = data.user?.username || "本地账户";
-  if (data.user) $("settings-username").setAttribute("data-no-i18n", "");
+  $("settings-account").hidden = !data.enabled || !data.user;
+  if (!data.enabled || !data.user) return;
+  const name = data.user.username;
+  $("settings-username").setAttribute("data-no-i18n", "");
   $("settings-username").textContent = name;
-  $("settings-avatar").textContent = data.user ? name.slice(0, 1).toUpperCase() : "C";
-  $("settings-logout").hidden = !data.enabled;
+  $("settings-avatar").textContent = name.slice(0, 1).toUpperCase();
+  $("settings-logout").hidden = false;
 }).catch((error) => notice(error.message, true));
 $("settings-logout").addEventListener("click", () => action(async () => {
   await api("/auth/logout", { method: "POST" }); (embedded ? parent : window).location.assign("/");

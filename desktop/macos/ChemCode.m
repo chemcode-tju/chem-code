@@ -5,21 +5,38 @@
 static NSString *const WorkspaceLocationKey = @"WorkspaceLocation";
 static NSString *const MainWindowAutosaveName = @"ChemCodeMainWindow";
 static NSString *const DesktopBridgeName = @"chemDesktop";
+static NSString *const ProjectFolderBridgeName = @"chemProjectFolder";
+static NSString *const FontCatalogBridgeName = @"chemFontCatalog";
+
+// The web workspace supplies sRGB colors for both appearances. Keep the
+// initial colors in sync with the Graphite fallback before the first paint.
+static const NSUInteger GraphiteLight = 0xf9fafb, GraphiteDark = 0x202125;
+static NSUInteger shellLight = GraphiteLight, shellDark = GraphiteDark;
+
+static NSUInteger ChemCanvasRGB(id input, NSUInteger fallback) {
+    if (![input isKindOfClass:NSNumber.class] || [input doubleValue] < 0 || [input doubleValue] > 0xffffff)
+        return fallback;
+    return [input unsignedIntegerValue];
+}
 
 static NSColor *ChemShellBackgroundColor(void) {
-    return [NSColor colorWithName:@"ChemShellBackground" dynamicProvider:^NSColor *(NSAppearance *appearance) {
+    NSUInteger light = shellLight, dark = shellDark;
+    return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
         NSAppearanceName match = [appearance bestMatchFromAppearancesWithNames:@[
             NSAppearanceNameDarkAqua,
             NSAppearanceNameAqua,
         ]];
-        // Match the workbench canvas in theme.css, including the loading view.
-        CGFloat channel = [match isEqualToString:NSAppearanceNameDarkAqua] ? 39.0 / 255.0 : 250.0 / 255.0;
-        return [NSColor colorWithSRGBRed:channel green:channel blue:channel alpha:1.0];
+        NSUInteger rgb = [match isEqualToString:NSAppearanceNameDarkAqua] ? dark : light;
+        return [NSColor colorWithSRGBRed:((rgb >> 16) & 255) / 255.0
+                                  green:((rgb >> 8) & 255) / 255.0
+                                   blue:(rgb & 255) / 255.0 alpha:1.0];
     }];
 }
 
 @interface ChemSplashView : NSView
 @property (nonatomic, strong) NSProgressIndicator *indicator;
+@property (nonatomic, strong) NSTextField *status;
+@property (nonatomic, strong) NSButton *openCurrent;
 @end
 
 @implementation ChemSplashView
@@ -53,6 +70,13 @@ static NSColor *ChemShellBackgroundColor(void) {
 
     [stack addArrangedSubview:icon];
     [stack addArrangedSubview:indicator];
+    self.status = [NSTextField labelWithString:@""];
+    self.status.textColor = NSColor.secondaryLabelColor;
+    self.status.hidden = YES;
+    [stack addArrangedSubview:self.status];
+    self.openCurrent = [NSButton buttonWithTitle:@"先处理当前任务" target:nil action:@selector(openPendingWork:)];
+    self.openCurrent.hidden = YES;
+    [stack addArrangedSubview:self.openCurrent];
     [self addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
         [stack.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
@@ -75,6 +99,7 @@ static NSColor *ChemShellBackgroundColor(void) {
 @interface ChemWebView : WKWebView
 @property (nonatomic, strong) NSEvent *lastMouseDownEvent;
 @property (nonatomic) NSTimeInterval lastWebRecovery;
+@property (nonatomic) NSUInteger terminalConnections;
 @end
 
 @implementation ChemWebView
@@ -115,11 +140,18 @@ static NSColor *ChemShellBackgroundColor(void) {
 @end
 
 @interface ChemCode : NSObject <NSApplicationDelegate, NSWindowDelegate, WKUIDelegate,
-                               WKNavigationDelegate, WKDownloadDelegate, WKScriptMessageHandler, NSToolbarDelegate>
+                               WKNavigationDelegate, WKDownloadDelegate, WKScriptMessageHandler,
+                               WKScriptMessageHandlerWithReply, NSToolbarDelegate>
 @property (nonatomic, strong) NSURL *origin;
 @property (nonatomic, strong) NSURL *dataDirectory;
 @property (nonatomic, strong) NSURL *handshakeDirectory;
 @property (nonatomic, strong) NSURL *sharedDirectory;
+@property (nonatomic, copy) NSString *restartingIdentity;
+@property (nonatomic) BOOL finishPendingWork;
+@property (nonatomic) BOOL monitorWake;
+@property (nonatomic, strong) NSTask *monitorInstall;
+@property (nonatomic) BOOL waitingInBackground;
+@property (nonatomic) BOOL needsApproval;
 @property (nonatomic, copy) NSString *token;
 @property (nonatomic, strong) NSTask *worker;
 @property (nonatomic, strong) NSFileHandle *workerInput;
@@ -141,6 +173,7 @@ static NSColor *ChemShellBackgroundColor(void) {
     self.readiness = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration];
     self.token = [NSUUID.UUID.UUIDString stringByAppendingString:NSUUID.UUID.UUIDString];
     NSDictionary *environment = NSProcessInfo.processInfo.environment;
+    self.monitorWake = [environment[@"CHEM_CODE_MONITOR_WAKE"] isEqual:@"1"];
     NSInteger port = environment[@"CHEM_CODE_DESKTOP_PORT"]
         ? [environment[@"CHEM_CODE_DESKTOP_PORT"] integerValue] : 17895;
     if (port < 1024 || port > 65535) {
@@ -161,9 +194,20 @@ static NSColor *ChemShellBackgroundColor(void) {
     NSDictionary *job = [NSDictionary dictionaryWithContentsOfFile:agent];
     if (!environment[@"CHEM_CODE_DESKTOP_DATA"] && !environment[@"CHEM_CODE_DESKTOP_PORT"]
         && [job[@"ProgramArguments"] containsObject:@"chemistry_agent.shared_desktop"]) {
+        if (self.monitorWake) {
+            // A separately managed web service already owns this workspace.
+            [NSApp terminate:nil];
+            return;
+        }
         NSString *configured = job[@"EnvironmentVariables"][@"CHEM_CODE_DESKTOP_DATA"];
         if (![configured isEqualToString:self.dataDirectory.path]) {
             [self startupError:@"本机网页版与 Mac 工作区位置不一致，请先核对本机服务配置。"];
+            return;
+        }
+        NSString *interpreter = [NSBundle.mainBundle.resourceURL
+            URLByAppendingPathComponent:@"Python/bin/python3.11"].path;
+        if (![[job[@"ProgramArguments"] firstObject] isEqual:interpreter]) {
+            [self startupError:@"请覆盖安装到本机共享服务使用的位置，再从那里打开 Chem Code。"];
             return;
         }
         self.sharedDirectory = [[self.dataDirectory URLByDeletingLastPathComponent]
@@ -172,9 +216,12 @@ static NSColor *ChemShellBackgroundColor(void) {
     [self installMenus];
     self.window = [self makeWindowWithSize:NSMakeSize(1280, 820) autosave:MainWindowAutosaveName];
     self.splashView = [[ChemSplashView alloc] initWithFrame:self.window.contentView.bounds];
+    self.splashView.openCurrent.target = self;
     [self.window.contentView addSubview:self.splashView];
-    [self.window makeKeyAndOrderFront:nil];
-    [NSApp activateIgnoringOtherApps:YES];
+    if (!self.monitorWake) {
+        [self.window makeKeyAndOrderFront:nil];
+        [NSApp activateIgnoringOtherApps:YES];
+    }
 
     if (self.sharedDirectory) {
         [self connectSharedUntil:[NSDate dateWithTimeIntervalSinceNow:30]];
@@ -320,6 +367,58 @@ static NSColor *ChemShellBackgroundColor(void) {
     return started;
 }
 
+- (void)openPendingWork:(id)sender {
+    // Let the next verified handshake through, e.g. to respond to an approval.
+    self.finishPendingWork = YES;
+    self.splashView.openCurrent.hidden = YES;
+    self.splashView.status.stringValue = @"正在打开当前工作区…";
+}
+
+// Only the first upgrade can encounter a worker with no build identity.
+// Newer workers verify the replacement and gracefully exit when idle.
+- (void)updateLegacyService:(NSString *)identity until:(NSDate *)deadline {
+    if (self.restartingIdentity) {
+        if (![identity isEqual:self.restartingIdentity]) {
+            [self startupError:@"共享后台仍在使用旧版程序。请检查本机服务的安装位置。"];
+            return;
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC),
+            dispatch_get_main_queue(), ^{ [self connectSharedUntil:deadline]; });
+        return;
+    }
+    NSTask *task = [[NSTask alloc] init];
+    task.executableURL = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"Python/bin/python3.11"];
+    task.arguments = @[@"-I", @"-B", @"-m", @"chemistry_agent.shared_upgrade"];
+    task.environment = @{
+        @"HOME": NSHomeDirectory(),
+        @"CHEM_CODE_DESKTOP_DATA": self.dataDirectory.path,
+        @"CHEM_CODE_UPGRADE_IDENTITY": identity,
+    };
+    if (self.splashView.openCurrent.hidden) self.splashView.status.stringValue = @"正在更新共享后台…";
+    self.splashView.status.hidden = NO;
+    task.terminationHandler = ^(NSTask *finished) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (self.stopping || self.reportedError) return;
+            if (finished.terminationStatus == 75) {
+                self.splashView.status.stringValue = @"后台仍在工作。若先处理任务，完成后请重新打开 Chem Code。";
+                self.splashView.openCurrent.hidden = NO;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC),
+                    dispatch_get_main_queue(), ^{
+                        [self connectSharedUntil:[NSDate dateWithTimeIntervalSinceNow:30]];
+                    });
+            } else if (finished.terminationStatus == 0) {
+                self.splashView.openCurrent.hidden = YES;
+                self.restartingIdentity = identity;
+                [self connectSharedUntil:[NSDate dateWithTimeIntervalSinceNow:30]];
+            } else {
+                [self startupError:@"无法安全更新共享后台。请检查本机服务配置。"];
+            }
+        });
+    };
+    NSError *error = nil;
+    if (![task launchAndReturnError:&error]) [self startupError:error.localizedDescription];
+}
+
 - (void)connectSharedUntil:(NSDate *)deadline {
     if (self.stopping || self.reportedError) return;
     if (deadline.timeIntervalSinceNow <= 0) {
@@ -336,6 +435,7 @@ static NSColor *ChemShellBackgroundColor(void) {
         options:0 error:NULL] : nil;
     if (![info isKindOfClass:NSDictionary.class]
         || ![info[@"root"] isEqual:self.dataDirectory.path]
+        || (info[@"build"] && ![info[@"build"] isKindOfClass:NSString.class])
         || ![info[@"identity"] isKindOfClass:NSString.class]
         || [info[@"identity"] length] < 24) {
         retry();
@@ -352,6 +452,23 @@ static NSColor *ChemShellBackgroundColor(void) {
                 retry();
                 return;
             }
+            NSString *build = NSBundle.mainBundle.infoDictionary[@"ChemCodeBuildID"];
+            if (build.length && !self.finishPendingWork && ![info[@"build"] length]) {
+                [self updateLegacyService:info[@"identity"] until:deadline];
+                return;
+            }
+            if (build.length && !self.finishPendingWork && ![info[@"build"] isEqual:build]) {
+                self.splashView.status.stringValue = @"共享后台将在空闲后自动更新。";
+                self.splashView.status.hidden = NO;
+                self.splashView.openCurrent.hidden = NO;
+                // A responding busy worker is healthy. Only a lost connection should time out.
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC),
+                    dispatch_get_main_queue(), ^{
+                        [self connectSharedUntil:[NSDate dateWithTimeIntervalSinceNow:30]];
+                    });
+                return;
+            }
+            self.splashView.openCurrent.hidden = YES;
             NSString *key = [NSString stringWithContentsOfURL:
                 [self.sharedDirectory URLByAppendingPathComponent:@"native.key"]
                 encoding:NSUTF8StringEncoding error:NULL];
@@ -411,6 +528,11 @@ static NSColor *ChemShellBackgroundColor(void) {
             if (self.stopping || (!self.sharedDirectory && !self.worker.running)) return;
             NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
             if (!error && http.statusCode == 200 && [body isEqualToData:[@"ready" dataUsingEncoding:NSUTF8StringEncoding]]) {
+                if (self.monitorWake) {
+                    self.waitingInBackground = YES;
+                    [self checkMonitorActivity];
+                    return;
+                }
                 [self removeHandshake];
                 WKWebViewConfiguration *configuration = [self workspaceWebConfiguration];
                 if (!configuration) return;
@@ -435,6 +557,40 @@ static NSColor *ChemShellBackgroundColor(void) {
             }
         });
     }] resume];
+}
+
+- (void)checkMonitorActivity {
+    if (self.stopping || !self.monitorWake || !self.worker.running) return;
+    [[self.readiness dataTaskWithRequest:[self launchRequest:@"__desktop/monitor"]
+        completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            // Reopening from Finder wins even if an idle response was in flight.
+            if (!self.monitorWake || self.stopping || !self.worker.running) return;
+            NSString *status = nil;
+            if (!error && [(NSHTTPURLResponse *)response statusCode] == 200) {
+                status = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+            }
+            if ([status isEqual:@"idle"]) {
+                // terminate: spins a nested AppKit loop for NSTerminateLater.
+                // Let the current main-queue block return first so workerExited
+                // can deliver the reply on that same queue.
+                [self performSelector:@selector(endMonitorWake) withObject:nil afterDelay:0];
+                return;
+            }
+            if ([status isEqual:@"approval"] && !self.needsApproval) {
+                self.needsApproval = YES;
+                [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+                NSApp.dockTile.badgeLabel = @"!";
+                [NSApp requestUserAttention:NSInformationalRequest];
+            }
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC),
+                dispatch_get_main_queue(), ^{ [self checkMonitorActivity]; });
+        });
+    }] resume];
+}
+
+- (void)endMonitorWake {
+    if (self.monitorWake && !self.stopping) [NSApp terminate:nil];
 }
 
 - (void)retryWorkspaceUntil:(NSDate *)deadline {
@@ -479,6 +635,11 @@ static NSColor *ChemShellBackgroundColor(void) {
     if (self.reportedError) return;
     self.reportedError = YES;
     [self removeHandshake];
+    if (self.monitorWake) {
+        NSLog(@"Chem Code monitor launch deferred: %@", detail);
+        [self performSelector:@selector(endMonitorWake) withObject:nil afterDelay:0];
+        return;
+    }
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Chem Code 无法运行";
     alert.informativeText = detail ?: @"本地服务未能启动。";
@@ -491,7 +652,24 @@ static NSColor *ChemShellBackgroundColor(void) {
     [NSApp terminate:nil];
 }
 
+- (BOOL)confirmDisconnect:(NSUInteger)count {
+    if (!count || self.stopping) return YES;
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = [NSString stringWithFormat:@"断开 %lu 个 SSH 终端？", (unsigned long)count];
+    alert.informativeText = @"交互式命令可能会中断。已提交到 Slurm 的独立作业通常会继续运行。";
+    [alert addButtonWithTitle:@"取消"];
+    [alert addButtonWithTitle:@"断开连接"];
+    return [alert runModal] == NSAlertSecondButtonReturn;
+}
+
+- (BOOL)windowShouldClose:(NSWindow *)window {
+    return [self confirmDisconnect:[self webViewForWindow:window].terminalConnections];
+}
+
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
+    NSUInteger connections = self.webView.terminalConnections;
+    for (NSWindow *popup in self.popups) connections += [self webViewForWindow:popup].terminalConnections;
+    if (![self confirmDisconnect:connections]) return NSTerminateCancel;
     NSTask *worker = self.worker;
     if (!worker.running) return NSTerminateNow;
     self.stopping = YES;
@@ -504,6 +682,13 @@ static NSColor *ChemShellBackgroundColor(void) {
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)visible {
+    if (self.monitorWake) {
+        self.monitorWake = NO;
+        NSApp.dockTile.badgeLabel = nil;
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        if (self.waitingInBackground) [self checkWorkspaceUntil:[NSDate dateWithTimeIntervalSinceNow:25]];
+        [NSApp activate];
+    }
     [self.window makeKeyAndOrderFront:nil];
     return YES;
 }
@@ -635,6 +820,10 @@ static NSColor *ChemShellBackgroundColor(void) {
     configuration.websiteDataStore = [WKWebsiteDataStore dataStoreForIdentifier:identifier];
     WKUserContentController *controller = [[WKUserContentController alloc] init];
     [controller addScriptMessageHandler:self name:DesktopBridgeName];
+    [controller addScriptMessageHandlerWithReply:self contentWorld:WKContentWorld.pageWorld
+                                           name:ProjectFolderBridgeName];
+    [controller addScriptMessageHandlerWithReply:self contentWorld:WKContentWorld.pageWorld
+                                           name:FontCatalogBridgeName];
     WKUserScript *chromeScript = [[WKUserScript alloc]
         initWithSource:[self metricsScriptForWindow:self.window fullscreenHint:nil]
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart
@@ -645,13 +834,75 @@ static NSColor *ChemShellBackgroundColor(void) {
 }
 
 - (void)userContentController:(WKUserContentController *)controller
+      didReceiveScriptMessage:(WKScriptMessage *)message
+                 replyHandler:(void (^)(id, NSString *))reply {
+    if ([message.name isEqualToString:FontCatalogBridgeName]) {
+        // Only the local preferences document may request names. Font files
+        // and paths never enter the web view or a network request.
+        NSURL *page = message.frameInfo.request.URL;
+        if (!message.webView.window || ![self isLocal:message.webView.URL] ||
+            ![self isLocal:page] || ![page.path isEqualToString:@"/settings"]) {
+            reply(@[], nil);
+            return;
+        }
+        NSFontManager *manager = NSFontManager.sharedFontManager;
+        NSMutableArray *families = [NSMutableArray array];
+        for (NSString *family in manager.availableFontFamilies) {
+            if ([family hasPrefix:@"."] || family.length > 96) continue;
+            NSString *label = [manager localizedNameForFamily:family face:nil];
+            [families addObject:@{@"family":family, @"label":label.length ? label : family}];
+        }
+        reply(families, nil);
+        return;
+    }
+    // A user can select just the already-bound folder in the system picker.
+    // Never disclose a different selection to web content or rebind the project.
+    NSWindow *window = message.webView.window;
+    NSString *path = [message.body isKindOfClass:NSString.class] ? message.body : nil;
+    if (![message.name isEqual:ProjectFolderBridgeName] || !message.frameInfo.isMainFrame ||
+        ![self isLocal:message.frameInfo.request.URL] || ![self isLocal:message.webView.URL] ||
+        !window || window.attachedSheet || !path.length || path.length > 4096 ||
+        (![path hasPrefix:@"/"] && ![path hasPrefix:@"~/"]) ||
+        [path.pathComponents containsObject:@".."] ||
+        [path.lowercaseString.pathComponents containsObject:@"archive"]) {
+        reply(@"unavailable", nil);
+        return;
+    }
+    NSString *directory = path.stringByExpandingTildeInPath;
+    NSOpenPanel *panel = NSOpenPanel.openPanel;
+    panel.canChooseDirectories = YES;
+    panel.canChooseFiles = NO;
+    panel.canCreateDirectories = NO;
+    panel.allowsMultipleSelection = NO;
+    panel.resolvesAliases = NO;
+    panel.message = [NSString stringWithFormat:@"请选择已绑定的项目目录\n%@", directory];
+    panel.prompt = @"选择项目目录";
+    panel.directoryURL = [NSURL fileURLWithPath:directory isDirectory:YES];
+    [panel beginSheetModalForWindow:window completionHandler:^(NSModalResponse result) {
+        if (result != NSModalResponseOK) {
+            reply(@"cancelled", nil);
+            return;
+        }
+        BOOL matches = [directory.pathComponents isEqual:panel.URL.path.pathComponents];
+        reply(matches ? @"selected" : @"different", nil);
+    }];
+}
+
+- (void)userContentController:(WKUserContentController *)controller
       didReceiveScriptMessage:(WKScriptMessage *)message {
     if (![message.name isEqualToString:DesktopBridgeName]) return;
     if (![message.body isKindOfClass:NSDictionary.class]) return;
     NSDictionary *payload = (NSDictionary *)message.body;
     NSString *action = [payload[@"action"] isKindOfClass:NSString.class] ? payload[@"action"] : nil;
     NSWindow *targetWindow = message.webView.window ?: self.window;
-    if ([action isEqualToString:@"toolbar"]) {
+    if ([action isEqualToString:@"terminal-activity"]) {
+        NSURL *url = message.frameInfo.request.URL;
+        if (message.frameInfo.isMainFrame && [self isLocal:url] &&
+            ([url.path isEqual:@"/terminal"] || [url.path hasPrefix:@"/terminal/"]) &&
+            [message.webView isKindOfClass:ChemWebView.class] && [payload[@"count"] isKindOfClass:NSNumber.class]) {
+            ((ChemWebView *)message.webView).terminalConnections = [payload[@"count"] unsignedIntegerValue];
+        }
+    } else if ([action isEqualToString:@"toolbar"]) {
         if (message.webView == self.webView && message.frameInfo.isMainFrame &&
             [self isLocal:message.frameInfo.request.URL] && [payload[@"actions"] isKindOfClass:NSArray.class]) {
             [self updateToolbar:payload];
@@ -679,6 +930,8 @@ static NSColor *ChemShellBackgroundColor(void) {
         } else {
             NSApp.appearance = nil;
         }
+        shellLight = ChemCanvasRGB(payload[@"canvasLight"], GraphiteLight);
+        shellDark = ChemCanvasRGB(payload[@"canvasDark"], GraphiteDark);
         NSColor *shellColor = ChemShellBackgroundColor();
         NSMutableArray<NSWindow *> *windows = [NSMutableArray array];
         if (self.window) [windows addObject:self.window];
@@ -719,6 +972,7 @@ static NSColor *ChemShellBackgroundColor(void) {
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)view {
+    if ([view isKindOfClass:ChemWebView.class]) ((ChemWebView *)view).terminalConnections = 0;
     // The worker keeps the workspace alive if macOS reclaims WebKit. Recover
     // the view only, never repeat a chat request or restart the scheduler.
     if (self.stopping || (!self.sharedDirectory && !self.worker.running) || ![view isKindOfClass:ChemWebView.class]) return;
@@ -768,6 +1022,16 @@ static NSColor *ChemShellBackgroundColor(void) {
     [self.popups removeObjectIdenticalTo:notification.object];
 }
 
+- (void)windowDidBecomeKey:(NSNotification *)notification {
+    // Closing a sheet and its terminal window together can leave the bare NSWindow
+    // as first responder. Preserve the user's active editor when there is one.
+    NSWindow *window = notification.object;
+    if (!window.firstResponder || window.firstResponder == window) {
+        ChemWebView *view = [self webViewForWindow:window];
+        if (view) [window makeFirstResponder:view];
+    }
+}
+
 - (void)windowDidResize:(NSNotification *)notification {
     [self syncChromeMetricsForWindow:notification.object];
 }
@@ -789,7 +1053,7 @@ static NSColor *ChemShellBackgroundColor(void) {
 }
 
 - (void)webViewDidClose:(WKWebView *)view {
-    if (view != self.webView) [view.window close];
+    if (view != self.webView && [self windowShouldClose:view.window]) [view.window close];
 }
 
 - (void)webView:(WKWebView *)view runOpenPanelWithParameters:(WKOpenPanelParameters *)parameters
@@ -874,7 +1138,7 @@ static NSColor *ChemShellBackgroundColor(void) {
 // workspace. Option values cross WebKit as typed arguments, never as source.
 - (NSDictionary<NSString *, NSString *> *)toolbarSymbols {
     return @{
-        @"toggle-sidebar": @"sidebar.left", @"tools-toggle": @"sidebar.right",
+        @"tools-toggle": @"sidebar.right",
         @"new-note": @"note.text.badge.plus", @"research-reload": @"arrow.clockwise",
         @"queue-refresh": @"arrow.clockwise", @"wake-refresh": @"arrow.clockwise",
         @"job-board-refresh": @"arrow.clockwise"
@@ -898,7 +1162,6 @@ static NSColor *ChemShellBackgroundColor(void) {
     if (symbol) {
         item = [[NSToolbarItem alloc] initWithItemIdentifier:key];
         item.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
-        item.navigational = [key isEqualToString:@"toggle-sidebar"];
         item.target = self;
         item.action = @selector(toolbarCommand:);
     } else {
@@ -946,8 +1209,7 @@ static NSColor *ChemShellBackgroundColor(void) {
         NSString *key = action[@"id"];
         if (!self.toolbarSymbols[key] || models[key]) continue;
         models[key] = action;
-        if ([key isEqualToString:@"toggle-sidebar"]) [ids insertObject:key atIndex:0];
-        else [ids addObject:key];
+        [ids addObject:key];
     }
     if (![[toolbar.items valueForKey:@"itemIdentifier"] isEqualToArray:ids]) {
         while (toolbar.items.count) [toolbar removeItemAtIndex:toolbar.items.count - 1];
@@ -1010,6 +1272,70 @@ static NSColor *ChemShellBackgroundColor(void) {
     [self runDesktopCommand:@"settings" fallbackPath:@"settings"];
 }
 
+- (NSURL *)monitorApplication {
+    NSURL *url = [NSFileManager.defaultManager.homeDirectoryForCurrentUser
+        URLByAppendingPathComponent:@"Applications/Chem Code Monitor.app"];
+    return [[NSBundle bundleWithURL:url].bundleIdentifier isEqual:@"org.chemcode.monitor"] ? url : nil;
+}
+
+- (void)openMonitorAssistant:(id)sender {
+    NSURL *app = [self monitorApplication];
+    if (!app) { NSBeep(); return; }
+    [NSWorkspace.sharedWorkspace openApplicationAtURL:app configuration:NSWorkspaceOpenConfiguration.configuration
+        completionHandler:^(NSRunningApplication *application, NSError *error) {
+            if (error) dispatch_async(dispatch_get_main_queue(), ^{ NSBeep(); });
+        }];
+}
+
+- (void)installMonitorAssistant:(NSMenuItem *)sender {
+    if (self.monitorInstall) return;
+    BOOL updating = self.monitorApplication != nil;
+    NSAlert *prompt = [NSAlert new];
+    prompt.messageText = updating ? @"更新监控助手？" : @"安装独立监控助手？";
+    prompt.informativeText = updating
+        ? @"助手将短暂退出，保留已有的监控服务器、刷新间隔和登录偏好。远端作业不受影响。"
+        : @"安装到当前用户的「应用程序」，登录时自动启动。请在菜单栏选择要监控的服务器。只有开启自动接续的项目可以唤醒 Chem Code。";
+    [prompt addButtonWithTitle:updating ? @"更新" : @"安装"];
+    [prompt addButtonWithTitle:@"取消"];
+    [prompt beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
+        if (response != NSAlertFirstButtonReturn || self.monitorInstall) return;
+        NSTask *task = [NSTask new];
+        NSURL *resources = NSBundle.mainBundle.resourceURL;
+        task.executableURL = [resources URLByAppendingPathComponent:@"Python/bin/python3.11"];
+        task.arguments = @[@"-I", @"-B", [resources URLByAppendingPathComponent:@"install_macos_monitor.py"].path];
+        task.environment = @{@"PATH":@"/usr/bin:/bin:/usr/sbin:/sbin", @"HOME":NSHomeDirectory()};
+        task.standardInput = NSFileHandle.fileHandleWithNullDevice;
+        self.monitorInstall = task;
+        sender.title = updating ? @"正在更新监控助手…" : @"正在安装监控助手…";
+        void (^finish)(BOOL) = ^(BOOL success) {
+            self.monitorInstall = nil;
+            BOOL installed = self.monitorApplication != nil;
+            sender.title = installed ? @"更新监控助手…" : @"安装监控助手…";
+            if (success && installed) {
+                if (!updating) {
+                    NSInteger index = [sender.menu indexOfItem:sender];
+                    NSMenuItem *open = [sender.menu insertItemWithTitle:@"打开监控助手…"
+                        action:@selector(openMonitorAssistant:) keyEquivalent:@"" atIndex:index];
+                    open.target = self;
+                }
+                [self openMonitorAssistant:nil];
+                return;
+            }
+            NSAlert *error = [NSAlert new];
+            error.messageText = @"未能安装监控助手";
+            error.informativeText = @"如果已手动打开助手，请先从菜单栏退出，再检查工作区和登录项权限后重试。";
+            [error beginSheetModalForWindow:self.window completionHandler:nil];
+        };
+        task.terminationHandler = ^(NSTask *finished) {
+            dispatch_async(dispatch_get_main_queue(), ^{ finish(finished.terminationStatus == 0); });
+        };
+        if (![task launchAndReturnError:nil]) {
+            task.terminationHandler = nil;
+            finish(NO);
+        }
+    }];
+}
+
 - (void)newConversation:(id)sender {
     [self runDesktopCommand:@"new-chat" fallbackPath:@""];
 }
@@ -1019,7 +1345,10 @@ static NSColor *ChemShellBackgroundColor(void) {
 }
 
 - (void)reloadPage:(id)sender {
-    [[self activeWebView] reload];
+    ChemWebView *view = [self activeWebView];
+    if (![self confirmDisconnect:view.terminalConnections]) return;
+    view.terminalConnections = 0;
+    [view reload];
 }
 
 - (void)zoomIn:(id)sender {
@@ -1165,6 +1494,29 @@ static NSColor *ChemShellBackgroundColor(void) {
         item.representedObject = [@"workspace-" stringByAppendingString:commands[idx]];
     }
 
+    [go addItem:NSMenuItem.separatorItem];
+    NSArray *toolTitles = @[@"搜索对话与命令…", @"常用提示词…", @"研究摘录…", @"导出对话…", @"服务器终端…"];
+    NSArray *toolActions = @[@"search", @"prompts", @"marks", @"export", @"terminal"];
+    NSArray *toolKeys = @[@"p", @"/", @"b", @"e", @"t"];
+    for (NSUInteger idx = 0; idx < toolActions.count; idx++) {
+        NSMenuItem *item = [go addItemWithTitle:toolTitles[idx] action:@selector(goToWorkspace:)
+            keyEquivalent:toolKeys[idx]];
+        item.target = self;
+        item.representedObject = toolActions[idx];
+        item.keyEquivalentModifierMask = NSEventModifierFlagCommand |
+            (idx == 4 ? NSEventModifierFlagOption : (idx == 1 ? 0 : NSEventModifierFlagShift));
+    }
+
+    BOOL installed = [self monitorApplication] != nil;
+    BOOL bundled = [NSBundle.mainBundle URLForResource:@"ChemCodeMonitor" withExtension:@"zip"] != nil;
+    if (installed || bundled) [go addItem:NSMenuItem.separatorItem];
+    if (installed) {
+        [go addItemWithTitle:@"打开监控助手…" action:@selector(openMonitorAssistant:) keyEquivalent:@""].target = self;
+    }
+    if (bundled) {
+        [go addItemWithTitle:installed ? @"更新监控助手…" : @"安装监控助手…"
+            action:@selector(installMonitorAssistant:) keyEquivalent:@""].target = self;
+    }
     NSMenu *windows = [self addMenu:@"窗口" to:bar];
     [windows addItemWithTitle:@"最小化" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
     [windows addItemWithTitle:@"缩放" action:@selector(performZoom:) keyEquivalent:@""];
@@ -1179,9 +1531,10 @@ static NSColor *ChemShellBackgroundColor(void) {
 int main(void) {
     @autoreleasepool {
         NSApplication *app = NSApplication.sharedApplication;
-        ChemCode *delegate = [[ChemCode alloc] init];
+        __attribute__((objc_precise_lifetime)) ChemCode *delegate = [[ChemCode alloc] init];
         app.delegate = delegate;
-        [app setActivationPolicy:NSApplicationActivationPolicyRegular];
+        BOOL quiet = [NSProcessInfo.processInfo.environment[@"CHEM_CODE_MONITOR_WAKE"] isEqual:@"1"];
+        [app setActivationPolicy:quiet ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular];
         [app run];
         app.delegate = nil;
     }

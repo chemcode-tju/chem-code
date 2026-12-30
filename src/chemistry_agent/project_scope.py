@@ -19,9 +19,12 @@ class ProjectScope:
     revision: int = 0
     compact_prompt: str = ""
     generated: bool = False
+    reporting: bool = False
 
 
 current_project: ContextVar[ProjectScope | None] = ContextVar("current_project", default=None)
+# Set only by the server from the durable dispatch, never by a prompt or tool argument.
+external_review: ContextVar[bool] = ContextVar("external_review", default=False)
 
 
 def project_prompt(*, compact: bool = False) -> str:

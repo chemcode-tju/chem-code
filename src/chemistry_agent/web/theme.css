@@ -8,8 +8,12 @@
   --icon-check: url("/assets/vendor/lucide/icons/check.svg");
   --icon-alert: url("/assets/vendor/lucide/icons/circle-exclamation-point.svg");
   color-scheme: light;
-  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --font-code: ui-monospace, Menlo, Monaco, Consolas, monospace;
+  --system-ui-fonts: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --system-code-fonts: ui-monospace, Menlo, Monaco, Consolas, monospace;
+  --font-ui: var(--system-ui-fonts);
+  --font-reading: var(--font-ui);
+  --font-code: var(--system-code-fonts);
+  --terminal-font-size:14px;
   --font-brand: "Montserrat", var(--font-ui);
   --surface: #fff;
   --panel: var(--sg-panel);
@@ -60,67 +64,90 @@
   text-rendering: optimizeLegibility;
 }
 :root[data-theme="dark"] { color-scheme: dark;--surface:var(--sg-background);--opaque-panel:oklch(0.205 0 0);--opaque-card:oklch(0.22 0 0);--opaque-popover:oklch(0.22 0 0); }
-/* Chat, tools and preferences share the same canvas as the AppKit title bar
-   (ChemShellBackgroundColor). Keep the standalone viewer's material intact. */
+/* The canvas and palette attributes are set before first paint, including
+   the AppKit title bar. Plot colors never derive from the user's accent. */
+:root {
+  --plot-accent: var(--sg-link);
+  --accent-soft: color-mix(in srgb,var(--accent) 9%,transparent);
+  --accent-edge: color-mix(in srgb,var(--accent) 31%,transparent);
+  --line-soft: color-mix(in srgb,var(--text) 8%,transparent);
+  --field: var(--input-fill);
+}
 :root.workbench {
-  --canvas-light: #fafafa;
-  --canvas-dark: #272727;
+  --canvas-light: #f9fafb;
+  --canvas-dark: #202125;
   --surface: var(--canvas-light);
-  --text: #242423;
-  --muted: #646463;
+  --accent: var(--palette-light,#414b5c);
+  --on-accent: #fff;
+  --text: #202329;
+  --muted: #585e68;
+  --success: #14724e;
+  --danger: #ad303a;
   --card: #fff;
   --opaque-popover: #fff;
   --composer-input-fill: var(--card);
-  --border: rgb(0 0 0 / 9%);
-  --strong-border: rgb(0 0 0 / 15%);
-  --hover: rgb(0 0 0 / 4.5%);
-  --selected: rgb(0 0 0 / 8%);
-  --subtle: #f1f1f0;
-  --panel: #f5f5f4;
-  --control-fill: rgb(0 0 0 / 5.5%);
-  --control-pressed: rgb(0 0 0 / 12%);
-  --bubble: #efefee;
-  --primary: #282827;
-  --on-primary: #fff;
+  --border: rgb(20 28 44 / 12%);
+  --strong-border: rgb(20 28 44 / 20%);
+  --hover: rgb(20 28 44 / 5%);
+  --selected: rgb(20 28 44 / 8%);
+  --subtle: color-mix(in srgb,var(--surface) 95%,var(--text));
+  --panel: color-mix(in srgb,var(--surface) 97%,var(--text));
+  --sidebar-fill: color-mix(in srgb,var(--surface) 96%,var(--accent));
+  --control-fill: rgb(20 28 44 / 6%);
+  --control-pressed: rgb(20 28 44 / 13%);
+  --bubble: color-mix(in srgb,var(--accent) 8%,var(--surface));
+  --primary: var(--accent);
+  --on-primary: var(--on-accent);
   --input-fill: var(--card);
-  --floating-shadow: 0 0 0 1px var(--border), 0 10px 36px -8px rgb(0 0 0 / 15%);
-  --composer-shadow: 0 1px 3px rgb(0 0 0 / 3%), 0 5px 20px -8px rgb(0 0 0 / 8%);
+  --floating-shadow: 0 0 0 1px var(--border), 0 3px 8px -4px rgb(22 26 35 / 12%), 0 18px 46px -12px rgb(22 26 35 / 20%);
+  --composer-shadow: 0 1px 4px rgb(20 28 44 / 4%), 0 8px 26px -10px rgb(20 28 44 / 12%);
   --radius-control: 9px;
   --radius-panel: 12px;
   --radius-dialog: 18px;
   --opaque-panel: var(--surface);
   --opaque-card: var(--card);
-  --sidebar-fill: var(--surface);
   --raised: var(--opaque-popover);
   --faint: var(--muted);
   --sg-glass-state: var(--selected);
+  --sg-focus-line: var(--accent);
   --sg-field: var(--input-fill);
   --glass-shadow: inset 0 0 0 1px var(--border);
   --field-shadow: inset 0 0 0 1px var(--strong-border);
   --control-shadow: inset 0 0 0 1px var(--border);
   --state-shadow: none;
+  accent-color: var(--accent);
 }
 :root.workbench[data-theme="dark"] {
   --surface: var(--canvas-dark);
-  --text: #ececeb;
-  --muted: #b0b0ae;
-  --card: #303030;
-  --opaque-popover: #363636;
-  --composer-input-fill: #323232;
-  --border: rgb(255 255 255 / 10%);
-  --strong-border: rgb(255 255 255 / 17%);
-  --hover: rgb(255 255 255 / 5.5%);
+  --accent: var(--palette-dark,#d4dae6);
+  --on-accent: #161b22;
+  --text: #eeeff3;
+  --muted: #b8bcc5;
+  --success: #81dcb3;
+  --danger: #ff9ea4;
+  --card: color-mix(in srgb,var(--surface) 93%,white);
+  --opaque-popover: color-mix(in srgb,var(--surface) 90%,white);
+  --composer-input-fill: var(--card);
+  --border: rgb(255 255 255 / 12%);
+  --strong-border: rgb(255 255 255 / 21%);
+  --hover: rgb(255 255 255 / 6%);
   --selected: rgb(255 255 255 / 10%);
-  --subtle: #323232;
-  --panel: #2d2d2d;
-  --control-fill: rgb(255 255 255 / 7%);
-  --control-pressed: rgb(255 255 255 / 14%);
-  --bubble: #353535;
-  --primary: #ededeb;
-  --on-primary: #202020;
-  --input-fill: #2e2e2e;
-  --floating-shadow: 0 0 0 1px var(--border), 0 10px 38px -8px rgb(0 0 0 / 35%);
-  --composer-shadow: 0 2px 8px rgb(0 0 0 / 6%);
+  --subtle: color-mix(in srgb,var(--surface) 93%,white);
+  --panel: color-mix(in srgb,var(--surface) 96%,white);
+  --sidebar-fill: color-mix(in srgb,var(--surface) 84%,black);
+  --control-fill: rgb(255 255 255 / 8%);
+  --control-pressed: rgb(255 255 255 / 15%);
+  --bubble: color-mix(in srgb,var(--accent) 12%,var(--surface));
+  --input-fill: color-mix(in srgb,var(--surface) 96%,black);
+  --floating-shadow: 0 0 0 1px var(--border), 0 12px 42px -8px rgb(0 0 0 / 47%);
+  --composer-shadow: 0 2px 6px rgb(0 0 0 / 9%), 0 10px 26px -12px rgb(0 0 0 / 35%);
+}
+.workbench :is(.markdown,.user-bubble,.activity-commentary,.reading-preview,.ps-text,.ps-brief p,.memory-page .document-section p,#message-input,#side-input) {
+  font-family:var(--font-reading);
+}
+.workbench :where(pre,code,kbd,samp) { font-family:var(--font-code); }
+.workbench::selection,.workbench ::selection {
+  background:color-mix(in srgb,var(--accent) 25%,transparent);
 }
 .workbench body {
   --dsh-scrollbar-thumb: color-mix(in srgb,var(--text) 14%,transparent);
@@ -147,7 +174,7 @@
   --dsw-alias-interactive-bg-hover: var(--hover);
   --dsw-alias-state-error-primary: var(--danger);
   --dsw-alias-state-success-primary: var(--success);
-  --dsw-alias-link: var(--sg-link);
+  --dsw-alias-link: var(--accent);
   --dsw-alias-markdown-code-block: var(--subtle);
   --dsw-alias-markdown-inline-code: var(--subtle);
   --dsw-alias-toast-bg: var(--raised);

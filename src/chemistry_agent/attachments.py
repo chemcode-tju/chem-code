@@ -2,7 +2,9 @@
 
 import asyncio
 import codecs
+import hashlib
 import json
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import quote, unquote
@@ -56,18 +58,33 @@ def text_preview(content: bytes) -> str | None:
 
 @router.post("", status_code=201)
 async def upload_file(request: Request) -> dict:
+    return await save_upload(request)
+
+
+async def save_upload(
+    request: Request,
+    *,
+    register: Callable[[str, str, str], Awaitable[None]] | None = None,
+    max_bytes: int | None = None,
+) -> dict:
+    """Bind a streamed file to an optional destination in the same database transaction."""
     name = unquote(request.headers.get("x-file-name", "file")).replace("\\", "/").rsplit("/", 1)[-1]
     name = "".join(character for character in name if ord(character) >= 32)[:255] or "file"
     store = request.app.state.store
     file_id = str(uuid4())
     path = store.attachment_dir / file_id
     size, excerpt = 0, ""
+    digest = hashlib.sha256() if register else None
     decoder = codecs.getincrementaldecoder("utf-8-sig")()
     await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True, mode=0o700)
     try:
         async with await anyio.open_file(path, "xb") as target:
             async for chunk in request.stream():
                 size += len(chunk)
+                if max_bytes is not None and size > max_bytes:
+                    raise AgentError("upload_limit", "文件过大，请从项目工作目录查看。", 413)
+                if digest is not None:
+                    digest.update(chunk)
                 await target.write(chunk)
                 if decoder is not None:
                     try:
@@ -90,6 +107,8 @@ async def upload_file(request: Request) -> dict:
                     excerpt if decoder is not None else None,
                 ),
             )
+            if register and digest:
+                await register(file_id, name, digest.hexdigest())
     except BaseException:
         path.unlink(missing_ok=True)
         raise

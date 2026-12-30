@@ -81,7 +81,6 @@ export function initMonitorWakes(currentSession) {
     delete flows.dataset.markup;
     void loadWorkflows();
   };
-  $('wake-refresh').onclick = () => load();
 
   async function load(quiet = false) {
     const current = ++version;
@@ -187,7 +186,7 @@ export function initMonitorWakes(currentSession) {
   };
   window.addEventListener('languagechange', () => { if (data) draw(); });
   setInterval(() => {
-    if (!busy && !$('monitor-tasks-page').hidden && !document.hidden) void load(true);
+    if (!busy && !$('monitor-tasks-page').hidden && !$('monitor-task-list').hidden && !document.hidden) void load(true);
   }, 15000);
   return {load};
 }

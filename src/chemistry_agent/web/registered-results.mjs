@@ -108,6 +108,9 @@ export function createRegisteredResults(host,{api,openStructure,onStructures=()=
     const content=host.querySelector('.registered-result-content');
     plotWidth=Math.max(240,Math.round(content.clientWidth || host.clientWidth || 480));
     const active=host.contains(document.activeElement)?document.activeElement:null;
+    const imageList=content.querySelector('.result-images');
+    const previousImage=imageList?.querySelector('[aria-pressed=true]')?.dataset.image;
+    const imageScroll=imageList?.scrollLeft || 0;
     const focusAttribute=active && ['data-dataset','data-path-step','data-follow','data-neb-mode','data-open-image','data-image','data-iteration'].find(name=>active.hasAttribute(name));
     const focusValue=focusAttribute?active.getAttribute(focusAttribute):null;
     const focusTag=active?.tagName;
@@ -130,6 +133,17 @@ export function createRegisteredResults(host,{api,openStructure,onStructures=()=
       ${row?`<p class="result-selection">${esc(nebSelection(data,step,image,mode))}</p><div class="result-images" role="group" aria-label="路径像">${structures}${selected?`<a href="${esc(resultURL(context.base,context.job,key,selected.path))}" download="${esc(selected.path.split('/').at(-1))}" title="下载所选像结构" aria-label="下载所选像结构">${icon('download')}</a>`:''}</div>${plot.action==='image'&&selected?.endpoint_reference?`<details class="result-reference"><summary>端点参考</summary><p>TOTEN ${selected.endpoint_reference.energy.toFixed(6)} eV · 原始全原子 Fmax ${selected.endpoint_reference.atomic_fmax.toFixed(4)} eV/Å</p><p>${esc(selected.endpoint_reference.source)}</p></details>`:''}`:''}
       ${data?.skipped?.length?`<details class="result-note"><summary>${data.skipped.length} 个快照暂未读取</summary>${data.skipped.map(s=>`<p>${esc(s.path)}: ${esc(s.reason)}</p>`).join('')}</details>`:''}
       ${data?.observed_at&&!data.stale?`<p class="result-note result-updated">更新于 <time datetime="${esc(data.observed_at)}" title="${esc(data.observed_at)}">${esc(resultTimestamp(data.observed_at))}</time></p>`:''}`;
+    const images=content.querySelector('.result-images');
+    if(images) {
+      images.scrollLeft=imageScroll;
+      // A rerender must neither jump to image 0 nor scroll the step document.
+      const selectedButton=images.querySelector('[aria-pressed=true]');
+      if(selectedButton && selectedButton.dataset.image!==previousImage) {
+        const {left,right}=images.getBoundingClientRect(),bounds=selectedButton.getBoundingClientRect();
+        if(bounds.left<left) images.scrollLeft+=bounds.left-left;
+        if(bounds.right>right) images.scrollLeft+=bounds.right-right;
+      }
+    }
     if(focusAttribute) [...host.querySelectorAll(`[${focusAttribute}]`)].find(element=>element.tagName===focusTag && element.getAttribute(focusAttribute)===focusValue)?.focus({preventScroll:true});
   }
   if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{
@@ -182,7 +196,19 @@ export function createRegisteredResults(host,{api,openStructure,onStructures=()=
     else render();
   }
   host.addEventListener('click',activate);
-  host.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)&&event.target.matches('circle')){event.preventDefault();activate(event);}});
+  host.addEventListener('keydown',event=>{
+    if(['Enter',' '].includes(event.key) && event.target.matches('circle')) {
+      event.preventDefault();activate(event);return;
+    }
+    if(!event.target.matches('[data-neb-mode],.result-images button') || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    event.preventDefault();
+    const buttons=[...event.target.parentElement.querySelectorAll('button')];
+    const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:
+      (buttons.indexOf(event.target)+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;
+    buttons[next].focus();
+    // Browsing the image strip with the keyboard must not start a structure read.
+    if(buttons[next].hasAttribute('data-neb-mode')) buttons[next].click();
+  });
   return {refresh,reset,isStale:()=>Boolean(data?.stale),selectImage:showStructure,reopenSelection(){if(opened)showStructure(image,false);},viewerSlot:()=>host.querySelector('.result-viewer-slot'),syncFrame(frameIndex){
     const row=selectedPath(data,step),item=row?.images[frameIndex];
     if(!item)return null;image=item.index;render();

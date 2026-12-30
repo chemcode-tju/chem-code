@@ -100,6 +100,33 @@ def no_provider(request):
     pytest.fail("External Agent must not call the built-in model provider")
 
 
+async def test_follow_review_denies_commands_tools_and_keeps_normal_turns_unchanged(tmp_path):
+    from chemistry_agent.backends.service import BackendSettings
+    from chemistry_agent.project_scope import external_review
+    from chemistry_agent.provider import ToolCall
+    from chemistry_agent.tools import ToolRegistry
+
+    registry = ToolRegistry()
+    backend = CodexBackend(None, registry, "")
+    config = BackendSettings(permission_mode="full", codex_model="test-model")
+    before = backend.session_params(config, tmp_path)
+    token = external_review.set(True)
+    try:
+        params = backend.session_params(config, tmp_path)
+        assert params["sandbox"] == "read-only" and params["approvalPolicy"] == "never"
+        assert params["config"]["features.shell_tool"] is False
+        assert params["config"]["mcp_servers"] == {}
+        assert params["model"] == "test-model"
+        result = await registry.execute(ToolCall(
+            id="test", type="function", function={"name": "molecular_properties", "arguments": "{}"}
+        ))
+        assert not result.success and result.result["error"] == "review_only"
+    finally:
+        external_review.reset(token)
+    assert before == backend.session_params(config, tmp_path)
+    assert before["sandbox"] == "danger-full-access"
+
+
 async def test_codex_commentary_leaves_live_preview_once_recorded():
     preview = LiveAnswer()
     steps = []

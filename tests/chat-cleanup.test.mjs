@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {activity, activitySteps, answerBox, answerFooter, liveAnswerFooter, progressMarkdown, visibleReference} from '../src/chemistry_agent/web/answer-ui.mjs';
+import {activity, activitySteps, answerBox, answerFooter, capacityNotice, liveAnswerFooter, progressMarkdown, visibleReference} from '../src/chemistry_agent/web/answer-ui.mjs';
+
+test('only pure model capacity diagnostics fold, preserving every retry',()=>{
+  const error='UNAVAILABLE (code 503): No capacity available for model gemini-test on the server';
+  const retries=Array.from({length:8},(_,n)=>`\n⚠ API error (attempt ${n+1}): ${error}\n`).join('');
+  const log=retries+`⚠ Our servers are experiencing high traffic right now, please try again in a minute. (${error})\n`;
+  assert.match(capacityNotice(retries,true),/正在重试/);
+  assert.match(capacityNotice(log),/8 次尝试/);
+  assert.ok(capacityNotice(log).includes(log));
+  assert.equal(activitySteps([{type:'provider_error',text:log}]),capacityNotice(log));
+  for(const other of [retries,retries+'E = -0.42 eV','引用日志\n'+log,log+'\nAnswer',log.replace('gemini-test','<img>')])
+    assert.equal(capacityNotice(other),'');
+});
 
 test('only generated revision envelopes are omitted from chat presentation', () => {
   const generated = '修改方案/步骤：Cu(100) 优化；先读取 calculation_plan_get，再用 calculation_plan_save 修改 plan_id=abc-123，expected_revision=3。';

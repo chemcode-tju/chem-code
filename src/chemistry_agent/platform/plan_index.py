@@ -62,6 +62,12 @@ _JOB_FIELDS = (
     "host",
     "scheduler_job_id",
     "scheduler_state",
+    "origin",
+    "identity",
+    "user",
+    "terminal",
+    "finished_ok",
+    "completed_at",
     "remote_directory",
     "name",
     "checked_at",
@@ -80,6 +86,11 @@ def indexed_plan(path: Path, signature: tuple[int, int, int, int]) -> dict:
         key = node["id"]
         state = (plan.get("runtime") or {}).get(key, {})
         job = state.get("job") or {}
+        outputs = state.get("outputs")
+        files = outputs.get("files") if isinstance(outputs, dict) else None
+        published = ()
+        if node.get("kind") == "analysis" and isinstance(files, list):
+            published = tuple(name for name in files[:512] if isinstance(name, str))
         nodes.append(
             {
                 "id": key,
@@ -94,6 +105,8 @@ def indexed_plan(path: Path, signature: tuple[int, int, int, int]) -> dict:
         runtime[key] = {
             "status": state.get("status"),
             "generic_job_id": state.get("generic_job_id"),
+            "published": published,
+            "finished_at": state.get("completed_at"),
             "monitor_host": (job.get("monitor") or {}).get("host"),
             "polled_at": state.get("polled_at"),
             "accepted_jobs": state.get("accepted_jobs") or [],

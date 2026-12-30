@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from secrets import compare_digest, token_urlsafe
 from threading import Thread
+from urllib.parse import urlencode
 
 import uvicorn
 from pydantic_settings import PydanticBaseSettingsSource
@@ -19,6 +20,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from chemistry_agent.api import create_app
 from chemistry_agent.backends.service import BackendRouter
 from chemistry_agent.config import Settings
+from chemistry_agent.desktop_wake import DesktopWake
 from chemistry_agent.errors import AgentError
 from chemistry_agent.model_runtime import ModelScope, ProviderRouter, current_model_scope
 
@@ -29,6 +31,10 @@ TOKEN_HEADER = "x-chem-code-launch"
 
 class DesktopSettings(Settings):
     """Only explicit desktop settings can decide what workspace and credentials to use."""
+
+    @property
+    def monitor_folder(self) -> Path:
+        return self.database_path.parent / "monitor-assistant"
 
     @classmethod
     def settings_customise_sources(
@@ -95,9 +101,15 @@ class DesktopAccess:
     """Authenticate HTTP and WebSocket requests before they reach the local workspace."""
 
     def __init__(
-        self, app: ASGIApp, token: str, port: int, mcp_token_file: Path | None = None
+        self,
+        app: ASGIApp,
+        token: str,
+        port: int,
+        mcp_token_file: Path | None = None,
+        wake: DesktopWake | None = None,
     ) -> None:
         self.app = app
+        self.wake = wake
         self.token = token.encode("ascii")
         self.host = f"{HOST}:{port}"
         self.origin = f"http://{self.host}"
@@ -133,9 +145,20 @@ class DesktopAccess:
                         scope, receive, send
                     )
                     return
+                if scope["path"] == "/__desktop/monitor" and self.wake:
+                    result = await self.wake.status(self.app.state)
+                    await PlainTextResponse(result, headers={"Cache-Control": "no-store"})(
+                        scope, receive, send
+                    )
+                    return
                 if scope["path"] == "/__desktop/start":
+                    destination = "/"
+                    if self.wake:
+                        if self.wake.background and self.wake.attention:
+                            destination = "/?" + urlencode({"session": self.wake.attention})
+                        await self.wake.foreground(self.app)
                     response = RedirectResponse(
-                        "/",
+                        destination,
                         status_code=303,
                         headers={
                             "Cache-Control": "no-store",
@@ -181,6 +204,10 @@ def main() -> None:
     port = int(os.environ["CHEM_CODE_DESKTOP_PORT"])
     ready_file = Path(os.environ.pop("CHEM_CODE_DESKTOP_READY_FILE"))
     settings = workspace_settings(root, port)
+    background = os.environ.pop("CHEM_CODE_MONITOR_WAKE", "") == "1"
+    wake = DesktopWake.admit(settings) if background else None
+    if background and not wake:
+        return
 
     # The native parent holds this pipe open. A crash or Force Quit closes it.
     def follow_parent() -> None:
@@ -192,13 +219,10 @@ def main() -> None:
         mcp_token_file = root / "knowledge-mcp.token"
         if not mcp_token_file.exists():
             mcp_token_file.write_text(token_urlsafe(32) + "\n")
+        app = create_app(settings, prepare_local=configure_local_agent)
+        app.state.desktop_wake = wake
         config = uvicorn.Config(
-            DesktopAccess(
-                create_app(settings, prepare_local=configure_local_agent),
-                token,
-                port,
-                mcp_token_file,
-            ),
+            DesktopAccess(app, token, port, mcp_token_file, wake),
             host=HOST,
             port=port,
             proxy_headers=False,

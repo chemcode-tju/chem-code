@@ -1,11 +1,14 @@
 import {createAttention, createDelivery, createSideChat, createTargetMenu, guidanceRows} from "./chat-workspace.mjs";
 import { externalContextView } from "./external-context.mjs";
+import {createChatBranches} from "./chat-branch.mjs";
+import {initRailHints} from "./rail-hints.mjs";
 import {installDesktopToolbar} from './desktop-chrome.mjs';
 import {createResearch} from './research.mjs';
 import {createWorkspaceFiles} from "./workspace-files.mjs";
 import {createFileBrowser} from "./file-browser.mjs";
 import {userQuestions} from './user-questions.mjs';
-import {visibleReference, activity, activityOpen, activitySteps, answerBox, answerFooter, liveAnswerFooter, initAnswerControls, initDeferredActivities} from "./answer-ui.mjs";
+import {visibleReference, activity, activityOpen, activitySteps, answerBox, answerFooter, liveAnswerFooter,
+  initAnswerControls, initDeferredActivities, capacityNotice, capacityFooter, restoreQuestion} from "./answer-ui.mjs";
 import {liveAnswer} from "./live-answer.mjs";
 import {addressDraft, groupMessages} from "./group-messages.mjs";
 import {createProgressFeed} from './progress-feed.mjs';
@@ -16,6 +19,8 @@ import { initInspectorTabs } from "./inspector-tabs.mjs";
 import { createStructureBridge, createStructureDocuments, structureButton, inlineStructureName, isStructureName, getFileBlob } from "./structure-links.mjs";
 import { createCalculations } from "./calculations.mjs?v=20261102-general-plans";
 import {initMonitorWakes} from "./monitor-wakes.mjs";
+import {createContinuation} from "./continuation.mjs";
+import {batchSlot,createBatchNotices} from "./continuation-notices.mjs";
 import {initJobMonitor} from "./job-monitor.mjs";
 import {initJobBoard} from "./job-board.mjs";
 import {createMemoryWorkspace} from "./memory.mjs";
@@ -24,6 +29,8 @@ import { createChatModelPicker } from "./chat-models.mjs";
 import { t } from "./i18n.mjs";
 import { createFileUploads, renderFiles, contextFiles } from "./files.mjs";
 import { createProjectNavigation } from "./projects.mjs";
+import { createChatTools, initScrollToLatest } from "./chat-tools.mjs";
+import { projectMaterials } from "./project-materials.mjs";
 import { isProjectEvent, messageBody, projectEventThread, threadReportBody, threadReportLink } from "./project-view.mjs";
 import { TOOL_LABELS, buildTurns, createMarkdownRenderer, escapeHtml, metricValue } from "./core.mjs";
 
@@ -42,9 +49,30 @@ const state = {
 };
 const splitWorkspace = matchMedia("(min-width:688px)");
 const dockedNavigation = matchMedia("(min-width:1024px)");
+const chatBranches = createChatBranches({
+  api, state, toast, locked:navigationLocked, open:goToMessage,
+  refresh:()=>refreshSessions(false), focus:()=>$("message-input").focus(),
+});
 const setDockMaximized = initWorkspaceControls({closeInspector:()=>setInspectorOpen(false), onMaximized:syncDrawerAccessibility});
 const jobMonitor = initJobMonitor(() => state.sessionId);
 const monitorTasks = initMonitorWakes(() => state.sessionId);
+const showResults = (project,job)=>materials.open(project,null,job);
+const batchNotices = createBatchNotices({
+  root:$('conversation'), scroll:$('chat-scroll'), markdown, open:showResults,
+  chat:()=>({session:state.sessionId,project:projectNavigation.current,turns:state.turns}),
+  history:shown=>progressFeed.setHistory(state.sessionId,state.turns.filter(turn=>!isProjectEvent(turn.event) && !shown.has(turn.event))),
+});
+const continuation = createContinuation({
+  api, toast, tasks:monitorTasks,
+  catalog:(...args)=>chatModels.catalog(...args),
+  showTasks:()=>setWorkspace('tasks',{navigate:true}),
+  showQueue:()=>setWorkspace('monitor',{navigate:true}),
+  showResults, onBatches:batchNotices.sync,
+  open(item) {
+    if (navigationLocked()) return toast(t('对话正在处理请求，请稍后打开。'));
+    void openMonitoredStep(item).catch(error=>toast(t(error.message)));
+  },
+});
 const jobBoard = initJobBoard();
 const workspaces = {
   chat: {path:"/", entry:"chat-workspace-entry", panel:"chat-panel", heading:"conversation-title"},
@@ -75,7 +103,7 @@ let contextSignature = "";
 let contextRequest = null;
 const nativeContextSynced = new Set();
 let contextPolling = false;
-const notifications = createNotifications({api, navigationLocked, toast, async open(item) {
+async function openMonitoredStep(item) {
   await openWorkspaceSession(item.session_id, item.plan_id);
   if (state.sessionId !== item.session_id || activeWorkspace !== 'chat') return;
   if (!item.plan_id) return;
@@ -85,7 +113,8 @@ const notifications = createNotifications({api, navigationLocked, toast, async o
       session:item.session_id, plan:item.plan_id, node:item.node_id, job_id:item.job_id,
     }, {fromNotice:true});
   } else await calculations.refresh({selectPlan:item.plan_id});
-}});
+}
+const notifications = createNotifications({api, navigationLocked, toast, open:openMonitoredStep});
 const memoryWorkspace = createMemoryWorkspace({api, markdown, updateLocation:rememberMemoryLocation, openSession:openWorkspaceSession});
 const inspectorTabs = initInspectorTabs(open => {
   if (open) setSidebarDrawer(false);
@@ -335,7 +364,7 @@ function setWorkspace(name, {navigate = false, focus = false, chatSession = stat
   syncSidebarNavigation();
   jobMonitor.show(name === "monitor");
   jobBoard.show(name === "board");
-  if (name === "tasks") void monitorTasks.load();
+  if (name === "tasks") continuation.activate();
   if (chat && restoreChatInspector) setInspectorOpen(true, {focus:false,persist:false});
   if (name === "memory") void memoryWorkspace.activate(location.search);
   if (name === "research") research.activate();
@@ -354,14 +383,58 @@ async function openWorkspaceSession(session, plan = null) {
   $("conversation-title").focus({preventScroll:true});
 }
 
+// A status refresh may replace the entire conversation just after a search or branch jump.
+// Re-resolve the persisted message number, without keeping detached turns alive.
+let locatedMessage = null;
+function messageTarget(through) {
+  const index = state.turns.findIndex(turn => turn.userThrough === through || turn.answerThrough === through);
+  if (index < 0) return null;
+  const article = $("conversation").querySelector('[data-turn-index="' + index + '"],[data-batch-index="' + index + '"]');
+  if (!article || article.hidden) return null;
+  const prompt = state.turns[index].userThrough === through;
+  const body = prompt ? article.querySelector(".user-bubble")
+    : article.querySelector(".answer-output:not(.activity-draft),.capacity-notice") || article.querySelector(".assistant-body");
+  return body || article;
+}
+
+function markMessage(target, focus) {
+  target.tabIndex = -1;
+  target.classList.add("located-message");
+  if (focus) target.focus({preventScroll:true});
+}
+
+async function goToMessage(session, through) {
+  if (navigationLocked() && state.sessionId !== session) {
+    toast(t("对话正在处理请求，请稍后打开。"));
+    return false;
+  }
+  await openWorkspaceSession(session);
+  if (state.sessionId !== session || activeWorkspace !== "chat") return false;
+  setSidebarDrawer(false);
+  setDockMaximized(false);
+  if (!splitWorkspace.matches) setInspectorOpen(false, {focus:false, persist:false});
+  if (!through) return true;
+  const target = messageTarget(through);
+  if (!target) {
+    toast(t("这条消息暂时无法定位，已打开原对话。"));
+    return false;
+  }
+  const mark = locatedMessage = {session, through, navigation:state.navigation};
+  $("conversation").querySelector(".located-message")?.classList.remove("located-message");
+  markMessage(target, true);
+  target.scrollIntoView({block:target.offsetHeight > $("chat-scroll").clientHeight * .72 ? "start" : "center"});
+  setTimeout(() => {
+    if (locatedMessage !== mark) return;
+    locatedMessage = null;
+    $("conversation").querySelector(".located-message")?.classList.remove("located-message");
+  }, 2200);
+  return true;
+}
+
 for (const [name, {entry}] of Object.entries(workspaces)) {
   $(entry).addEventListener("click", event => {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (name === "chat" && activeWorkspace === "chat") {
-      toggleChatSidebar({keepFocus:true});
-      return;
-    }
     setWorkspace(name, {navigate:true,focus:event.detail === 0});
   });
 }
@@ -419,6 +492,7 @@ function setInspectorOpen(open, { focus = true, persist = true } = {}) {
   const toolsToggle = $("tools-toggle");
   const toolsLabel = t(open ? "收起研究面板" : "展开研究面板");
   toolsToggle.title = toolsLabel;
+  toolsToggle.querySelector("use").setAttribute("href", "/assets/ui-icons.svg#i-panel-right-" + (open ? "close" : "open"));
   toolsToggle.setAttribute("aria-label", toolsLabel);
   $("tools-toggle").setAttribute("aria-expanded", String(open));
   $("inspector-close").setAttribute("aria-expanded", String(open));
@@ -432,20 +506,17 @@ function syncSidebarNavigation() {
   const chat = activeWorkspace === "chat";
   const docked = dockedNavigation.matches;
   const expanded = chat && (docked ? !preferredSidebarCollapsed : sidebarDrawerOpen);
-  const collapseButton = $("sidebar-collapse");
-  const expandButton = $("sidebar-expand");
+  const toggle = $("sidebar-toggle");
   document.body.classList.toggle("sidebar-collapsed", !docked || !expanded);
   document.body.classList.toggle("sidebar-open", sidebarDrawerOpen);
   $("screen-overlay").hidden = !sidebarDrawerOpen;
   $("sidebar-content").hidden = !expanded;
-  collapseButton.hidden = !expanded;
-  collapseButton.setAttribute("aria-expanded", String(expanded));
-  collapseButton.title = t("折叠侧栏");
-  collapseButton.setAttribute("aria-label", collapseButton.title);
-  expandButton.hidden = !chat || expanded;
-  expandButton.setAttribute("aria-expanded", String(expanded));
-  expandButton.title = t("展开侧栏");
-  expandButton.setAttribute("aria-label", expandButton.title);
+  $("chat-workspace-entry").hidden = chat;
+  toggle.hidden = !chat;
+  toggle.setAttribute("aria-expanded", String(expanded));
+  toggle.title = t(expanded ? "折叠侧栏" : "展开侧栏");
+  toggle.setAttribute("aria-label", toggle.title);
+  toggle.querySelector("use").setAttribute("href", "/assets/ui-icons.svg#i-panel-left-" + (expanded ? "close" : "open"));
   syncDrawerAccessibility();
 }
 
@@ -455,17 +526,17 @@ function setSidebarDrawer(open, {restoreFocus = true} = {}) {
   sidebarDrawerOpen = open;
   syncSidebarNavigation();
   if (!open && restoreFocus && focusedInside && activeWorkspace === "chat") {
-    $("sidebar-expand").focus({preventScroll:true});
+    $("sidebar-toggle").focus({preventScroll:true});
   }
 }
 
-function toggleChatSidebar({keyboard = false, keepFocus = false} = {}) {
-  if (activeWorkspace !== "chat") return;
+function toggleChatSidebar({keyboard = false} = {}) {
+  if (activeWorkspace !== "chat" || document.body.classList.contains("dock-max")) return;
+  const toggle = $("sidebar-toggle");
   if (!dockedNavigation.matches) {
-    const opening = !sidebarDrawerOpen;
-    setSidebarDrawer(opening, {restoreFocus: !keepFocus});
-    if (opening && keyboard && !keepFocus) {
-      ($("new-chat").disabled ? $("sidebar-collapse") : $("new-chat")).focus({preventScroll:true});
+    setSidebarDrawer(!sidebarDrawerOpen);
+    if (sidebarDrawerOpen && keyboard) {
+      ($("new-chat").disabled ? toggle : $("new-chat")).focus({preventScroll:true});
     }
     return;
   }
@@ -473,12 +544,7 @@ function toggleChatSidebar({keyboard = false, keepFocus = false} = {}) {
   preferredSidebarCollapsed = !preferredSidebarCollapsed;
   try { localStorage.setItem("chemistry.sidebarCollapsed", String(preferredSidebarCollapsed)); } catch { /* Optional. */ }
   syncSidebarNavigation();
-  if (keepFocus) return;
-  if (!preferredSidebarCollapsed && keyboard) {
-    $("sidebar-collapse").focus({preventScroll:true});
-  } else if (preferredSidebarCollapsed && (keyboard || focusedInside)) {
-    $("sidebar-expand").focus({preventScroll:true});
-  }
+  if (keyboard || (preferredSidebarCollapsed && focusedInside)) toggle.focus({preventScroll:true});
 }
 
 function closeDrawers() {
@@ -534,6 +600,8 @@ async function refreshHealth() {
     const health = await readChat("/health" + (healthSession ? `?session_id=${healthSession}` : ""));
     if (healthSession !== state.sessionId) return;
     state.health = chatModels?.adaptHealth(health) || health;
+    chatBranches.render();
+    chatTools.sync();
     $("shell-options").replaceChildren(...(state.health.ssh_hosts || []).map(host => {
       const button = document.createElement("button");
       button.type = "button";
@@ -548,9 +616,11 @@ async function refreshHealth() {
       };
       return button;
     }));
+    $("open-terminal").hidden = !state.health.ssh_terminal || state.auth.enabled;
     $("job-monitor-entry").hidden = !state.health.queue_monitor_enabled;
     $("monitor-tasks-entry").hidden = !state.health.queue_monitor_enabled;
     $("job-board-entry").hidden = !state.health.queue_monitor_enabled;
+    continuation.support(Boolean(!state.auth.enabled && state.health.queue_monitor_enabled && state.health.continuation_enabled));
     calculations.enabled(Boolean(state.health.automation_enabled));
     notifications.enabled(Boolean(state.health.automation_enabled));
     chatModels?.render();
@@ -582,6 +652,7 @@ async function updateSessionTitle(id, session, turns) {
 }
 
 let runningSessions = new Set();
+let desktopBuild = null;
 let sidebarVersion = null, pollingAccount = null, sessionRequest = 0, sidebarLoading = false;
 // An unresponsive read must eventually yield to a later poll. Mutations have
 // their own receipt and retry handling and do not go through this helper.
@@ -597,6 +668,11 @@ async function syncSidebar() {
   try {
     const data = await readChat("/api/chat/activity");
     if (account !== state.accountVersion || state.loading || sidebarLoading) return;
+    // Never reload a tab with unsaved form data or resubmit a pending request.
+    if (data.desktop_build && desktopBuild && data.desktop_build !== desktopBuild) {
+      toast(t("Chem Code 已更新。请保存当前编辑，然后重新加载窗口。"));
+    }
+    if (data.desktop_build) desktopBuild = data.desktop_build;
     if (sidebarVersion === data.version && projectNavigation.ready) return projectNavigation.poll();
     runningSessions = new Set(data.running);
     // A restart may restore the chat before the first project list is available.
@@ -616,11 +692,44 @@ function sessionButton(session) {
   return `<button class="session-button${session.id === state.sessionId ? " active" : ""}" data-session="${escapeHtml(session.id)}"${role} aria-current="${session.id === state.sessionId ? "page" : "false"}" title="${escapeHtml(session.title)}"><span data-no-i18n>${escapeHtml(session.title)}</span>${runningSessions.has(session.id)?`<i class="session-activity" role="img" aria-label="${escapeHtml(t("运行中"))}"></i>`:""}</button>`;
 }
 
+const materials = projectMaterials({
+  api, state, toast, markdown:text=>markdown.render(text),
+  collectionSettings:continuation.collectionSettings,
+  current:()=>projectNavigation.current, locked:navigationLocked,
+  navigate:openMonitoredStep, appendDraft, attach:file=>uploads.add(file),
+});
 const projectNavigation = createProjectNavigation({
   api:(path,options)=>options ? api(path,options) : readChat(path),
-  state, selectSession, newConversation, refreshSessions, toast, sessionButton, navigationLocked,
+  state, selectSession, newConversation, refreshSessions, toast, sessionButton, navigationLocked, continuation, materials,
   refreshLocation:id=>chatModels.loadSession(id),
 });
+const chatTools = createChatTools({
+  api, state, toast, go:goToMessage, projects:projectNavigation, markdown,
+  closeMenu:()=>uploads.closeMenu(),
+  activate() {
+    if (activeWorkspace !== "chat") setWorkspace("chat", {navigate:true});
+    setDockMaximized(false);
+    setSidebarDrawer(false);
+    if (!splitWorkspace.matches) setInspectorOpen(false, {focus:false,persist:false});
+  },
+  commands:()=>[
+    ...(!navigationLocked() ? [
+      {name:"新聊天",icon:"plus-message",keywords:"new chat",run:()=>globalThis.__chemDesktopCommand("new-chat")},
+      {name:"新建项目",icon:"folder-plus",keywords:"new project",run:()=>{
+        if (activeWorkspace !== "chat") setWorkspace("chat", {navigate:true});
+        $("new-project").click();
+      }},
+    ]:[]),
+    ...(projectNavigation.current && activeWorkspace === "chat" ? [
+      {name:"资料空间",icon:"library",keywords:"materials 报告 空间",run:()=>$("project-materials").click()},
+    ]:[]),
+    ...(!$("open-terminal").hidden ? [
+      {name:"服务器终端",icon:"terminal",keywords:"ssh terminal",run:()=>$("open-terminal").click()},
+    ]:[]),
+    {name:"主题配色",icon:"appearance",keywords:"appearance theme 外观 字体 font",run:()=>settingsDialog.open("appearance",state.sessionId)},
+  ],
+});
+initScrollToLatest();
 chatModels = createChatModelPicker({
   api, state, toast, updateControls, refreshHealth,
   onLocation(value, locations) {
@@ -702,6 +811,14 @@ function updateMentions(root) {
 }
 
 $("conversation").addEventListener('click', event => {
+  if (event.target.closest('[data-restore-question]')) {
+    const article = event.target.closest('.turn');
+    const question = article.dataset.receipt
+      ? state.outbox.find(item => item.id===article.dataset.receipt)?.body?.message
+      : state.turns[Number(article.dataset.turnIndex)]?.text;
+    if (question) appendDraft(question);
+    return;
+  }
   const button = event.target.closest('[data-mention-member]');
   if (!button || button.hidden) return;
   const input = $("message-input");
@@ -721,12 +838,12 @@ function turnAnswer(turn,index) {
 
 function eventAnswer(turn, index) {
   const project = isProjectEvent(turn.event);
-  if (!project && !progressFeed.isFinal(turn.event)) return '';
+  if (!project && !progressFeed.isFinal(turn.event)) return batchSlot(turn.event,index,state.sessionId);
   const threadId = projectEventThread(turn.event);
   const body = threadId ? threadReportBody(turn.answer, markdown)
     : turn.event.startsWith('project-message:') ? messageBody(turn.answer) : markdown.render(turn.answer);
   const figures = project ? '' : `<div data-plan-report="${escapeHtml(turn.event)}"></div>`;
-  return `<article class="turn"><div class="assistant-message"><div class="assistant-body">
+  return `<article class="turn" data-turn-index="${index}"><div class="assistant-message"><div class="assistant-body">
     ${figures}${answerBox(body)}${threadId ? threadReportLink(threadId) : ''}${answerFooter(index)}
   </div></div></article>`;
 }
@@ -738,8 +855,32 @@ function retryableReceipt(item) {
     item.body.session_id === state.sessionId;
 }
 
+function renderTurn(turn, index) {
+  if (turn.event) return eventAnswer(turn, index);
+  const protectedSubmission = turn.calls.some(call => call.name === "calculation_submit_confirmed");
+  const prompt = protectedSubmission ? turn.text.replace(/^确认提交预览 [0-9a-f-]{36}/i, "确认提交") : turn.text;
+  const user = turn.background ? '' : renderUser(prompt, turn.context, turn.files, turn.structures);
+  const guidance = guidanceRows({guidance:(turn.guidance || []).map(message => ({message,status:"delivered"}))});
+  const running = turn.run?.status === "running";
+  const process = activity({
+    id:turn.run?.id || index,start:turn.run?.started_at,end:turn.run?.finished_at,
+    calls:turn.calls,steps:turn.steps,running,deferred:!running,
+  });
+  const diagnostic = !turn.groupMessages?.length && capacityNotice(turn.answer);
+  const actions = diagnostic ? capacityFooter(index, !turn.background && !protectedSubmission && prompt)
+    : turn.answer ? answerFooter(index) : '';
+  return `<article class="turn" data-turn-index="${index}">${user}${guidance}<div class="assistant-message">
+    <div class="assistant-body">${process}${diagnostic || turnAnswer(turn,index)}${artifactLinks(turn.calls)}
+    <div data-generated-run="${escapeHtml(turn.run?.id || "")}"></div>${actions}</div></div></article>`;
+}
+
 function renderConversation(scroll = true) {
   const viewport=$("chat-scroll");
+  const keepMark = locatedMessage && locatedMessage.session === state.sessionId &&
+    locatedMessage.navigation === state.navigation;
+  const marked = keepMark && $("conversation").querySelector(".located-message");
+  const keepFocus = marked && marked === document.activeElement;
+  const priorY = marked && marked.getBoundingClientRect().top;
   const previousTop=viewport.scrollTop;
   const pinned=viewport.scrollHeight-viewport.clientHeight-previousTop<48;
   const expanded = new Map([...$("conversation").querySelectorAll("[data-activity]")].map(el=>[el.dataset.activity,{open:el.open,running:el.dataset.running==='true'}]));
@@ -754,11 +895,10 @@ function renderConversation(scroll = true) {
     updateControls();
     return;
   }
-  progressFeed.setHistory(state.sessionId,state.turns.filter(turn=>!isProjectEvent(turn.event)));
-  $("conversation").innerHTML = state.turns.map((turn, index) =>
-    turn.event ? eventAnswer(turn, index) : `<article class="turn">${turn.background ? '' : renderUser(turn.calls.some(c => c.name === "calculation_submit_confirmed") ? turn.text.replace(/^确认提交预览 [0-9a-f-]{36}/i,"确认提交") : turn.text, turn.context, turn.files, turn.structures)}${guidanceRows({guidance:(turn.guidance || []).map(message=>({message,status:"delivered"}))})}<div class="assistant-message"><div class="assistant-body">${activity({id:turn.run?.id || index,start:turn.run?.started_at,end:turn.run?.finished_at,calls:turn.calls,steps:turn.steps,running:turn.run?.status==="running",deferred:turn.run?.status!=="running"})}${turnAnswer(turn,index)}${artifactLinks(turn.calls)}<div data-generated-run="${escapeHtml(turn.run?.id || "")}"></div>${turn.answer ? answerFooter(index) : ''}</div></div></article>`
-
-  ).join("");
+  $("conversation").innerHTML = state.turns.map(renderTurn).join("");
+  batchNotices.sync();
+  chatBranches.render();
+  chatTools.sync();
   for(const receipt of state.receipts || []) {
     if(receipt.session_id!==state.sessionId || receipt.status!=='completed' || !receipt.guidance?.length)continue;
     const target=$("conversation").querySelector(`[data-generated-run="${CSS.escape(receipt.run_id || '')}"]`);
@@ -772,8 +912,9 @@ function renderConversation(scroll = true) {
     const failed = ["failed","uncertain"].includes(item.status);
     const label = failed ? item.error || "处理失败" : item.status==="queued" ? "等待上一条回复" : "";
     const prompt = item.body?.message ? renderUser(item.body.message, item.body.context || "") : "";
+    const canRestore = failed && item.body?.message && item.steps?.some(step => step.type==='provider_error');
     article.innerHTML = prompt + guidanceRows(item) +
-      `<div class="assistant-message"><div class="assistant-body">${activity({id:item.run_id || item.id,start:item.started_at || (item.status==='running'?item.created_at:null),end:item.finished_at,calls:item.tools || [],steps:item.steps || [],running:item.status==='running',draftRequest:item.id})}<div data-live-group></div>${item.partial_group?.length ? groupMessages(item.partial_group, markdown) : item.partial_answer ? answerBox(markdown.render(item.partial_answer)) : ''}${label?`<div class="${failed?'message-error':'thinking-indicator'}">${escapeHtml(label)}</div>`:''}${retryableReceipt(item) ? `<button class="retry-button" data-retry-request="${escapeHtml(item.id)}">重试这条消息</button>` : ""}${item.editable?`<div class="queue-actions"><button type="button" data-queue-edit="${escapeHtml(item.id)}">修改</button><button type="button" data-queue-withdraw="${escapeHtml(item.id)}">撤回</button></div>`:''}${liveAnswerFooter(item.id)}</div></div>`;
+      `<div class="assistant-message"><div class="assistant-body">${activity({id:item.run_id || item.id,start:item.started_at || (item.status==='running'?item.created_at:null),end:item.finished_at,calls:item.tools || [],steps:item.steps || [],running:item.status==='running',draftRequest:item.id})}<div data-live-group></div>${item.partial_group?.length ? groupMessages(item.partial_group, markdown) : item.partial_answer ? answerBox(markdown.render(item.partial_answer)) : ''}${label?`<div class="${failed?'message-error':'thinking-indicator'}">${escapeHtml(label)}</div>`:''}${canRestore ? restoreQuestion() : retryableReceipt(item) ? `<button class="retry-button" data-retry-request="${escapeHtml(item.id)}">重试这条消息</button>` : ""}${item.editable?`<div class="queue-actions"><button type="button" data-queue-edit="${escapeHtml(item.id)}">修改</button><button type="button" data-queue-withdraw="${escapeHtml(item.id)}">撤回</button></div>`:''}${liveAnswerFooter(item.id)}</div></div>`;
     $("conversation").append(article);
   }
   for (const el of $("conversation").querySelectorAll("[data-activity]")) el.open=activityOpen(el.dataset.running==='true',expanded.get(el.dataset.activity));
@@ -813,7 +954,11 @@ function renderConversation(scroll = true) {
   }
   calculations.drawStructures();
   workspaceFiles.draw();
-  if (restorePosition && state.sessionId) {
+  const replacement = marked && messageTarget(locatedMessage.through);
+  if (replacement) {
+    markMessage(replacement, keepFocus);
+    viewport.scrollTop += replacement.getBoundingClientRect().top - priorY;
+  } else if (restorePosition && state.sessionId) {
     viewport.scrollTop=chatPositions.get(state.sessionId) ?? viewport.scrollHeight;
   } else {
     viewport.scrollTop=pinned ? viewport.scrollHeight : previousTop;
@@ -1025,7 +1170,9 @@ const streamed = liveAnswer({
       el.dataset.preview = text;
     } else if (el.dataset.preview !== text) {
       el.dataset.preview = text;
-      el.innerHTML = text ? (markdown.renderPartial?.(text) ?? markdown.render(text)) : "";
+      const expanded = el.querySelector('.capacity-notice')?.open;
+      el.innerHTML = text ? capacityNotice(text, true) || (markdown.renderPartial?.(text) ?? markdown.render(text)) : "";
+      if (expanded) el.querySelector('.capacity-notice')?.setAttribute('open', '');
     }
     el.parentElement.hidden = !text || Boolean(group?.length);
     const footer=el.closest('.assistant-body')?.querySelector(`[data-live-footer="${CSS.escape(request)}"]`);
@@ -1341,9 +1488,7 @@ syncWorkspaceLayout();
 dockedNavigation.addEventListener("change", syncWorkspaceLayout);
 splitWorkspace.addEventListener("change", syncWorkspaceLayout);
 
-for (const button of [$("sidebar-expand"), $("sidebar-collapse")]) {
-  button.addEventListener("click", event => toggleChatSidebar({keyboard: event.detail === 0}));
-}
+$("sidebar-toggle").addEventListener("click", event => toggleChatSidebar({keyboard:event.detail === 0}));
 $("tools-toggle").addEventListener("click", () => {
   setSidebarDrawer(false);
   setInspectorOpen(!document.body.classList.contains("inspector-open"));
@@ -1353,6 +1498,20 @@ $("screen-overlay").addEventListener("click", closeDrawers);
 document.addEventListener("keydown", (event) => {
   if (document.querySelector("dialog[open]")) return;
   if (event.defaultPrevented) return;
+  if ((event.metaKey || event.ctrlKey) && event.altKey && !event.shiftKey && event.code === "KeyT" &&
+      !event.isComposing && $("login-screen").hidden && !$("open-terminal").hidden) {
+    event.preventDefault();
+    if (!event.repeat) $("open-terminal").click();
+    return;
+  }
+  // AppKit already routes the View menu shortcut to the same command.
+  if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey &&
+      event.key === "\\" && !event.isComposing && activeWorkspace === "chat" &&
+      $("login-screen").hidden && document.documentElement.dataset.nativeToolbar !== "1") {
+    event.preventDefault();
+    if (!event.repeat) toggleChatSidebar({keyboard:true});
+    return;
+  }
   if (event.key === "Escape") {
     if (document.body.classList.contains("sidebar-open")) setSidebarDrawer(false);
     else if (document.body.classList.contains("inspector-open")) setInspectorOpen(false);
@@ -1372,6 +1531,8 @@ document.addEventListener("keydown", (event) => {
 
 
 function showLogin(message = "") {
+  chatBranches.reset();
+  chatTools.reset();
   runningSessions.clear(); sidebarVersion = null; sidebarLoading = false; sessionRequest++;
   sideChat.reset(); attention.reset(); targetMenu.clear(); research.reset(); state.receipts=[];
   $("workspace-settings").close();
@@ -1392,8 +1553,10 @@ function showLogin(message = "") {
   state.turns = [];
   state.runs = [];
   state.pending = null; state.outbox = []; state.chatSignature = "";
+  $("open-terminal").hidden = true;
   state.auth.user = null;
   chatModels.reset();
+  continuation.reset();
   projectNavigation.reset();
 
   state.busy = false;
@@ -1502,6 +1665,7 @@ const settingsDialog = initSettingsDialog({
     if (state.health?.model_configured) void chatModels.refresh();
   },
 });
+initRailHints(document.querySelector(".workspace-rail"));
 const toolbarCommand = installDesktopToolbar(workspaces, () => activeWorkspace);
 globalThis.__chemDesktopCommand = (command, choice) => {
   if (!$("login-screen").hidden) return false;
@@ -1515,6 +1679,14 @@ globalThis.__chemDesktopCommand = (command, choice) => {
   }
   if (command === "settings") {
     settingsDialog.open("general", state.sessionId);
+    return true;
+  }
+  if (["search","prompts","marks","export"].includes(command)) {
+    chatTools.open(command);
+    return true;
+  }
+  if (command === "terminal") {
+    if (!$("open-terminal").hidden) $("open-terminal").click();
     return true;
   }
   if (command === "new-chat") {

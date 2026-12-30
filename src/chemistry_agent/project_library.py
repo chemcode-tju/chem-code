@@ -61,12 +61,17 @@ _FILES = """
         UNION ALL SELECT q.session_id,f.value,1,q.rowid
               FROM chat_requests q,json_each(q.body,'$.file_ids') f
               WHERE q.session_id IN members AND q.status='completed'
+        UNION ALL SELECT :lead,m.file_id,3,m.rowid FROM result_materials m
+              WHERE m.project_id=:project AND m.file_id IS NOT NULL AND :lead IN members
     ), ranked AS (
-        SELECT a.id,a.name,a.size,a.on_disk,w.sha256,w.run_id,l.session_id,a.rowid position,
-             CASE WHEN w.file_id IS NULL THEN 'attachment' ELSE 'output' END kind,
+        SELECT a.id,a.name,a.size,a.on_disk,coalesce(w.sha256,f.sha256) sha256,
+             w.run_id,l.session_id,a.rowid position,
+             CASE WHEN l.priority=3 THEN 'collection'
+                  WHEN w.file_id IS NULL THEN 'attachment' ELSE 'output' END kind,
              row_number() OVER (PARTITION BY a.id ORDER BY l.priority,l.seq) origin
         FROM linked l JOIN attachments a ON a.id=l.file_id AND a.owner_id IS :owner
         LEFT JOIN workspace_outputs w ON w.file_id=a.id
+        LEFT JOIN project_space_files f ON f.project_id=:project AND f.file_id=a.id
         WHERE (w.file_id IS NULL OR (w.session_id=l.session_id AND w.size=a.size))
           AND NOT EXISTS (SELECT 1 FROM workspace_output_exclusions x WHERE x.file_id=a.id)
           AND (:file IS NULL OR a.id=:file) AND instr(lower(a.name),lower(:query))>0

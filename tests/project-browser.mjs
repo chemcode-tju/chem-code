@@ -11,7 +11,11 @@ const {chromium} = createRequire(import.meta.url)('playwright');
 const web = new URL('../src/chemistry_agent/web/',import.meta.url);
 const origin = 'https://chem-project.test';
 const screenshots = process.env.PROJECT_BROWSER_SCREENSHOTS;
-const capture = (page,name)=>screenshots && page.screenshot({path:join(screenshots,name+'.png')});
+async function capture(page,name) {
+  if (!screenshots) return;
+  await page.locator('#toast').waitFor({state:'hidden'});
+  await page.screenshot({path:join(screenshots,name+'.png'),animations:'disabled'});
+}
 const lead = randomUUID(), worker = randomUUID(), project = randomUUID();
 const thread = {
   id:worker, title:'CO · 0.046 eV/Å', task:'核对电子和离子收敛。最后一步 Fmax 为 0.031 eV/Å，保留证据与构型编号。', status:'waiting',
@@ -25,8 +29,9 @@ const info = {
   sessions:[{id:worker,title:'Child'},{id:lead,title:'Stored name'}], threads:[thread],
 };
 const legacy = {
-  id:randomUUID(), name:'Original folder', lead_id:null, revision:0, host_id:'local', directory:'',
-  auto_review:true, goal:'', memory:'', instructions:'', sessions:[], threads:[],
+  id:randomUUID(), name:'势函数训练 · Cu', lead_id:null, revision:0, host_id:'local', directory:'',
+  auto_review:true, goal:'', memory:'', instructions:'', threads:[],
+  sessions:[{id:randomUUID(),title:'初始构型与标注'}, {id:randomUUID(),title:'测试'}],
 };
 const added = {...legacy, id:randomUUID(), name:'New project', lead_id:randomUUID(), revision:1};
 added.sessions = [{id:added.lead_id, title:added.name}];
@@ -47,6 +52,7 @@ const reports = [
 ];
 const posts = [], updates = [];
 let staleStop = false, expired = false, cursor, creation;
+let serviceBuild = 'one';
 const type = {mjs:'text/javascript',js:'text/javascript',html:'text/html',css:'text/css',svg:'image/svg+xml',woff2:'font/woff2'};
 
 async function serve(route) {
@@ -71,7 +77,7 @@ async function serve(route) {
   }
   if (path.endsWith('/approvals')) return reply({items:[]});
   if (path.startsWith('/api/agents/')) return reply(instance);
-  if (path === '/api/chat/activity') return reply({version:info.revision,running:[]});
+  if (path === '/api/chat/activity') return reply({version:info.revision,running:[],desktop_build:serviceBuild});
   if (path === '/api/chat/attention') return reply({items:[]});
   if (path.startsWith('/api/workspaces/')) return reply({files:[]});
   if (path === '/sessions') return reply(projects.flatMap(item=>item.sessions));
@@ -81,6 +87,13 @@ async function serve(route) {
   if (path === '/api/projects') {
     if (method === 'POST') {
       creation = data;
+      if (data.name === '势函数训练') {
+        return reply({detail:['host_id','directory','coordinated','request_id'].map(key =>
+          ({loc:['body',key],type:'extra_forbidden',msg:'输入格式有误，请检查字段。'}))},422);
+      }
+      if (data.directory === 'relative') {
+        return reply({detail:[{loc:['body','directory'],type:'value_error'}]},422);
+      }
       if (data.name === added.name) {
         projects.push(added);
         return reply(added,201);
@@ -160,6 +173,81 @@ try {
   assert.equal(await child.evaluate(()=>localStorage.getItem('chemistry.session')),lead);
   await child.close();
   await page.bringToFront();
+
+  // A pre-project folder can be reused without posting anything or losing the chosen location.
+  await click('#new-project');
+  await el('#project-name').fill(' ' + legacy.name + ' ');
+  await el('#project-directory').fill('/Users/demo/Desktop/test');
+  assert.match(await el('#project-existing').textContent(), /2 条对话/);
+  assert.equal(await el('#project-save').textContent(), '另建同名项目');
+  for (const width of [1440,390,320]) {
+    await page.setViewportSize({width,height:800});
+    assert.ok(await el('#project-dialog').evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+    await capture(page,`existing-project-${width}`);
+  }
+  await page.setViewportSize({width:1440,height:900});
+  let duplicatePrompt = '';
+  page.once('dialog', dialog => { duplicatePrompt = dialog.message(); return dialog.dismiss(); });
+  await click('#project-save');
+  assert.match(duplicatePrompt, /同名项目/);
+  await click('[data-use-project]');
+  await visible('#project-enable-row');
+  assert.ok(await el('#project-enable').isChecked());
+  assert.ok(await el('#project-existing').isHidden());
+  assert.equal(await el('#project-save').textContent(), '启用并打开主对话');
+  assert.equal(await el('#project-directory').inputValue(), '/Users/demo/Desktop/test');
+  await click('#cancel-project');
+  await click('#new-project');
+  await el('#project-host').selectOption('nd2');
+  await el('#project-directory').fill('~/vasp');
+  await el('#project-name').fill(legacy.name);
+  const stale = page.waitForResponse(r => r.url().endsWith('/' + legacy.id + '/overview'));
+  legacy.lead_id = randomUUID();
+  await click('[data-use-project]');
+  await stale;
+  await visible('#project-error');
+  assert.match(await el('#project-error').textContent(), /项目已更新/);
+  assert.equal(await el('#project-directory').inputValue(), '~/vasp');
+  legacy.lead_id = null;
+  await el('#project-name').fill(info.name);
+  assert.equal(await el('[data-use-project]').textContent(), '打开主对话');
+  await click('[data-use-project]');
+  await el('#project-dialog').waitFor({state:'hidden'});
+  assert.equal(creation, undefined);
+  assert.deepEqual(updates, []);
+
+  // A replaced Mac application used to serve new JS from an old Python process.
+  await click('#new-project');
+  await el('#project-name').fill('势函数训练');
+  await el('#project-directory').fill('/fixture/Desktop/test');
+  await click('#project-save');
+  await visible('#project-error');
+  assert.match(await el('#project-error').textContent(), /后台版本过旧/);
+  const original = creation;
+  for (const width of [1440,768,390]) {
+    await page.setViewportSize({width,height:800});
+    assert.ok(await el('#project-dialog').evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+    await capture(page,`service-mismatch-${width}`);
+  }
+  await page.setViewportSize({width:1440,height:900});
+  serviceBuild = 'two';
+  await focus();
+  await page.waitForFunction(()=>document.getElementById('toast').textContent.includes('Chem Code 已更新'));
+  assert.equal(await el('#project-name').inputValue(),'势函数训练');
+  assert.equal(await el('#project-directory').inputValue(),original.directory);
+  await click('#project-save');
+  await visible('#project-error');
+  assert.deepEqual(creation,original);
+  await el('#project-name').fill('New project');
+  await el('#project-directory').fill('relative');
+  await click('#project-save');
+  await visible('#project-error');
+  assert.match(await el('#project-error').textContent(), /项目目录无效/);
+  assert.equal(await el('#project-directory').getAttribute('aria-invalid'),'true');
+  await el('#project-directory').fill('/fixture/Desktop/test');
+  assert.ok(await el('#project-error').isHidden());
+  assert.equal(await el('#project-directory').getAttribute('aria-invalid'),null);
+  await click('#project-close');
 
   await click('#new-project');
   for (const selector of ['#project-instructions','#project-memory','#project-goal','#project-review']) assert.ok(await el(selector).isHidden());
@@ -303,6 +391,40 @@ try {
     if (width === 390) assert.ok(await el('.project-thread summary span').evaluate(item=>
       Math.abs(item.clientHeight - 2 * parseFloat(getComputedStyle(item).lineHeight)) < 1));
   }
+  // Only offer task filters for a non-trivial set. They must survive refresh
+  // while the selected category is populated and clear when it is empty.
+  info.threads.push(...['Cu(100) · 训练集','吸附能','力误差','外推测试'].map((title,i)=>({
+    ...thread,id:randomUUID(),title,status:i ? 'completed' : 'running',pending_approval:false,
+  })));
+  await click('#project-refresh');
+  await visible('#project-thread-filters');
+  const filter=key=>'#project-thread-filters [data-filter="'+key+'"]';
+  const visibleThreads=()=>el('#project-threads .project-thread:visible').count();
+  assert.equal(await visibleThreads(),5);
+  await click(filter('attention')+' span');
+  assert.equal(await visibleThreads(),1);
+  assert.equal(await el('.project-thread:visible').getAttribute('data-thread-id'),thread.id);
+  await click(filter('active'));
+  assert.equal(await visibleThreads(),1);
+  await click('#project-refresh');
+  await visible(filter('active')+'[aria-pressed=true]');
+  await visible('#project-refresh:enabled');
+  assert.equal(await visibleThreads(),1);
+  for (const [width,language] of [[390,'en'],[768,'zh-CN'],[1440,'zh-CN']]) {
+    await page.setViewportSize({width,height:860});
+    await page.emulateMedia({colorScheme:'dark'});
+    await page.evaluate(async lang=>(await import('/assets/i18n.mjs')).setLanguage(lang),language);
+    await capture(page,'threads-'+width);
+    assert.ok(await el('#project-dialog').evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth+1));
+  }
+  info.threads[1].status='completed';
+  await click('#project-refresh');
+  await visible(filter('')+'[aria-pressed=true]');
+  assert.equal(await visibleThreads(),5);
+  info.threads.splice(1);
+  await click('#project-refresh');
+  await el('#project-thread-filters').waitFor({state:'hidden'});
+  assert.equal(await visibleThreads(),1);
   await click('#project-memory-edit');
   expired = true;
   await click('#project-memory-save');

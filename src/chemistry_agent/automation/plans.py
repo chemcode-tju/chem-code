@@ -92,7 +92,10 @@ class CalculationPlans:
         self.locks: dict[str, asyncio.Lock] = {}
         self.task: asyncio.Task | None = None
         self.summary_task: asyncio.Task | None = None
+        self.summarizing = False
         self.slurm_bridge: SlurmBridge | None = None
+        self.continuation_checks: set[tuple[str, str]] = set()
+        self.desktop_wake = None
         self.projected: set[tuple[str, str, int, bool]] = set()
         self.store = None
         self.agent = self.provider = None
@@ -915,6 +918,10 @@ class CalculationPlans:
                     before = (state["status"], self.step_status(state))
                     try:
                         if state.get("generic_job_id") and state["status"] == "running":
+                            hint = (session, state["generic_job_id"])
+                            if hint in self.continuation_checks:
+                                self.continuation_checks.discard(hint)
+                                state.pop("polled_at", None)
                             if self.slurm_bridge and state.get("polled_at"):
                                 await self.slurm_bridge.expedite_inspection(state)
                             await self.inspect_job(session, plan, node, state)
@@ -1062,6 +1069,8 @@ class CalculationPlans:
     async def watch(self) -> None:
         while True:
             for path in self.chat.root.glob("*/plans/*.json"):
+                if self.desktop_wake and not self.desktop_wake.allows(path.parent.parent.name):
+                    continue
                 try:
                     await self.tick_plan(str(UUID(path.parent.parent.name)), str(UUID(path.stem)))
                 except asyncio.CancelledError:
@@ -1080,15 +1089,22 @@ class CalculationPlans:
         if plan["status"] in {"stopped", "stopping"}:
             progress.finish_summary(item, "skipped", "方案已停止，跳过待处理解读。")
             return True
-        status, answer = await summarize_result(
-            self.provider, self.store, item["session_id"], item["evidence"]
-        )
+        self.summarizing = True
+        try:
+            status, answer = await summarize_result(
+                self.provider, self.store, item["session_id"], item["evidence"]
+            )
+        finally:
+            self.summarizing = False
         progress.finish_summary(item, status, answer)
         return True
 
     async def watch_summaries(self) -> None:
         while True:
             try:
+                if self.desktop_wake and self.desktop_wake.background:
+                    await asyncio.sleep(5)
+                    continue
                 if await self.interpret_next_step():
                     continue
             except Exception:

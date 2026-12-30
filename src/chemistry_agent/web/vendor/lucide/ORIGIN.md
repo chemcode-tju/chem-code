@@ -19,3 +19,8 @@ Research memory uses the pinned `brain` icon through `i-memory`, distinct from p
 Project navigation uses the pinned `folder-open` and `ellipsis-vertical` sources through `i-folder-open` and `i-more-vertical`; geometry is unchanged.
 
 The structure viewer toolbar uses the pinned `pin` source through `i-pin` (2026-12-26).
+
+On 2026-12-29 the desktop rail, chat actions, files, monitor, materials and terminal
+added symbols from the same pinned commit. The source SVGs remain unmodified in
+`icons/`. Consult `icons.json` for the precise mapping, including the left and right
+panel states and the separate branch, bookmark and file comparison actions.

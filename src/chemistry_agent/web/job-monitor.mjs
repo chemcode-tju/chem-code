@@ -2,6 +2,7 @@ import {escapeHtml as esc} from './core.mjs';
 import {t} from './i18n.mjs';
 import {duration,clockTime,monitorPreferences} from './monitor-preferences.mjs';
 import {fileIcon} from './file-actions.mjs';
+import {terminalURL} from './terminal-link.mjs';
 import {fileMessage, renderFilePreview, showSlowDirectoryRead} from './file-preview.mjs';
 import {createStructureBridge, getFileBlob, isDumpStructure, isStructureName, isStreamableStructure, topologyCandidates} from './structure-links.mjs';
 
@@ -68,24 +69,35 @@ export function initJobMonitor(currentSession) {
     else if (visible.length && visible.every(row=>row.error)) $('queue-count').textContent=t('未能读取队列');
     $('queue-errors').innerHTML = visible.filter(row => row.error).map(row =>
       `<p class="queue-message" role="status"><span data-no-i18n>${esc(row.name)}</span> · <span>${esc(row.error)}</span></p>`).join('');
-    const focus = preserveFocus ? document.activeElement.dataset.job : null;
+    const focus = preserveFocus ? document.activeElement.closest('.queue-job') : null;
+    const focusedKey = focus?.querySelector('[data-job]')?.dataset.job;
+    const focusedPath = focus?.querySelector('.queue-path');
+    const pathFocused = focusedPath && focusedPath === document.activeElement;
     const markup = visible.filter(row => !row.error).map(row => `
       <section class="queue-host">
+        <div class="queue-host-heading">
         <h2>${fileIcon('servers')}<span data-no-i18n>${esc(row.name)}</span> <small>${row.jobs.length}</small></h2>
         ${row.partitions?.length ? `<div class="queue-partitions" aria-label="服务器分区">${row.partitions.map(partition => `<span data-no-i18n>${esc(partition)}</span>`).join('')}</div>` : ''}
+        </div>
         ${row.partition_error ? `<p class="queue-message">${esc(row.partition_error)}</p>` : ''}
         ${row.jobs.length ? `<div class="queue-row queue-labels" aria-hidden="true"><span>作业</span><span>状态</span><span>分区</span><span class="queue-elapsed">运行时间</span></div>
         ${row.jobs.map(job => `<div class="queue-job"><button type="button" class="queue-row" data-job="${esc(key(job))}" aria-controls="queue-detail" aria-expanded="${selected && key(selected) === key(job) ? 'true' : 'false'}">
-          <span data-no-i18n title="${esc(job.name)}">${esc(job.name)}<small>#${esc(job.id)}</small></span>
+          <span class="queue-identity" data-no-i18n><span title="${esc(job.name)}">${esc(job.name)}</span><small>#${esc(job.id)}</small></span>
           <span class="queue-state" data-state="${esc(job.status)}" title="${esc(job.status)}">${esc(label(job))}</span>
           <span data-no-i18n class="queue-partition" title="${esc(job.partition)}">${esc(job.partition)}</span>
-          <span class="queue-elapsed">${esc(job.elapsed)}</span>
-        </button>${shortPath(job.directory,job.home) ? `<code class="queue-path" tabindex="0" aria-label="作业目录" title="${esc(job.directory)}">${esc(shortPath(job.directory,job.home))}</code>` : ''}</div>`).join('')}` : `<p class="queue-message">${history ? '最近 7 天暂无历史作业' : '队列中暂无作业'}</p>`}
+          <span class="queue-elapsed" data-no-i18n>${esc(job.elapsed === '' ? '—' : job.elapsed ?? '—')}</span>
+          ${fileIcon('chevron')}
+        </button>${shortPath(job.directory,job.home) ? `<code class="queue-path" tabindex="0" aria-label="作业目录" title="${esc(job.directory)}"><span data-no-i18n>${esc(shortPath(job.directory,job.home))}</span></code>` : ''}</div>`).join('')}` : `<p class="queue-message">${history ? '最近 7 天暂无历史作业' : '队列中暂无作业'}</p>`}
       </section>`).join('');
     if (jobList.dataset.markup !== markup) {
       jobList.innerHTML = markup;
       jobList.dataset.markup = markup;
-      if (focus) [...jobList.querySelectorAll('[data-job]')].find(button => button.dataset.job === focus)?.focus();
+      if (focusedKey) {
+        const button = [...jobList.querySelectorAll('[data-job]')].find(row => row.dataset.job === focusedKey);
+        const path = pathFocused && button?.parentElement.querySelector('.queue-path');
+        if (path) path.scrollLeft = focusedPath.scrollLeft;
+        (path || button || hostSelect).focus({preventScroll:true});
+      }
     }
   }
 
@@ -193,6 +205,35 @@ export function initJobMonitor(currentSession) {
     return [selected.directory, directory].filter(Boolean).join('/');
   }
 
+  const copyFolder = document.createElement('button');
+  copyFolder.type = 'button';
+  copyFolder.className = 'icon-button';
+  copyFolder.id = 'job-copy-path';
+  const copyStatus = document.createElement('span');
+  copyStatus.setAttribute('role','status');
+  copyStatus.className = 'sr-only';
+  $('job-refresh').before(copyFolder, copyStatus);
+  let copyTimer;
+  function copyFeedback(message = '', symbol = 'copy') {
+    clearTimeout(copyTimer);
+    copyFolder.title = message || t('复制路径');
+    copyFolder.setAttribute('aria-label', copyFolder.title);
+    copyFolder.innerHTML = fileIcon(symbol);
+    copyStatus.textContent = message;
+    if (message) copyTimer = setTimeout(() => copyFeedback(), 1800);
+  }
+  copyFolder.onclick = async () => {
+    const request = reading;
+    try {
+      await navigator.clipboard.writeText(folderPath());
+      if (request === reading) copyFeedback(t('已复制'), 'check');
+    } catch {
+      if (request !== reading) return;
+      window.getSelection()?.selectAllChildren($('job-path'));
+      copyFeedback(t('复制失败，请手动选择内容。'), 'alert');
+    }
+  };
+
   function sizeLabel(bytes) {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KiB`;
@@ -204,7 +245,12 @@ export function initJobMonitor(currentSession) {
     const request = ++reading;
     directory = path;
     closeViewer();
+    const terminal = $('job-terminal');
+    terminal.hidden = true;
+    terminal.removeAttribute('href');
     $('job-parent').hidden = !path;
+    copyFolder.hidden = !selected.directory?.startsWith('/');
+    copyFeedback();
     $('job-path').title = folderPath();
     $('job-path').textContent = shortPath(folderPath(), selected.home) || '目录不可用';
     folderEntries = [];
@@ -215,8 +261,12 @@ export function initJobMonitor(currentSession) {
     });
     try {
       const job=selected;
-      const {entries,next_offset} = await api(fileURL(job,'directory',path));
+      const {entries,next_offset,terminal_job} = await api(fileURL(job,'directory',path,{terminal:true}));
       if (request !== reading) return;
+      if (terminal_job) {
+        terminal.href = terminalURL({host:job.host,queue:terminal_job});
+        terminal.hidden = false;
+      }
       folderEntries = [];
       appendFiles(entries,next_offset,job,path,request);
       const name = autoPreview && defaultStructure(folderEntries);
@@ -474,6 +524,13 @@ export function initJobMonitor(currentSession) {
   }
   $('queue-active').onclick = () => switchView(false);
   $('queue-history').onclick = () => switchView(true);
+  for (const button of [$('queue-active'), $('queue-history')]) {
+    button.onkeydown = event => {
+      if (!['ArrowRight','ArrowLeft','Home','End'].includes(event.key)) return;
+      event.preventDefault();
+      switchView(event.key === 'End' || (event.key !== 'Home' && !history));
+    };
+  }
   document.addEventListener('visibilitychange', () => {
     if (visible && !history && !document.hidden && timing?.queue_seconds) void refresh();
     else schedule();

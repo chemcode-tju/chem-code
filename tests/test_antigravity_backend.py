@@ -173,6 +173,68 @@ def test_acp_platform_tools_continuity_and_settings(settings_factory, fake_acp):
     assert any(p.get("configId") == "mode" and p["value"] == "auto" for _, p in fake_acp.requests)
 
 
+def test_capacity_errors_never_publish_a_model_report(settings_factory, fake_acp, monkeypatch):
+    from uuid import uuid4
+
+    from chemistry_agent.backends.antigravity import capacity_failure
+
+    symptom = "UNAVAILABLE (code 503): No capacity available for model gemini-test on the server"
+    attempts = "".join(f"\n⚠ API error (attempt {n}): {symptom}\n" for n in range(1, 9))
+    final = (
+        "⚠ Our servers are experiencing high traffic right now, "
+        f"please try again in a minute. ({symptom})\n"
+    )
+    diagnostic = attempts + final
+    assert capacity_failure(diagnostic)
+    assert not capacity_failure(attempts + "E = -0.42 eV")
+    assert not capacity_failure("Quoted log\n" + diagnostic)
+    assert not capacity_failure(diagnostic + "\nSuccess")
+    assert not capacity_failure(attempts + final.replace("gemini-test", "other"))
+    original = fake_acp.request
+    prompts = []
+
+    async def respond(self, method, params, timeout=None):  # noqa: ASYNC109
+        if method != "session/prompt":
+            return await original(self, method, params, timeout)
+        prompts.append(params["sessionId"])
+        for chunk in (attempts, final):
+            await self.update(
+                {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {"type": "text", "text": chunk},
+                }
+            )
+        return {"stopReason": "end_turn"}
+
+    monkeypatch.setattr(fake_acp, "request", respond)
+    app = create_app(settings_factory(deepseek_api_key=""))
+    with TestClient(app, base_url="http://localhost", client=("127.0.0.1", 5000)) as client:
+        session = client.post("/sessions", json={}).json()["id"]
+        main = f"/api/agents/sessions/{session}"
+        client.put(
+            main, json={"backend": "antigravity", "model": "gemini-test", "permission": "user"}
+        ).raise_for_status()
+        side = f"/sessions/{session}/side-chat"
+        response = client.post(side, json={"id": str(uuid4()), "question": "解读结果"})
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "provider_capacity"
+        assert not client.get(side).json()["items"][0].get("answer")
+        request = {"session_id": session, "request_id": str(uuid4()), "message": "分析"}
+        client.post("/chat/requests", json=request).raise_for_status()
+
+        async def finish() -> None:
+            await asyncio.wait_for(asyncio.gather(*app.state.chat_queue.tasks), 5)
+
+        client.portal.call(finish)
+        receipt = client.get(f"/sessions/{session}/chat-requests").json()["requests"][0]
+        assert receipt["status"] == "uncertain"
+        assert "503" in receipt["error"] and "不会自动重发" in receipt["error"]
+        assert receipt["steps"] == [{"type": "provider_error", "text": diagnostic}]
+        assert client.get(main).json()["turn_state"] == "failed"
+        assert not client.get(f"/sessions/{session}").json()["messages"]
+        assert len(prompts) == 2
+
+
 @pytest.mark.asyncio
 async def test_acp_uncertain_delivery_does_not_replay(settings_factory, fake_acp, tmp_path):
     from chemistry_agent.agent import RunProgress

@@ -57,9 +57,12 @@ def test_workspace_preserves_attachments_structures_models_and_routes(settings_f
         assert 'id="research-shortcut"' not in html and 'id="research-new"' not in html
         assert 'id="research-entry"' in full_rail
         assert 'aria-keyshortcuts="Meta+k Control+k"' in full_rail
-        assert 'id="sidebar-collapse"' in sidebar_content
+        assert 'id="sidebar-toggle"' in full_rail
+        assert 'aria-controls="sidebar-content"' in full_rail
+        assert html.count('id="sidebar-toggle"') == 1
+        assert 'id="sidebar-collapse"' not in html and 'id="sidebar-expand"' not in html
         topbar = html.split('<header class="topbar">', 1)[1].split("</header>", 1)[0]
-        assert 'id="sidebar-expand"' in topbar and 'id="tools-toggle"' in topbar
+        assert 'id="sidebar-toggle"' not in topbar and 'id="tools-toggle"' in topbar
         assert '<main class="memory-page" id="memory-page"' in html
         assert client.get("/memory").text == html
         settings_sheet = client.get("/settings?embed=1").text

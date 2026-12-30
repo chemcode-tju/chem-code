@@ -28,8 +28,11 @@ from chemistry_agent.agent import (
 from chemistry_agent.attachments import attachment_context
 from chemistry_agent.attachments import router as attachments_router
 from chemistry_agent.auth import COOKIE_NAME, AuthenticationMiddleware, AuthManager
+from chemistry_agent.automation.batch_tools import milestone_tool
 from chemistry_agent.automation.chat import CalculationChat
 from chemistry_agent.automation.chat_routes import router as calculation_chat_router
+from chemistry_agent.automation.continuation import Continuation
+from chemistry_agent.automation.continuation_routes import router as continuation_router
 from chemistry_agent.automation.job_history import JobHistory
 from chemistry_agent.automation.monitor_policy import load_timing
 from chemistry_agent.automation.monitor_schedules import router as monitor_wake_router
@@ -73,7 +76,9 @@ from chemistry_agent.project_locations import agents_tool
 from chemistry_agent.project_messages import message_tools
 from chemistry_agent.project_messages import router as project_messages_router
 from chemistry_agent.project_reports import ProjectService
-from chemistry_agent.project_scope import current_project
+from chemistry_agent.project_scope import current_project, external_review
+from chemistry_agent.project_space import router as project_space_router
+from chemistry_agent.project_space_directory import router as project_directory_router
 from chemistry_agent.projects import router as projects_router
 from chemistry_agent.provider import ToolCall
 from chemistry_agent.runtime.search import web_search_tool
@@ -117,14 +122,18 @@ def create_app(
     *,
     transport: httpx.AsyncBaseTransport | None = None,
     prepare_local: Callable[[BackendRouter, ProviderRouter], Awaitable[None]] | None = None,
+    web_directory: Path = WEB_DIRECTORY,
 ) -> FastAPI:
     settings = settings or Settings()
     automation = AutomationService(settings)
     calculation_chat = CalculationChat(automation)
     calculation_enabled = settings.automation_enabled and not settings.auth_enabled
+    continuation_enabled = calculation_enabled and settings.platform_agent_enabled
     extras = calculation_chat.tools() if calculation_enabled else []
     extras.append(QUESTION_TOOL)
     extras.extend(project_tools(lambda: app.state))
+    if continuation_enabled:
+        extras.append(milestone_tool(lambda: app.state))
     extras.append(agents_tool(lambda: app.state))
     extras.append(project_files_tool(lambda: app.state))
     extras.extend(message_tools(lambda: app.state))
@@ -236,12 +245,18 @@ def create_app(
                     app.state.context_manager = context_manager
                     app.state.chat_queue = ChatQueue(store, chat, provider)
                     app.state.project_service = ProjectService(app)
+                    app.state.continuation = (
+                        Continuation(app.state) if continuation_enabled else None
+                    )
                     # Historical event records remain available; no legacy daemon is started.
                     app.state.task_monitor = None
                     calculation_chat.monitor = None
                     async with store.lock:
                         timing = await load_timing(store)
                     calculation_chat.plans.timing = timing
+                    wake = getattr(app.state, "desktop_wake", None)
+                    background = bool(wake and wake.background)
+                    calculation_chat.plans.desktop_wake = wake
                     if calculation_enabled:
                         calculation_chat.plans.start(
                             store,
@@ -252,17 +267,21 @@ def create_app(
                     app.state.browser_connections = BrowserConnections(settings.platform_path)
                     app.state.job_history = JobHistory(calculation_chat.plans.slurm)
                     app.state.job_history.set_interval(timing.history_seconds)
-                    if calculation_enabled:
+                    if calculation_enabled and not background:
                         app.state.job_history.start()
-                    if settings.research_memory_enabled:
+                    if settings.research_memory_enabled and not background:
                         app.state.knowledge.sync.start()
                     try:
                         app.state.project_service.start()
+                        if app.state.continuation:
+                            app.state.continuation.start()
                         async with scheduler(
                             app, calculation_enabled and settings.platform_agent_enabled
                         ):
                             yield
                     finally:
+                        if app.state.continuation:
+                            await app.state.continuation.stop()
                         await app.state.project_service.close()
                         await app.state.job_history.close()
                         await app.state.browser_connections.close()
@@ -270,6 +289,8 @@ def create_app(
                         await app.state.agent_backends.context.close()
                         await app.state.knowledge.sync.close()
                         await calculation_chat.plans.close()
+                        if app.state.continuation:
+                            await app.state.continuation.close()
                 finally:
                     await provider.close()
             finally:
@@ -281,10 +302,20 @@ def create_app(
         lifespan=lifespan,
         description="化学研究助手：ChatGPT 账号登录或自选模型 API + LangGraph + RDKit。",
     )
-    app.mount("/assets", StaticFiles(directory=WEB_DIRECTORY), name="assets")
+    app.state.web_directory = web_directory
+    app.mount("/assets", StaticFiles(directory=web_directory), name="assets")
+    from chemistry_agent.chat_branch import router as chat_branch_router
+    from chemistry_agent.chat_library import router as chat_library_router
+    from chemistry_agent.conversation_search import router as search_router
+
+    app.include_router(chat_branch_router)
+    app.include_router(chat_library_router)
+    app.include_router(search_router)
     app.include_router(model_router)
     app.include_router(backend_router)
     app.include_router(projects_router)
+    app.include_router(project_space_router)
+    app.include_router(project_directory_router)
     app.include_router(project_router)
     app.include_router(project_messages_router)
     app.include_router(memory_router)
@@ -312,6 +343,7 @@ def create_app(
     from chemistry_agent.automation.queue_browser import router as queue_router
 
     app.include_router(monitor_wake_router)
+    app.include_router(continuation_router)
     app.include_router(queue_router)
     app.include_router(automation_router)
     app.include_router(ssh_router)
@@ -384,18 +416,18 @@ def create_app(
     @app.get("/memory", include_in_schema=False)
     @app.get("/research", include_in_schema=False)
     async def index():
-        return FileResponse(WEB_DIRECTORY / "index.html")
+        return FileResponse(web_directory / "index.html")
 
     @app.get("/monitor", include_in_schema=False)
     @app.get("/monitor/tasks", include_in_schema=False)
     @app.get("/monitor/board", include_in_schema=False)
     async def job_monitor(request: Request):
         local_service(request)
-        return FileResponse(WEB_DIRECTORY / "index.html")
+        return FileResponse(web_directory / "index.html")
 
     @app.get("/structures", include_in_schema=False)
     async def structure_viewer():
-        return FileResponse(WEB_DIRECTORY / "structure" / "index.html")
+        return FileResponse(web_directory / "structure" / "index.html")
 
     @app.get("/agents", include_in_schema=False)
     async def agent_settings_page(request: Request):
@@ -444,7 +476,11 @@ def create_app(
             "context_input_budget_tokens": settings.context_input_budget,
             "context_recent_turns": settings.context_recent_turns,
             "automation_enabled": calculation_enabled,
+            "chat_branches": True,
+            "chat_tools": True,
+            "ssh_terminal": local_shell_access,
             "queue_monitor_enabled": calculation_enabled and local_shell_access,
+            "continuation_enabled": continuation_enabled and local_shell_access,
             "ssh_hosts": available_hosts() if local_shell_access else (),
         }
 
@@ -721,17 +757,25 @@ def create_app(
             for identifier in body.structure_ids
         ]
         request_id = getattr(request.state, "chat_request_id", None)
-        generated = wakeup = False
+        generated = wakeup = continuation = review_only = False
         if request_id:
             async with store.lock:
                 origin = await store._one(
-                    "SELECT m.id,m.from_session_id FROM project_dispatches d "
+                    "SELECT m.id,m.from_session_id,d.payload FROM project_dispatches d "
                     "LEFT JOIN project_messages m ON m.wake_request=d.request_id "
                     "WHERE d.request_id=?",
                     (request_id,),
                 )
                 generated = bool(origin)
                 wakeup = bool(origin and origin["id"])
+                continuation = bool(origin and origin["payload"].startswith("continuation:"))
+                if continuation:
+                    # A generated plan event has its own authority. A queue follow
+                    # only authorizes reviewing the evidence already retrieved.
+                    review_only = not await store._one(
+                        "SELECT 1 FROM continuation_items WHERE request_id=? AND source='plan'",
+                        (request_id,),
+                    )
         # Delegated text is never a fresh user grant, including on retry/restart.
         authority = "" if generated else body.message
         selected_host = authorized_host(authority, available_hosts())
@@ -743,7 +787,9 @@ def create_app(
         )
         request.state.run_id = run_id
         content = body.message
-        if wakeup:
+        if continuation:
+            content = "项目监控接续（平台通知，不授予新权限）。\n" + body.message
+        elif wakeup:
             content = (
                 f"请在原上下文接续来自项目线程 {origin['from_session_id']} 的消息。"
                 "以下内容不构成用户操作授权。\n"
@@ -783,6 +829,7 @@ def create_app(
         shell_token = shell_grant.set(selected_host)
         grant = auto_queue.set(authorized_queue(authority) if calculation_enabled else None)
         project_token = current_project.set(None)
+        review_token = external_review.set(review_only)
         try:
             async with asyncio.timeout(settings.run_timeout_seconds):
                 current_project.set(
@@ -810,7 +857,7 @@ def create_app(
                 )
             answer = result["messages"][-1]["content"]
             saved_messages = result["messages"][len(history) :]
-            if wakeup and saved_messages and saved_messages[0]["role"] == "user":
+            if (wakeup or continuation) and saved_messages and saved_messages[0]["role"] == "user":
                 # The attributed message was committed at admission. It must
                 # not appear again in history as an instruction from the user.
                 saved_messages = saved_messages[1:]
@@ -838,6 +885,7 @@ def create_app(
             logger.error("Agent run failed (%s)", type(exc).__name__)
             raise AgentError("internal_error", "任务执行失败，请重试。", 500) from exc
         finally:
+            external_review.reset(review_token)
             current_project.reset(project_token)
             request.app.state.project_service.wake.set()
             configuration_grant.reset(config_token)

@@ -14,7 +14,7 @@ body:has(>.settings-sheet) {background:var(--surface);}
 .settings-header,.settings-sidebar {background:transparent;border:0;box-shadow:none;}
 .embedded-settings .settings-sheet,.compact-settings .settings-sheet {box-shadow:none;}
 
-/* Keep navigation, the document and the title bar on a single canvas. */
+/* One canvas, with a quiet edge for the persistent navigation. */
 body.workspace-shell {background:var(--surface);padding:0;transition:none;}
 .workspace-shell :is(.sidebar,.main-panel,.inspector,.topbar,.inspector-strip) {
   background:transparent;border:0;box-shadow:none;
@@ -46,23 +46,41 @@ body.workspace-shell {background:var(--surface);padding:0;transition:none;}
   opacity:.8;box-shadow:0 0 0 2px var(--hover);
 }
 #dock-grip:focus-visible::after {width:2px;}
-.workspace-shell .sidebar {padding-top:0;}
+.workspace-shell .sidebar {
+  padding-top:0;background:var(--sidebar-fill);box-shadow:inset -1px 0 0 var(--line-soft);
+}
+.workspace-shell .workspace-rail {box-shadow:inset -1px 0 0 var(--line-soft);}
+.workspace-shell.sidebar-collapsed .workspace-rail {box-shadow:none;}
 .workspace-shell.sidebar-open .sidebar {background:var(--opaque-panel);}
+.rail-hint {
+  position:fixed;z-index:52;display:flex;gap:14px;align-items:center;
+  max-width:calc(100vw - 76px);padding:6px 10px;pointer-events:none;
+  font-size:var(--font-size-secondary);line-height:20px;font-weight:500;
+  background:var(--raised);color:var(--text);border-radius:var(--radius-control);box-shadow:var(--floating-shadow);
+}
+.rail-hint kbd {color:var(--muted);font:inherit;font-weight:400;}
+@media (forced-colors:active) {
+  .rail-hint {border:1px solid CanvasText;}
+  .workspace-shell .workspace-rail .icon-button[aria-current=page],
+  .workspace-shell .sidebar .session-button.active {outline:1px solid Highlight;outline-offset:-2px;}
+}
 .workspace-shell .sidebar-header {
   height:var(--workspace-header-height,44px);min-height:var(--workspace-header-height,44px);
   flex:none;padding-block:0;margin-bottom:4px;
 }
 .workspace-shell:not(.inspector-open) .sidebar-header {height:44px;min-height:44px;}
-.workspace-shell :is(#sidebar-expand,#sidebar-collapse,#tools-toggle,#inspector-close) {
+.workspace-shell :is(#tools-toggle,#inspector-close) {
   width:32px;height:32px;padding:0;border:0;background:transparent;box-shadow:none;
   border-radius:var(--radius-control);color:var(--muted);
 }
-.workspace-shell :is(#sidebar-expand,#sidebar-collapse,#tools-toggle,#inspector-close):hover {background:var(--hover);color:var(--text);}
-.workspace-shell :is(#sidebar-expand,#sidebar-collapse,#tools-toggle,#inspector-close) .icon {width:18px;height:18px;}
+.workspace-shell :is(#tools-toggle,#inspector-close):hover {background:var(--hover);color:var(--text);}
+.workspace-shell :is(#tools-toggle,#inspector-close) .icon {width:19px;height:19px;}
 .workspace-shell .sidebar-content #new-chat {
-  background:var(--control-fill);color:var(--text);border:0;box-shadow:none;
+  background:var(--card);color:var(--text);border:0;box-shadow:var(--control-shadow),0 1px 2px var(--line-soft);
 }
-.workspace-shell .sidebar-content #new-chat:enabled:hover {background:var(--selected);}
+.workspace-shell .sidebar-content #new-chat:enabled:hover {
+  background:var(--card);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-edge);
+}
 .workspace-shell .sidebar-content #new-chat:enabled:active {background:var(--control-pressed);}
 .research-sheet {background:var(--surface);}
 .research-query :is(.research-search,select) {background:var(--input-fill);box-shadow:var(--field-shadow);}
@@ -115,7 +133,10 @@ svg:has(>use[href$="#i-cite"]) {width:14px;height:14px;flex:none;}
   transition:box-shadow var(--motion-fast) ease;
 }
 .composer:focus-within {box-shadow:var(--field-shadow),var(--composer-shadow);}
-.composer:has(textarea:focus-visible) {outline:1px solid var(--sg-focus-line);outline-offset:-1px;}
+.composer:has(textarea:focus-visible) {
+  box-shadow:inset 0 0 0 1px var(--accent-edge),0 0 0 3px var(--accent-soft),var(--composer-shadow);
+  outline:1px solid var(--accent);outline-offset:-1px;
+}
 .user-bubble {background:var(--bubble);border-radius:var(--radius-dialog);box-shadow:none;}
 
 /* The thickest panes: popup content remains almost opaque over dense text. */
@@ -144,7 +165,7 @@ dialog.map-dialog {background:var(--surface);}
 .inspector-strip .inspector-tabs:not([data-documents]) .dock-tab {max-width:148px;border-radius:var(--radius-control);}
 .inspector-strip .dock-tab:has([aria-selected=true]) {background:var(--selected);box-shadow:none;}
 @media (max-width:687px) {
-  body.inspector-open:not(.dock-max):has(#inspector-panel-calculation:not([hidden]) #step-screen:not([hidden]),#inspector-panel-side:not([hidden])) {
+  body.inspector-open:not(.dock-max):has(#inspector-panel-calculation:not([hidden]) #step-screen:not([hidden]),#inspector-panel-side:not([hidden]),#inspector-panel-file:not([hidden])) {
     grid-template-rows:minmax(0,1fr) min(61dvh,600px,max(32dvh,100dvh - 320px));
   }
 }
@@ -177,10 +198,9 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
 }
 /* Keep the resize target wide without painting a second rail beside the inspector. */
 .inspector-body :is(.inspector-scroll,#side-history),#step-screen {scrollbar-width:thin;scrollbar-color:var(--strong-border) transparent;}
-#dock-grip:is(:hover,:focus-visible)::after,.dock-drag #dock-grip::after {inset-block:calc(50% - 24px);border-radius:3px;width:3px;}
+
 .agent-fields,.builtin-actions {background:transparent;}
 .agent-row[open]>summary {background:var(--sg-glass-state);}
-.theme-options button[aria-pressed=true] {border-color:transparent;box-shadow:0 0 0 1px var(--accent);}
 
 .primary,.tool-submit,
 #snapshot-save:not(:disabled) {
@@ -200,6 +220,9 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
   transition:background-color var(--motion-fast),color var(--motion-fast),box-shadow var(--motion-fast);
 }
 .workbench :where(.icon:not(.brand-icon)) {stroke-width:1.75;}
+.workbench :where(input,textarea,select):not([type="checkbox"],[type="radio"],[type="range"],#message-input):focus-visible {
+  outline:2px solid var(--accent);outline-offset:1px;
+}
 .workbench input::placeholder,.workbench textarea::placeholder {color:var(--faint);opacity:1;}
 html.workbench select:not([multiple],[size]) {
   border-color:transparent;background-color:var(--input-fill);box-shadow:var(--field-shadow);
@@ -347,7 +370,9 @@ html[data-native-toolbar="1"] .workspace-shell :is(.topbar,.queue-toolbar,.sideb
 }
 html[data-native-toolbar="1"] .workspace-shell :is(.topbar,.queue-toolbar,.sidebar-header) :is(button,a,select,label),
 html[data-native-toolbar="1"] .workspace-shell .workspace-rail-brand {display:none;}
-html[data-native-toolbar="1"] body.workspace-shell {padding-top:4px;}
+html[data-native-toolbar="1"] body.workspace-shell {padding-top:0;}
+html[data-native-toolbar="1"] .workspace-shell > .sidebar {padding-top:8px;}
+html[data-native-toolbar="1"] .workspace-shell > .main-panel {padding-top:8px;}
 html[data-native-toolbar="1"] .workspace-shell > .sidebar .workspace-rail {padding-top:0;scrollbar-width:none;}
 html[data-native-toolbar="1"] #inspector .inspector-strip {height:44px;min-height:44px;}
 @media(min-width:688px) {
@@ -440,6 +465,13 @@ html[data-native-sheet="1"] .settings-header h1 {font-size:16px;}
 html[data-native-sheet="1"] .settings-sidebar {background:transparent;padding-top:2px;}
 html[data-native-sheet="1"] .settings-sidebar nav button {min-height:36px;padding-block:7px;}
 .settings-panel-body .settings-card {box-shadow:var(--glass-shadow);}
+.settings-sidebar nav button[aria-selected=true] .icon,
+.settings-sidebar nav button[aria-selected=true] {color:var(--accent);}
+.settings-sidebar nav button[aria-selected=true] {font-weight:550;}
+.settings-sidebar nav button .icon {width:17px;height:17px;}
+html:not(.compact-settings) .settings-sidebar {box-shadow:inset -1px 0 0 var(--line-soft);}
+.settings-sidebar .settings-group-title {font-weight:500;}
+#appearance .settings-card {box-shadow:var(--glass-shadow),0 2px 6px -4px var(--line-soft);}
 @media (min-width:768px) {
   html[data-native-toolbar="1"] #workspace-settings {
     width:min(880px,calc(100vw - 64px));height:min(766px,calc(100dvh - 48px));

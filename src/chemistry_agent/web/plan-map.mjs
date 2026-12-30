@@ -25,9 +25,17 @@ export function planMap(layers, key, attribute, title = '', controls = '', showA
     </button>${taskAgentBar(n)}<button type="button" data-reset-card aria-label="恢复这张卡片原位" hidden>${icon('reset')}<span>归位</span></button><button type="button" data-branch="${esc(n.id)}" tabindex="-1" hidden></button></div>`;
   }).join('');
   return `<div class="plan-map" data-map="${esc(key)}"><div class="map-board" role="region" aria-label="方案画布">
-    <div class="map-tools"><div class="plan-view-switch" role="group" aria-label="方案视图"><button type="button" data-plan-view="kanban" aria-pressed="false">看板</button><button type="button" data-plan-view="canvas" aria-pressed="true">画布</button>${showAttention ? '<button type="button" data-plan-view="attention" aria-pressed="false">待处理 <span data-attention-count></span></button>' : ''}</div><div class="map-identity"><span data-map-count title="已展开 / 总步骤"></span></div>${controls}<div class="map-actions">
-      ${tool('data-command="options" aria-expanded="false"','画布选项',icon('more-vertical'))}
-    </div></div>
+    <div class="map-tools">
+      <div class="plan-view-switch" role="group" aria-label="方案视图">
+        <button type="button" data-plan-view="kanban" aria-pressed="false" title="看板" aria-label="看板">${icon('kanban')}<span>看板</span></button>
+        <button type="button" data-plan-view="canvas" aria-pressed="true" title="画布" aria-label="画布">${icon('map')}<span>画布</span></button>
+        ${showAttention ? `<button type="button" data-plan-view="attention" aria-pressed="false" title="待处理">${icon('alert')}<span>待处理</span><span data-attention-count></span></button>` : ''}
+      </div>
+      <div class="map-identity"><span data-map-count title="已展开 / 总步骤"></span></div>${controls}
+      <div class="map-actions">
+        ${tool('data-command="options" aria-expanded="false"','画布选项',icon('more-vertical'))}
+      </div>
+    </div>
     <div class="map-pop" data-pop="options" hidden>
       <label data-board-option><input type="checkbox" data-board-rows> 上下两行</label>
       <button type="button" class="map-direction" data-command="direction" title="切换布局方向">从上到下 ↓</button>
@@ -58,12 +66,21 @@ function mount(map, previous) {
   const saved=previousView.layoutVersion===6?previousView:{};
   const board=$('.map-board'), view=$('.map-window'), world=$('.map-world'), size=$('.map-size'), svg=$('.map-edges');
   const kanban=$('.plan-kanban');
+  // Each column scrolls independently. Keep its position across refreshes and detail visits.
+  const lanes=[...kanban.querySelectorAll('[data-column]')];
+  const laneOffsets={...saved.laneOffsets};
+  const laneList=lane=>lane.querySelector('ul');
   const attention=$('[data-plan-attention]');
   let viewMode=attention && saved.viewMode==='attention'?'attention':saved.viewMode==='canvas'?'canvas':'kanban';
   let boardRows=saved.boardRows!==false;
   kanban.dataset.rows=boardRows?'two':'one';
   $('[data-board-rows]').checked=boardRows;
-  $('[data-board-rows]').onchange=event=>{boardRows=event.target.checked;kanban.dataset.rows=boardRows?'two':'one';persist();save();};
+  $('[data-board-rows]').onchange=event=>{
+    boardRows=event.target.checked;
+    kanban.dataset.rows=boardRows?'two':'one';
+    if(boardRows) for(const lane of lanes) laneList(lane).scrollTop=laneOffsets[lane.dataset.column] || 0;
+    persist();save();
+  };
   let canvasCamera={left:saved.left,top:saved.top};
   let boardScroll={left:saved.boardLeft || 0,top:saved.boardTop || 0};
   const grip=$('.map-grip');
@@ -91,15 +108,20 @@ function mount(map, previous) {
     $('[data-all]').checked=all; $('[data-aux-option]').hidden=onlyAux || nodes.every(n=>!n.auxiliary);
   }
   function snapshot() {
+    if(boardRows && !kanban.hidden && kanban.getClientRects().length) {
+      for(const lane of lanes) if(!lane.hidden) laneOffsets[lane.dataset.column]=laneList(lane).scrollTop;
+    }
     modes[all]={folds:[...folds],moves:[...moves]};
     const focused=board.contains(document.activeElement);
     return {layoutVersion:6,modes,all,active:interacted?active:null,scale,height,showNav,allArrows,direction,boardRows,
       ...(viewMode==='canvas'?camera():canvasCamera),viewMode,
       boardLeft:viewMode==='kanban'?kanban.scrollLeft:boardScroll.left,
-      boardTop:viewMode==='kanban'?kanban.scrollTop:boardScroll.top,focused};
+      boardTop:viewMode==='kanban'?kanban.scrollTop:boardScroll.top,
+      laneOffsets:{...laneOffsets},focused,
+      focusNode:document.activeElement?.closest('.kanban-card')?.closest('[data-board-node]')?.dataset.boardNode};
   }
   function persist() {
-    try {const {focused,...state}=snapshot();sessionStorage.setItem(storageKey,JSON.stringify(state));} catch { /* Optional. */ }
+    try {const {focused,focusNode,...state}=snapshot();sessionStorage.setItem(storageKey,JSON.stringify(state));} catch { /* Optional. */ }
   }
   function save() {
     if (!board.getClientRects().length) return;
@@ -176,7 +198,7 @@ function mount(map, previous) {
         n.toggle.setAttribute('aria-expanded',String(!folded));
         const label=(folded?t('展开分支'):t('收起分支'))+' · '+n.title+' ('+children.length+')';
         n.toggle.setAttribute('aria-label',label);n.toggle.title=label;
-        n.toggle.textContent=(folded?'+':'−')+' '+children.length;
+        n.toggle.innerHTML=icon('chevron')+'<span>'+children.length+'</span>';
       }
       for (const source of vertex.parents) if(layout.points.has(source) && !folds.has(source)) paths.push({source,target:n.id,secondary:source!==vertex.primary});
     }
@@ -193,7 +215,7 @@ function mount(map, previous) {
   }
   function updateKanban() {
     let total=0;
-    for(const column of kanban.querySelectorAll('[data-column]')) {
+    for(const column of lanes) {
       let count=0;
       for(const row of column.querySelectorAll('[data-board-node]')) {
         const node=graph.byId.get(row.dataset.boardNode);
@@ -204,7 +226,7 @@ function mount(map, previous) {
       column.hidden=!count && ['ended','other'].includes(column.dataset.column);
       total+=count;
     }
-    kanban.style.setProperty('--board-columns',Math.ceil([...kanban.querySelectorAll('.kanban-column')].filter(column=>!column.hidden).length/2));
+    kanban.style.setProperty('--board-columns',Math.ceil(lanes.filter(column=>!column.hidden).length/2));
     if(viewMode==='kanban') $('[data-map-count]').textContent=t(total+' 步');
     $('[data-command="options"]').hidden=viewMode==='attention';
   }
@@ -223,7 +245,7 @@ function mount(map, previous) {
     // The auxiliary-step filter is shared; geometry controls belong to the canvas.
     for(const control of board.querySelectorAll('[data-pop="options"] > :not([data-aux-option]):not([data-board-option])')) control.hidden=mode!=='canvas';
     $('[data-board-option]').hidden=mode!=='kanban';
-    const options=$('[data-command="options"]'),optionsLabel=mode==='kanban'?'看板选项':'画布选项';
+    const options=$('[data-command="options"]'),optionsLabel=t(mode==='kanban'?'看板选项':'画布选项');
     options.title=optionsLabel;options.setAttribute('aria-label',optionsLabel);
     draw();
     if(mode==='canvas') {
@@ -322,6 +344,9 @@ function mount(map, previous) {
   view.addEventListener('focusin',e=>{const node=e.target.closest('[data-vertex]');if(node) choose(node.dataset.vertex);});
   view.onscroll=()=>{view.style.setProperty('--lane-inset',(camera().left/scale+12)+'px');nav.position();save();};
   kanban.onscroll=save;
+  for(const lane of lanes) laneList(lane).onscroll=()=>{
+    if(!kanban.hidden && boardRows) save();
+  };
   board.onfocusout=e=>{if(e.relatedTarget && !board.contains(e.relatedTarget)) closePop();};
   board.onpointerdown=e=>{if(pop && !e.target.closest('[data-pop],[data-command="'+pop+'"]')) closePop();};
   function navigate(key) {
@@ -342,7 +367,20 @@ function mount(map, previous) {
     if(event.key==='Escape' && pop) {event.preventDefault();event.stopPropagation();closePop(true);return;}
     if(pop || event.target.matches('input,select,textarea,[role="separator"]') || event.metaKey || event.altKey || event.ctrlKey) return;
     const key=event.key.toLowerCase();
-    if(key==='r' && view.contains(event.target)) resetCard(event.target.closest('[data-vertex]')?.dataset.vertex || active);
+    const viewButton=event.target.closest('[data-plan-view]');
+    if(viewButton && ['arrowleft','arrowright','home','end'].includes(key)) {
+      const buttons=[...board.querySelectorAll('[data-plan-view]')];
+      const index=buttons.indexOf(viewButton);
+      const next=key==='home'?0:key==='end'?buttons.length-1:(index+(key==='arrowright'?1:-1)+buttons.length)%buttons.length;
+      buttons[next].focus();
+      buttons[next].click();
+    } else if(kanban.contains(event.target) && event.target.matches('.kanban-card') && ['arrowup','arrowdown','home','end'].includes(key)) {
+      const list=event.target.closest('ul');
+      const cards=[...list.querySelectorAll('li:not([hidden]) .kanban-card')];
+      const index=cards.indexOf(event.target);
+      const next=key==='home'?0:key==='end'?cards.length-1:index+(key==='arrowdown'?1:-1);
+      cards[bound(next,0,cards.length-1)].focus();
+    } else if(key==='r' && view.contains(event.target)) resetCard(event.target.closest('[data-vertex]')?.dataset.vertex || active);
     else if(key==='0' && viewMode==='canvas') command('fit');
     else if(view.contains(event.target) && key.startsWith('arrow')) navigate(event.key);
     else if(event.target===view && key==='enter' && active) byId.get(active).button.click();
@@ -375,7 +413,15 @@ function mount(map, previous) {
   initMode();active=saved.active;interacted=Boolean(active);draw();resize(height);
   function restore(s) {
     if(!s || !map.getClientRects().length) return;
-    if(viewMode==='kanban') {kanban.scrollLeft=s.boardLeft || 0;kanban.scrollTop=s.boardTop || 0;return;}
+    if(viewMode==='kanban') {
+      kanban.scrollLeft=s.boardLeft || 0;kanban.scrollTop=s.boardTop || 0;
+      if(boardRows) for(const lane of lanes) laneList(lane).scrollTop=s.laneOffsets?.[lane.dataset.column] || 0;
+      if(s.focused && s.focusNode) {
+        const card=kanban.querySelector('[data-board-node="'+CSS.escape(s.focusNode)+'"] .kanban-card');
+        if(card?.getClientRects().length) card.focus({preventScroll:true});
+      }
+      return;
+    }
     if(viewMode!=='canvas') return;
     if(s.active && layout.points.has(s.active)) choose(s.active,s.focused);
     const first=layout.points.get(active) || layout.points.values().next().value;

@@ -6,7 +6,7 @@
   background:var(--surface);
   scrollbar-gutter:stable;
 }
-.job-board-sheet { max-width:1248px; margin-inline:auto; padding:20px 24px 24px; }
+.job-board-sheet { max-width:1248px; margin-inline:auto; padding:20px 24px 24px; font-variant-numeric:tabular-nums; }
 .job-board-meta {
   display:flex;
   flex-wrap:wrap;
@@ -16,24 +16,31 @@
   color:var(--muted);
   font-size:var(--font-size-secondary);
 }
-#job-board-range { flex:none; max-width:100%; min-height:34px; }
+#job-board-range { flex:none; max-width:100%; min-height:var(--button-size); font-size:var(--font-size-ui); }
+#job-board-message:empty { display:none; }
 #job-board-freshness { margin-inline-start:auto; }
 .job-board-grid {
   display:grid;
-  grid-template-columns:minmax(0,3fr) minmax(0,2fr);
-  gap:16px;
+  grid-template-columns:minmax(0,5fr) minmax(0,6fr);
+  gap:20px 36px;
   font-variant-numeric:tabular-nums;
 }
-.job-board-card {
+#job-board-grid .job-board-card {
   min-width:0;
-  padding:16px;
-  border:1px solid var(--border);
-  border-radius:var(--radius-panel);
-  background:var(--card);
+  padding-top:16px;
+  border-top:1px solid var(--border);
+  box-shadow:none;
+  background:transparent;
 }
 .job-board-card-wide { grid-column:1/-1; }
 .job-board-card h2 { margin:0 0 12px; font-size:16px; font-weight:600; }
-.job-board-card h3 { margin:0; font-size:var(--font-size-ui); font-weight:600; }
+.job-board-card h3 { margin:0; font-size:var(--font-size-ui); font-weight:500; color:var(--muted); }
+.job-board-card:has(.job-board-calendar-head) {
+  display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:baseline; gap:0 20px;
+}
+#job-board-calendar:has(.job-board-calendar-head) { display:contents; }
+#job-board-calendar > div:last-child { grid-column:1/-1; min-width:0; }
+.job-board-calendar-head strong,.job-board-summary strong { font-size:var(--font-size-ui); font-weight:500; }
 .job-board-note,.job-board-reading { margin:8px 0 0; color:var(--muted); font-size:var(--font-size-secondary); }
 .job-board-calendar-head {
   display:flex;
@@ -41,7 +48,7 @@
   flex-wrap:wrap;
   justify-content:space-between;
   gap:4px 8px;
-  margin-bottom:12px;
+  margin-bottom:8px;
 }
 .job-board-calendar-head span,.job-board-summary span {
   color:var(--muted);
@@ -52,24 +59,29 @@
   display:grid;
   grid-template-columns:32px repeat(var(--weeks), var(--day-size));
   grid-template-rows:18px repeat(7, var(--day-size));
-  width:max-content;
+  width:100%;
   max-width:100%;
-  gap:3px;
-  padding:3px;
-  margin-inline-start:-3px;
+  gap:3px clamp(3px,calc((100% - 38px) / var(--weeks) - var(--day-size)),6px);
+  padding:3px 0;
   overflow-x:auto;
+  scroll-padding-inline:40px 4px;
+  isolation:isolate;
   scrollbar-width:thin;
 }
 .job-board-month,.job-board-weekday { font-size:12px; color:var(--muted); white-space:nowrap; }
 .job-board-month { grid-row:1; justify-self:start; }
 .job-board-month.is-last { justify-self:end; }
+[data-board-chart="calendar"] .job-board-plot::before {
+  content:""; position:sticky; inset-inline-start:0; z-index:1;
+  grid-column:1; grid-row:1/-1; background:var(--surface);
+}
 .job-board-weekday {
   grid-column:1;
   align-self:center;
   position:sticky;
   z-index:1;
   inset-inline-start:0;
-  background:var(--card);
+  background:var(--surface);
 }
 .job-board-plot button {
   min-width:0;
@@ -82,7 +94,7 @@
 [data-board-chart="calendar"] button,.job-board-scale i {
   --heat-base:color-mix(in srgb,var(--text) 7%,var(--card));
   border-radius:3px;
-  background:color-mix(in srgb,var(--accent) var(--strength),var(--heat-base));
+  background:color-mix(in srgb,var(--plot-accent,var(--accent)) var(--strength),var(--heat-base));
 }
 [data-board-chart="calendar"] button[data-history-missing],.job-board-scale i.is-unavailable {
   border:1px dashed var(--muted);
@@ -96,7 +108,7 @@
   outline:1px solid var(--text);
   outline-offset:-1px;
 }
-[data-board-chart="calendar"] button:focus-visible { outline-offset:1px; }
+[data-board-chart="calendar"] button:focus-visible { outline:2px solid var(--text); outline-offset:-2px; }
 .job-board-chart-footer { display:flex; align-items:baseline; flex-wrap:wrap; gap:0 12px; }
 .job-board-scale {
   display:flex;
@@ -107,24 +119,28 @@
   color:var(--muted);
 }
 .job-board-scale i { width:12px; height:12px; }
-.job-board-summary { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px; min-height:32px; margin:0 0 8px; }
-.job-board-usage-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-bottom:8px; }
+.job-board-summary { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px; margin:0 0 12px; }
+.job-board-usage-metrics { display:flex; align-items:stretch; gap:24px; border-bottom:1px solid var(--line-soft,var(--border)); margin-bottom:12px; }
 .job-board-usage-metrics button {
   display:flex;
-  flex-direction:column;
-  align-items:flex-start;
-  gap:2px;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:2px 8px;
   min-height:44px;
-  padding:6px 8px;
+  padding:6px 4px 8px;
+  margin-bottom:-1px;
+  border-radius:0;
   border:0;
+  border-bottom:2px solid transparent;
   background:transparent;
   box-shadow:none;
   color:var(--muted);
   font-size:var(--font-size-secondary);
+  font-variant-numeric:tabular-nums;
 }
-.job-board-usage-metrics button:is(:hover,[aria-pressed="true"]):enabled { background:var(--selected); }
-.job-board-usage-metrics button[aria-pressed="true"] { box-shadow:var(--state-shadow); }
-.job-board-usage-metrics strong { color:var(--text); font-size:24px; line-height:1.2; font-weight:600; }
+.job-board-usage-metrics button:hover:enabled { background:var(--hover); color:var(--text); }
+.job-board-usage-metrics button[aria-pressed="true"] { border-bottom-color:var(--accent); color:var(--text); }
+.job-board-usage-metrics strong { color:var(--text); font-size:22px; line-height:1.2; font-weight:600; overflow-wrap:anywhere; }
 .job-board-usage-metrics button:disabled strong { color:var(--muted); }
 .job-board-gpu-detail {
   margin-top:12px;
@@ -132,20 +148,21 @@
   border-top:1px solid var(--border);
 }
 .job-board-gpu-table { overflow-x:auto; }
-.job-board-gpu-table table { width:100%; border-collapse:collapse; font-size:var(--font-size-secondary); }
+.job-board-gpu-table table { width:100%; border-collapse:collapse; font-size:var(--font-size-ui); }
 .job-board-gpu-table :is(th,td) { padding:6px 4px; vertical-align:top; text-align:right; white-space:nowrap; }
 .job-board-gpu-table :is(th,td):first-child { padding-inline-start:0; text-align:left; }
 .job-board-gpu-table :is(th,td):last-child { padding-inline-end:0; }
-.job-board-gpu-table thead th { color:var(--muted); font-size:12px; font-weight:400; }
+.job-board-gpu-table thead th { color:var(--muted); font-size:var(--font-size-secondary); font-weight:400; }
 .job-board-gpu-table tbody th { font-weight:500; }
 .job-board-gpu-table tbody tr { border-top:1px solid var(--border); }
-.job-board-gpu-table small { display:block; color:var(--muted); font-size:12px; font-weight:400; }
+.job-board-gpu-table small { display:block; color:var(--muted); font-size:var(--font-size-secondary); font-weight:400; }
 [data-board-chart]:not([data-board-chart="calendar"]) .job-board-plot {
   display:flex;
   align-items:stretch;
-  height:80px;
+  height:96px;
   border-bottom:1px solid var(--border);
 }
+#job-board-hours .job-board-plot { height:126px; }
 [data-board-chart]:not([data-board-chart="calendar"]) button {
   display:flex;
   align-items:flex-end;
@@ -159,17 +176,21 @@
   max-width:48px;
   height:var(--bar-size);
   border-radius:3px 3px 0 0;
-  background:color-mix(in srgb,var(--accent) 54%,var(--card));
+  background:color-mix(in srgb,var(--plot-accent,var(--accent)) 54%,var(--card));
 }
 .job-board-bar.is-partial { border-bottom:2px dotted var(--muted); }
-.job-board-plot button:is(:hover,[aria-pressed="true"]) .job-board-bar { background:var(--accent); }
+.job-board-plot button:is(:hover,[aria-pressed="true"]) .job-board-bar { background:var(--plot-accent,var(--accent)); }
 .job-board-axis { display:flex; justify-content:space-between; margin-top:3px; color:var(--muted); font-size:12px; }
-[data-board-chart="usage"] .job-board-axis span { flex:1; text-align:center; white-space:nowrap; }
+[data-board-chart="usage"] .job-board-axis span {
+  flex:1; min-width:0; display:flex; justify-content:center; white-space:nowrap;
+}
+[data-board-chart="usage"] .job-board-axis span:first-child:not(:only-child) { justify-content:start; }
+[data-board-chart="usage"] .job-board-axis span:last-child:not(:only-child) { justify-content:end; }
 .job-board-live-metrics {
   display:flex;
   flex-wrap:wrap;
-  gap:8px 24px;
-  margin:5px 0 12px;
+  gap:8px clamp(24px,5vw,72px);
+  margin:6px 0 16px;
 }
 .job-board-live-metrics div { display:flex; flex-direction:column-reverse; }
 .job-board-live-metrics dd { margin:0; font-size:24px; font-weight:600; line-height:1.2; }
@@ -181,7 +202,7 @@
   justify-content:space-between;
   gap:4px 8px;
   padding-top:8px;
-  border-top:1px solid var(--border);
+  border-top:1px solid var(--line-soft,var(--border));
 }
 .job-board-status-list { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 12px; margin:6px 0 0; }
 .job-board-status-list div { display:grid; grid-template-columns:subgrid; grid-column:1/-1; align-items:center; }
@@ -193,10 +214,22 @@
 @media (max-width:720px) {
   .job-board-sheet { padding:16px; }
   .job-board-grid { grid-template-columns:minmax(0,1fr); }
+  .job-board-usage-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .job-board-usage-metrics button { align-items:flex-start; flex-direction:column; }
+  .job-board-usage-metrics strong { font-size:20px; }
+  .job-board-live-metrics { justify-content:space-between; }
 }
 @media (max-width:490px) {
-  .job-board-sheet,.job-board-card { padding:12px; }
+  .job-board-sheet { padding:12px; }
+  #job-board-page .job-board-meta { gap:6px 12px; margin-bottom:12px; }
+  #job-board-freshness { margin-inline-start:0; }
+  .job-board-card:has(.job-board-calendar-head) { display:block; }
+  .job-board-card h2 { margin-bottom:8px; }
+  .job-board-usage-metrics strong { font-size:18px; }
   .job-board .queue-controls select { max-width:130px; }
+  [data-board-chart="usage"] .job-board-axis span:nth-child(even of :not(:empty)):not(:last-child) {
+    visibility:hidden;
+  }
 }
 @media (pointer:coarse) {
   .job-board .queue-controls :is(button,select),#job-board-range { min-height:44px; }

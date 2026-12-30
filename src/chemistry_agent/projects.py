@@ -13,6 +13,7 @@ from chemistry_agent.project_records import (
     changed,
     initialize,
     initialize_lead,
+    material_revision,
     overview,
     require_idle,
     thread_rows,
@@ -277,7 +278,8 @@ async def rename_project(project_id: UUID, body: ProjectName, request: Request) 
 
 @router.delete("/{project_id}", status_code=204)
 async def delete_project(
-    project_id: UUID, request: Request, revision: int = Query(default=0, ge=0)
+    project_id: UUID, request: Request, revision: int = Query(default=0, ge=0),
+    materials: int = Query(default=0, ge=0),
 ) -> None:
     from chemistry_agent.project_messages import deliver_messages
 
@@ -289,6 +291,8 @@ async def delete_project(
         # a newly enabled lead or a subsequent change to project memory.
         if revision != (lead["revision"] if lead else 0):
             raise changed()
+        if materials != await material_revision(store, key):
+            raise AgentError("space_changed", "资料空间已更新，请刷新项目后再操作。",409)
         await require_idle(store, key)
         if lead:
             # Preserve already accepted events in the surviving conversations

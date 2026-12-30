@@ -3,6 +3,7 @@
 import asyncio
 from contextlib import suppress
 
+from chemistry_agent.backends.antigravity import capacity_failure
 from chemistry_agent.backends.service import BackendSettings
 from chemistry_agent.errors import AgentError
 from chemistry_agent.hosting.native import native_scope, workspace
@@ -13,7 +14,8 @@ SIDE_PROMPT = (
 
 
 async def native_side_answer(
-    backends, backend: str, config: BackendSettings, side_id: str, content: str
+    backends, backend: str, config: BackendSettings, side_id: str, content: str,
+    *, instructions: str = SIDE_PROMPT,
 ) -> str:
     adapter = backends.adapters[backend]
     executable = adapter.executable(config)
@@ -25,14 +27,16 @@ async def native_side_answer(
         if isolated.host_id == "local":
             await asyncio.to_thread(directory.mkdir, parents=True, exist_ok=True)
         if backend == "antigravity":
-            return await acp_answer(adapter, executable, directory, side_id, isolated, content)
+            return await acp_answer(
+                adapter, executable, directory, side_id, isolated, content, instructions
+            )
         async with adapter.transport(executable, side_id) as rpc:
             options = {
                 "cwd": str(directory),
                 "ephemeral": True,
                 "sandbox": "read-only",
                 "approvalPolicy": "never",
-                "developerInstructions": SIDE_PROMPT,
+                "developerInstructions": instructions,
                 "config": {"mcp_servers": {}, "features.shell_tool": False},
             }
             if config.codex_model:
@@ -72,7 +76,10 @@ async def native_side_answer(
                     raise AgentError("side_failed", "侧边对话未完成。", 502)
 
 
-async def acp_answer(adapter, executable, directory, session, config, content: str) -> str:
+async def acp_answer(
+    adapter, executable, directory, session, config, content: str,
+    instructions: str = SIDE_PROMPT,
+) -> str:
     async with adapter.transport(
         executable,
         ["acp", "--sandbox", "--include-default-customizations=false"],
@@ -87,7 +94,7 @@ async def acp_answer(adapter, executable, directory, session, config, content: s
                 "session/prompt",
                 {
                     "sessionId": thread,
-                    "prompt": [{"type": "text", "text": SIDE_PROMPT + "\n" + content}],
+                    "prompt": [{"type": "text", "text": instructions + "\n" + content}],
                 },
                 timeout=None,
             )
@@ -121,7 +128,12 @@ async def acp_answer(adapter, executable, directory, session, config, content: s
                     chunks.append(update.get("content", {}).get("text", ""))
             if prompt.result().get("stopReason") != "end_turn" or not chunks:
                 raise AgentError("side_failed", "侧边对话未完成。", 502)
-            return "".join(chunks)
+            answer = "".join(chunks)
+            if capacity_failure(answer):
+                raise AgentError(
+                    "provider_capacity", "模型服务繁忙（503），请稍后重试或更换模型。", 503
+                )
+            return answer
         finally:
             prompt.cancel()
             await asyncio.gather(prompt, return_exceptions=True)

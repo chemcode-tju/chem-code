@@ -235,6 +235,16 @@ async def thread_rows(
         ]
 
 
+async def material_revision(store: "Store", project: str) -> int:
+    """Manual uploads and note revisions are append-only, independent of the chat brief."""
+    row = await store._one(
+        "SELECT (SELECT count(*) FROM project_space_files WHERE project_id=?) + "
+        "(SELECT count(*) FROM project_space_notes WHERE project_id=?)",
+        (project, project),
+    )
+    return row[0]
+
+
 async def overview(store: "Store", project: str, owner: str | None) -> dict:
     row = await store._one(
         "SELECT p.id,p.name,l.lead_id,coalesce(l.revision,0) revision,"
@@ -259,6 +269,7 @@ async def overview(store: "Store", project: str, owner: str | None) -> dict:
     return {
         **dict(row),
         "auto_review": bool(row["auto_review"]),
+        "material_revision": await material_revision(store, project),
         "sessions": members,
         "threads": await thread_rows(store, owner, project, detail=True),
     }

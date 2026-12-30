@@ -47,9 +47,7 @@ export function initInspectorTabs(setVisible, closeStructure = () => {}) {
     add.disabled = [...permanent.keys()].every(name => opened.includes(name));
     document.getElementById("dock-count").textContent = String(opened.length);
     const toggle = document.getElementById("tools-toggle");
-    toggle.title = document.documentElement.lang === "en"
-      ? "Expand research panel"
-      : "展开研究面板";
+    toggle.title = t(toggle.getAttribute("aria-expanded") === "true" ? "收起研究面板" : "展开研究面板");
     toggle.setAttribute("aria-label", toggle.title);
   }
 

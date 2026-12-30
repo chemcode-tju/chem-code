@@ -14,6 +14,7 @@ from chemistry_agent.platform.task_agents import (
     current_task_agent,
     delivery_target,
     ensure_session,
+    task_session,
 )
 from chemistry_agent.runtime.checkpoint import current_checkpoint
 
@@ -34,11 +35,32 @@ class SessionDispatcher:
 
     def tasks_for(self, session: str, plan_id: str) -> set[asyncio.Task]:
         return {
-            task for (owner, plan, _), task in self.tasks.items()
+            task
+            for (owner, plan, _), task in self.tasks.items()
             if (owner, plan) == (session, plan_id)
         }
 
+    async def _held_in_background(self, execution_session: str) -> bool:
+        """Leave the event pending until this recipient is free to resume."""
+        wake = getattr(self.plans, "desktop_wake", None)
+        if not wake or not wake.background:
+            return False
+        store = self.plans.store
+        async with store.lock:
+            row = await store._one(
+                "SELECT 1 FROM sessions WHERE id=?1 AND active_run_id IS NOT NULL "
+                "UNION ALL SELECT 1 FROM chat_requests WHERE session_id=?1 "
+                "AND status IN ('queued','running') "
+                "UNION ALL SELECT 1 FROM agent_approvals WHERE session_id=?1 AND state='pending' "
+                "UNION ALL SELECT 1 FROM pending_chat_questions WHERE session_id=?1 LIMIT 1",
+                (execution_session,),
+            )
+        return row is not None
+
     async def offer(self, session: str, plan: dict) -> None:
+        wake = getattr(self.plans, "desktop_wake", None)
+        if wake and not wake.allows(session):
+            return
         adapter_name = plan.get("delivery_adapter", "chat")
         adapter = self.adapters.get(adapter_name)
         plan_id = plan["id"]
@@ -56,14 +78,21 @@ class SessionDispatcher:
             }
             plan_slots = 1 + len(plan.get("task_agents", {})) - len(targets)
             available_slots = min(MAX_BACKGROUND_RUNS - len(self.tasks), plan_slots)
-            # Bound selection even when a busy target frees its slot immediately.
-            for _ in range(available_slots):
+            # Inspect each target at most once. A held target consumes no
+            # delivery slot and cannot starve a different task in the plan.
+            for _ in range(plan_slots):
+                if available_slots <= 0:
+                    break
                 event = await ledger.pending(session, plan, exclude_targets=frozenset(targets))
                 if event is None:
                     break
                 target = delivery_target(plan, json.loads(event["payload"]))
                 targets.add(target)
+                recipient = task_session(session, plan_id, target) if target else session
+                if await self._held_in_background(recipient):
+                    continue
                 self.start_delivery((session, plan_id, target), adapter_name, event["id"])
+                available_slots -= 1
 
     def start_delivery(
         self, key: tuple[str, str, str | None], adapter_name: str, event_id: str
@@ -90,6 +119,9 @@ class SessionDispatcher:
         self, session: str, plan_id: str, adapter_name: str, *, event_id: str | None = None
     ) -> None:
         plans, event, run_id, delivery = self.plans, None, None, None
+        wake = getattr(plans, "desktop_wake", None)
+        if wake and not wake.allows(session):
+            return
         ledger = WaitLedger(plans.store)
         adapter = self.adapters.get(adapter_name)
         if not adapter or not adapter.available():
@@ -122,9 +154,15 @@ class SessionDispatcher:
                         plans.agent, session, plan, node, owner["owner_id"]
                     )
                     scope = TaskAgentScope(session, plan_id, node, execution_session)
+                # Direct callers can bypass offer(), and a question or approval
+                # may have arrived while the task's binding was resolved.
+                if await self._held_in_background(execution_session):
+                    return
                 try:
                     run_id, history = await plans.store.begin_run(
-                        execution_session, owner["owner_id"], event_id=event["id"],
+                        execution_session,
+                        owner["owner_id"],
+                        event_id=event["id"],
                         event_session_id=session if scope else None,
                     )
                 except AgentError as exc:

@@ -1,0 +1,88 @@
+/* Keep provenance attached to the source answer, outside generated Markdown. */
+.message-actions>.branch-action[hidden] {display:none;}
+.branch-links {
+  margin-block:10px 4px;padding-block:6px;display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;
+  border-block:1px solid var(--line-soft);font-size:var(--font-size-secondary);color:var(--muted);
+}
+.branch-links .quiet-button {
+  display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;font-size:inherit;
+  min-height:var(--button-size);padding:4px 8px;color:var(--muted);white-space:nowrap;
+}
+.branch-links .quiet-button:hover {color:var(--text);}
+.branch-links .quiet-button span {color:var(--text);overflow:hidden;text-overflow:ellipsis;min-width:0;}
+.branch-links .icon,#chat-branch .icon {flex:none;width:16px;height:16px;}
+#chat-branch {
+  --branch-pad:22px;width:min(660px,calc(100vw - 32px));max-height:min(850px,calc(100dvh - 44px));
+  padding:0;font-size:var(--font-size-ui);line-height:1.55;overflow:hidden;overflow-wrap:anywhere;
+}
+#chat-branch[open],#chat-branch form {display:flex;flex-direction:column;min-height:0;}
+#chat-branch header,#chat-branch footer,#chat-branch button,#chat-branch h2,#chat-branch .branch-agent {
+  display:flex;align-items:center;gap:8px;
+}
+#chat-branch header {
+  flex:none;justify-content:space-between;padding:12px 14px 12px var(--branch-pad);
+  border-bottom:1px solid var(--line-soft);
+}
+#chat-branch h2 {margin:0;font-size:16px;font-weight:600;}
+#chat-branch h2 .icon {width:18px;height:18px;}
+#chat-branch h3,#chat-branch label {font-size:var(--font-size-ui);font-weight:550;margin:0 0 6px;}
+#chat-branch h3 {margin-top:18px;}
+#chat-branch h3 span {font-weight:400;font-size:var(--font-size-secondary);color:var(--muted);margin-inline-start:5px;}
+#chat-branch button,#chat-branch input {min-height:var(--button-size);font-size:var(--font-size-ui);}
+#chat-branch button {justify-content:center;min-width:var(--button-size);}
+#chat-branch input {background:var(--field);color:var(--text);padding:7px 10px;}
+#chat-branch .branch-form-body {
+  min-height:0;padding:18px var(--branch-pad);overflow:auto;overscroll-behavior:contain;
+}
+#chat-branch p {font-size:var(--font-size-secondary);color:var(--muted);margin:4px 0;}
+#chat-branch .branch-origin {overflow-wrap:anywhere;margin-top:7px;}
+#chat-branch .branch-agent {
+  flex-wrap:wrap;font-size:var(--font-size-ui);color:var(--text);margin-top:14px;gap:4px 7px;
+}
+#chat-branch .branch-agent .icon {color:var(--muted);}
+#chat-branch .branch-turns {margin-top:8px;}
+#chat-branch details {border-top:1px solid var(--line-soft);}
+#chat-branch summary {
+  display:flex;align-items:center;min-height:var(--button-size);padding:10px 0;gap:8px;
+  cursor:pointer;list-style:none;color:var(--muted);font-variant-numeric:tabular-nums;
+}
+#chat-branch summary::-webkit-details-marker {display:none;}
+#chat-branch summary:hover {color:var(--text);}
+#chat-branch summary span:first-of-type {font-size:var(--font-size-secondary);}
+#chat-branch summary span[data-no-i18n] {
+  color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+}
+#chat-branch details[open] summary {align-items:baseline;}
+#chat-branch details[open] summary .icon {transform:rotate(90deg);align-self:flex-start;margin-top:3px;}
+#chat-branch details[open] summary span[data-no-i18n] {white-space:pre-wrap;font-weight:550;}
+#chat-branch details section {padding-inline-start:24px;margin-bottom:14px;}
+#chat-branch details h3 {margin:0;font-size:var(--font-size-secondary);font-weight:400;color:var(--muted);}
+#chat-branch .branch-answer-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+#chat-branch .branch-answer-heading button {font-size:var(--font-size-secondary);gap:5px;}
+#chat-branch .branch-answer-heading button[aria-pressed=true] {background:var(--selected);color:var(--text);}
+#chat-branch .branch-raw,#chat-branch details .markdown p {color:var(--text);font-size:var(--reading-size);line-height:1.65;}
+#chat-branch .branch-raw {white-space:pre-wrap;}
+#chat-branch details .markdown h3 {font-size:1em;font-weight:600;color:var(--text);}
+#chat-branch [role=alert] {padding:10px var(--branch-pad);margin:0;}
+#chat-branch form [role=alert] {color:var(--danger);max-height:22dvh;overflow:auto;}
+#chat-branch [role=alert] button {display:inline-flex;margin-inline-start:4px;}
+#chat-branch footer {
+  border-top:1px solid var(--line-soft);flex:none;justify-content:flex-end;flex-wrap:wrap;
+  padding:14px var(--branch-pad);
+}
+#chat-branch footer span {font-size:var(--font-size-secondary);color:var(--muted);margin-inline-end:auto;}
+#chat-branch .branch-family h3:first-child {margin-top:0;}
+#chat-branch .branch-family button {
+  width:100%;justify-content:flex-start;gap:10px;text-align:start;padding:9px;
+}
+#chat-branch .branch-family .icon {color:var(--muted);}
+#chat-branch .branch-family .icon:last-child {margin-inline-start:auto;}
+@media(max-width:620px) {
+  #chat-branch {--branch-pad:16px;max-height:calc(100dvh - 24px);max-width:calc(100vw - 16px);width:100%;}
+  #chat-branch footer span {flex:1 0 100%;}
+  #chat-branch details section {padding-inline-start:0;}
+}
+@media(pointer:coarse) {
+  .branch-links .quiet-button,#chat-branch :is(button,input,summary) {min-height:44px;}
+  #chat-branch .icon-button {min-width:44px;}
+}

@@ -25,11 +25,17 @@ export function createProjectLocations({api, state}) {
   const host = $('project-host'), path = $('project-directory'), browse = $('project-browse');
   const agent = $('project-agent'), model = $('project-model'), target = $('project-compute');
   const custom = $('project-model-custom');
-  const folders = createFolderDialog(api, browse, directory => { path.value = directory; return true; });
+  const folders = createFolderDialog(api, browse, selectDirectory);
   const drafts = new Map();
   let inventory, available, previousHost, assignable = false, generation = 0, catalog = 0;
 
   const hostName = id => hostLabel(id, inventory.hosts);
+
+  function selectDirectory(directory) {
+    path.value = directory;
+    path.dispatchEvent(new Event('input', {bubbles:true}));
+    return true;
+  }
 
   function canBrowse() {
     browse.hidden = !available || !inventory.hosts.some(item => item.id === host.value);
@@ -114,7 +120,7 @@ export function createProjectLocations({api, state}) {
       const result = await api('/api/hosting/hosts/local/folder-picker', {
         method:'POST', body:JSON.stringify({path:directory}),
       });
-      if (active() && result?.path) path.value = result.path;
+      if (active() && result?.path) selectDirectory(result.path);
     } catch (error) {
       if (active()) web(error.message);
     } finally {

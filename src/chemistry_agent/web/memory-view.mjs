@@ -1,10 +1,17 @@
 import {escapeHtml} from './core.mjs';
+import {fileIcon} from './file-actions.mjs';
+import {getLanguage} from './i18n.mjs';
 
 export const kinds = {plan:'计算方案', calculation:'计算记录', lesson:'故障经验', document:'补充文档'};
 export const levels = {unverified:'未核验', observed:'已记录', converged:'收敛检查通过'};
 const esc = value => escapeHtml(String(value ?? ''));
 const valueText = value => value === undefined ? '未记录' : typeof value === 'string' ? value : JSON.stringify(value);
-const dateText = value => new Date(value).toLocaleString('zh-CN', {hour12:false});
+export const dateText = value => new Date(value).toLocaleString(getLanguage(), {hour12:false});
+function displayTitle(title, source) {
+  const prefix = source && source + ' / ';
+  return prefix && title?.startsWith(prefix) && title.slice(prefix.length).trim()
+    ? title.slice(prefix.length) : title;
+}
 
 export function memoryScope(scope, session = '', project = '') {
   const selected = ['personal','project','session'].includes(scope) ? scope : 'personal';
@@ -12,8 +19,7 @@ export function memoryScope(scope, session = '', project = '') {
 }
 
 export function resultCard(item) {
-  const sourcePrefix = item.session_title && item.title.startsWith(item.session_title + ' / ');
-  const name = sourcePrefix ? item.title.slice(item.session_title.length + 3) : item.title;
+  const name = displayTitle(item.title, item.session_title);
   const source = item.title === item.session_title ? '' :
     `<span class="card-source"${item.session_title ? ' data-no-i18n' : ''}>${esc(item.session_title || '研究平台')}</span>`;
   return `<span class="card-meta"><span>${esc(kinds[item.kind] || item.kind)}</span><span>v${esc(item.version)}</span><span class="evidence-tag ${item.evidence?.level === 'converged' ? 'converged' : ''}">${esc(levels[item.evidence?.level] || '未核验')}</span></span>
@@ -98,13 +104,18 @@ export function documentBody(item, sourceTitle, markdown) {
   if (evidence.exit_status !== undefined && evidence.exit_status !== null) evidenceRows.push(['退出码', evidence.exit_status]);
   const tags = [...(item.systems || []), ...(item.tasks || [])];
   const raw = JSON.stringify({parameters:item.parameters, applicability:item.applicability, evidence, source_key:item.source_key}, null, 2);
-  return `<header class="document-header"><div class="card-meta"><span>${esc(kinds[item.kind] || item.kind)}</span><span class="evidence-tag ${evidence.level === 'converged' ? 'converged' : ''}">${esc(levels[evidence.level] || '未核验')}</span><span>v${esc(item.version)}</span></div>
-    <h2 data-no-i18n>${esc(item.title)}</h2><p class="document-meta"><span${sourceTitle ? ' data-no-i18n' : ''}>${esc(sourceTitle || '研究平台')}</span> · <time data-no-i18n datetime="${esc(item.updated_at)}">${esc(dateText(item.updated_at))}</time></p></header>
-    <div class="actions"><a data-download>下载 Markdown</a>${item.session_id ? `<a data-memory-source href="/?session=${encodeURIComponent(item.session_id)}">来源对话</a>` : ''}<button type="button" data-versions>版本记录</button><button class="forget" type="button" data-forget>移出检索</button></div>
+  return `<header class="document-header"><div class="card-meta"><span>${esc(kinds[item.kind] || item.kind)}</span><span>v${esc(item.version)}</span><span class="evidence-tag ${evidence.level === 'converged' ? 'converged' : ''}">${esc(levels[evidence.level] || '未核验')}</span></div>
+    <h2 data-no-i18n title="${esc(item.title)}">${esc(displayTitle(item.title, sourceTitle))}</h2><p class="document-meta"><span${sourceTitle ? ' data-no-i18n' : ''}>${esc(sourceTitle || '研究平台')}</span> · <time data-no-i18n datetime="${esc(item.updated_at)}">${esc(dateText(item.updated_at))}</time></p></header>
+    <div class="actions">
+      <a data-download>${fileIcon('download')}<span>下载 Markdown</span></a>
+      ${item.session_id ? `<a data-memory-source href="/?session=${encodeURIComponent(item.session_id)}">${fileIcon('chat')}<span>来源对话</span></a>` : ''}
+      <button type="button" data-versions aria-haspopup="dialog">${fileIcon('clock')}<span>版本记录</span></button>
+      <button class="forget" type="button" data-forget>${fileIcon('eye-off')}<span>移出检索</span></button>
+    </div>
     ${tags.length ? `<p class="document-meta" data-no-i18n>${tags.map(esc).join(' · ')}</p>` : ''}
     ${summary ?? `<div class="markdown">${markdown.render(item.content)}</div>`}
     ${section('证据与适用性', table(['检查项','记录'], evidenceRows,(row,column)=>row>=3&&column===1))}
     ${item.applicability ? `<p class="document-notice" data-no-i18n>${esc(item.applicability)}</p>` : ''}
     ${summary !== null ? `<details class="raw-record"><summary>完整原始记录与代码</summary><pre data-no-i18n>${esc(item.content)}</pre></details>` : ''}
-    <details class="raw-record"><summary>计算参数与来源标识</summary><pre>${esc(raw)}</pre></details>`;
+    <details class="raw-record"><summary>计算参数与来源标识</summary><pre data-no-i18n>${esc(raw)}</pre></details>`;
 }

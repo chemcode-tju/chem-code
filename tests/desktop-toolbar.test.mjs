@@ -27,7 +27,7 @@ test('ordinary browsers keep the in-page controls',()=>{
   } finally {delete globalThis.document;delete globalThis.window;}
 });
 
-test('native titles keep the side panel and reload actions but leave new chat in the sidebar', async () => {
+test('native titles leave the left toggle and new chat in the sidebar', async () => {
   const frames = [];
   const element = {
     textContent:'Chat', hidden:true, disabled:false, getAttribute:()=>null,
@@ -54,7 +54,7 @@ test('native titles keep the side panel and reload actions but leave new chat in
       chat:{heading:'conversation-title'}, research:{heading:'research-heading'},
     },()=>workspace);
     await Promise.resolve();
-    assert.deepEqual(frames.at(-1).actions.map(item=>item.id), ['toggle-sidebar','tools-toggle']);
+    assert.deepEqual(frames.at(-1).actions.map(item=>item.id), ['tools-toggle']);
     assert.equal(command('new-chat'),false);
     workspace='research';
     refresh();

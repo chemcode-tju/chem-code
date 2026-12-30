@@ -58,7 +58,13 @@ async def deliver_reports(
 ) -> None:
     """Flush committed returns before a lead takes its history. Caller holds a transaction."""
     async with store.db.execute(
-        "SELECT r.*,s.title,l.lead_id,l.auto_review FROM project_reports r "
+        "SELECT r.*,s.title,l.lead_id,l.auto_review AND EXISTS ("
+        "SELECT 1 FROM chat_requests q JOIN project_review_targets d ON d.request_id=q.id "
+        "WHERE q.run_id=r.event AND q.session_id=r.session_id AND NOT EXISTS ("
+        "SELECT 1 FROM project_messages m WHERE m.project_id=t.project_id "
+        "AND m.from_session_id=r.session_id AND m.to_thread_id=l.lead_id "
+        "AND m.turn_key IN (q.id,r.event) AND m.wake_request IS NOT NULL)) AS auto_review "
+        "FROM project_reports r "
         "JOIN project_threads t ON t.session_id=r.session_id "
         "JOIN project_leads l ON l.project_id=t.project_id "
         "JOIN sessions s ON s.id=t.session_id JOIN sessions main ON main.id=l.lead_id "
@@ -79,6 +85,8 @@ async def deliver_reports(
             key,
             f"**{row['title']}** · {LABELS[row['status']]}\n\n{summary}",
         )
+        # Platform events have their own delivery path. Keep the verbatim
+        # report, but never review it again after a worker explicitly woke the lead.
         needs_review = row["auto_review"] and row["status"] == "completed" and summary
         await store.db.execute(
             "UPDATE project_reports SET delivered=1,review=? WHERE event=?",
@@ -127,13 +135,21 @@ class ProjectService:
         from chemistry_agent.project_messages import deliver_messages
 
         store, queue = self.store, self.state.chat_queue
+        wake = getattr(self.state, "desktop_wake", None)
+        projects = wake.projects if wake and wake.background else None
+        if projects is not None:
+            # One ordered snapshot keeps a held inbox from spawning a task
+            # on every drain. recover() checks membership and FIFO together.
+            await queue.recover(self.app)
+        keys = []
         async with store.lock:
-            async with store.db.execute(
-                "SELECT q.id FROM chat_requests q JOIN project_message_members m "
-                "ON m.id=q.session_id "
-                "WHERE q.status='queued' ORDER BY q.rowid"
-            ) as cursor:
-                keys = [row[0] for row in await cursor.fetchall() if row[0] not in queue.live]
+            if projects is None:
+                async with store.db.execute(
+                    "SELECT q.id FROM chat_requests q JOIN project_message_members m "
+                    "ON m.id=q.session_id "
+                    "WHERE q.status='queued' ORDER BY q.rowid"
+                ) as cursor:
+                    keys = [row[0] for row in await cursor.fetchall() if row[0] not in queue.live]
             pending = await store._one(
                 "SELECT 1 FROM project_reports WHERE delivered=0 UNION ALL "
                 "SELECT 1 FROM project_messages WHERE delivered=0 UNION ALL "
@@ -148,25 +164,30 @@ class ProjectService:
         if not pending:
             return
         async with store.transaction():
-            await deliver_messages(store)
-            await self.deliver_approvals()
-            await self.deliver_reports()
+            for project_id in projects if projects is not None else (None,):
+                await deliver_messages(store, project_id=project_id)
+                await self.deliver_approvals(project_id=project_id)
+                await self.deliver_reports(project_id=project_id)
             async with store.db.execute(
                 "SELECT DISTINCT t.project_id FROM project_reports r JOIN project_threads t "
                 "ON t.session_id=r.session_id WHERE r.review IS NULL AND r.delivered=1"
             ) as cursor:
                 ids = [row[0] for row in await cursor.fetchall()]
         for project in ids:
+            if projects is not None and project not in projects:
+                continue
             if project not in self.reviews:
                 self.reviews[project] = asyncio.create_task(self.review(project), context=Context())
 
-    async def deliver_approvals(self) -> None:
+    async def deliver_approvals(self, *, project_id: str | None = None) -> None:
         async with self.store.db.execute(
             "SELECT l.lead_id,s.title,s.id,a.id approval FROM agent_approvals a "
             "JOIN project_threads t ON t.session_id=a.session_id "
             "JOIN project_leads l ON l.project_id=t.project_id "
             "JOIN sessions s ON s.id=t.session_id JOIN sessions main ON main.id=l.lead_id "
-            "WHERE main.owner_id IS s.owner_id AND main.active_run_id IS NULL AND a.state='pending'"
+            "WHERE main.owner_id IS s.owner_id AND main.active_run_id IS NULL "
+            "AND a.state='pending' AND (? IS NULL OR t.project_id=?)",
+            (project_id, project_id),
         ) as cursor:
             for row in await cursor.fetchall():
                 await append_event(

@@ -1,6 +1,7 @@
 import { escapeHtml as esc } from './core.mjs';
 import { t } from './i18n.mjs';
 import { createAnchoredPanel } from './agent-menu.mjs';
+import { chatTerminal, terminalURL } from "./terminal-link.mjs";
 import { createSidePicker } from './side-model.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -341,11 +342,7 @@ export function createTargetMenu({ api, state, openFolder, toast }) {
     const target = resolved?.targets[Number(picker.value)];
     link.hidden = !target;
     if (target) {
-      link.href =
-        '/terminal/' +
-        session +
-        '?' +
-        new URLSearchParams({ host: target.host, directory: target.directory });
+      link.href = terminalURL({sessionId:session, host:target.host, directory:target.directory});
       link.textContent = t('打开终端') + ' · ' + target.host;
       link.title = target.directory;
     } else link.removeAttribute('href');
@@ -368,6 +365,7 @@ export function createTargetMenu({ api, state, openFolder, toast }) {
       clear();
     session = state.sessionId;
     selection = value;
+    $('open-terminal').href = chatTerminal(session,value);
     anchor.hidden = !value || !session || Boolean(state.auth.enabled);
     if (anchor.hidden) popup.close();
   }

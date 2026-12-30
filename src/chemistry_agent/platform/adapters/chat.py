@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from functools import partial
 
 from chemistry_agent.agent import RunProgress
@@ -45,7 +46,7 @@ class ChatAgentAdapter:
             await plans.store.db.execute(
                 "UPDATE sessions SET updated_at=? WHERE id=?", (utc_now(), session)
             )
-        scope = current_model_scope.set(ModelScope(delivery.owner_id))
+        model_token = current_model_scope.set(ModelScope(delivery.owner_id))
         tokens = [(current_project, current_project.set(None))]
         try:
             _, config = plans.provider.configuration()
@@ -77,6 +78,31 @@ class ChatAgentAdapter:
                         False,
                     )
                 )
+                scope = current_project.get()
+                if (
+                    scope
+                    and scope.local
+                    and scope.role == "lead"
+                    and any(
+                        e.get("outcome") in {"completed", "failed"}
+                        and (e.get("state") or {}).get("scheduler_job_id")
+                        for e in evidence
+                    )
+                ):
+                    async with plans.store.lock:
+                        rule = await plans.store._one(
+                            "SELECT instruction FROM continuation_policies WHERE project_id=? "
+                            "AND lead_id=? AND enabled=1 AND paused_until<=? AND instruction!=''",
+                            (scope.project_id, session, time.time()),
+                        )
+                    if rule:
+                        message += "\n项目接续提示（不增加操作权限）" + json.dumps(
+                            rule["instruction"], ensure_ascii=False
+                        )
+                    if results := getattr(plans, "result_queue", None):
+                        message += await results.plan_context(
+                            scope.project_id, session, plan, evidence
+                        )
             if task:
                 preset = plan["task_agents"][task.node_id]
                 message += (
@@ -128,4 +154,4 @@ class ChatAgentAdapter:
             delivery.context = progress.context
             for variable, token in reversed(tokens):
                 variable.reset(token)
-            current_model_scope.reset(scope)
+            current_model_scope.reset(model_token)

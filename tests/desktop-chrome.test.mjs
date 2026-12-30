@@ -88,8 +88,76 @@ function runThemeScript({ desktop = true, initialStorage = {} } = {}) {
   const dispatchWin = (type, event = {}) => {
     for (const fn of winListeners.get(type) || []) fn(event);
   };
-  return { context, posted, FakeElement, dispatchDoc, dispatchWin, documentElement, styleProps };
+  return { context, posted, FakeElement, dispatchDoc, dispatchWin, documentElement, styleProps, storage };
 }
+
+test("legacy preferences gain a palette, partial changes keep size and native colors in sync", () => {
+  const key = "chemistry.appearance";
+  const { context, documentElement, styleProps, posted, storage, dispatchWin } = runThemeScript({
+    initialStorage: { [key]: '{"mode":"dark","fontSize":20}' },
+  });
+  const theme = context.chemistryTheme;
+  assert.equal(documentElement.dataset.palette, "graphite");
+  assert.equal(theme.read().fontSize, 20);
+  assert.ok(theme.save({ palette: "ocean" }));
+  assert.equal(documentElement.dataset.theme, "dark");
+  assert.equal(posted.at(-1).canvasLight, parseInt(styleProps.get("--canvas-light").slice(1), 16));
+  assert.equal(posted.at(-1).canvasDark, parseInt(styleProps.get("--canvas-dark").slice(1), 16));
+  theme.save({ mode: "light", fontSize: 14 }); // structure viewer edits only these fields
+  assert.equal(JSON.parse(storage.get(key)).palette, "ocean");
+  assert.equal(documentElement.dataset.palette, "ocean");
+  theme.save({ palette: "custom", customColor: "#FFAA99" });
+  assert.equal(styleProps.get("--palette-swatch"), "#ffaa99");
+  storage.set(key, JSON.stringify({ palette: "iris", mode: "dark", fontSize: 18 }));
+  dispatchWin("storage", { key });
+  assert.equal(documentElement.dataset.palette, "iris");
+  assert.equal(styleProps.get("--reading-size"), "18px");
+  storage.clear();
+  dispatchWin("storage", { key: null });
+  assert.equal(documentElement.dataset.palette, "graphite");
+  assert.deepEqual(posted.at(-1), { action: "theme", mode: "system" });
+});
+
+test("invalid colors never reach CSS and blocked storage keeps in-page changes usable", () => {
+  const { context, styleProps, documentElement } = runThemeScript({
+    initialStorage: { "chemistry.appearance": '{"palette":"__proto__","customColor":"url(a)","fontSize":0}' },
+  });
+  const theme = context.chemistryTheme;
+  assert.equal(documentElement.dataset.palette, "graphite");
+  assert.equal(theme.read().fontSize, 16);
+  for (const value of ["#000;-", "#888", "#01234567", "bad", null, {}, []]) {
+    theme.save({ palette: "custom", customColor: value });
+    assert.equal(styleProps.get("--palette-swatch"), "#5476cd");
+  }
+  context.localStorage.setItem = () => { throw Error("quota"); };
+  assert.equal(theme.save({ palette: "jade" }), false);
+  assert.equal(theme.save({ mode: "dark" }), false);
+  assert.equal(documentElement.dataset.palette, "jade");
+  assert.equal(theme.read().mode, "dark");
+});
+
+test("accent text stays readable against every canvas, including extreme custom colors", () => {
+  const {context, styleProps} = runThemeScript({desktop: false});
+  const theme = context.chemistryTheme;
+  const luminance = hex => hex.match(/[a-f\d]{2}/gi).reduce((value, byte, i) => {
+    const channel = parseInt(byte, 16) / 255;
+    return value + [.2126,.7152,.0722][i] * (channel <= .04045 ? channel / 12.92 : ((channel+.055)/1.055)**2.4);
+  }, 0);
+  const choices = [
+    ...theme.palettes.map(({id})=>({palette:id})),
+    ...["#000000","#ffffff","#ff0000","#ffff00","#00ffff","#aaaaaa","#0000ff","#62e50a"]
+      .map(customColor=>({palette:"custom",customColor})),
+  ];
+  for (const choice of choices) {
+    theme.apply(choice);
+    for (const mode of ["light","dark"]) {
+      const ink = luminance(styleProps.get("--palette-" + mode));
+      const canvas = luminance(styleProps.get("--canvas-" + mode));
+      assert.ok((Math.max(ink, canvas)+.05)/(Math.min(ink, canvas)+.05) >= 4.5,
+        JSON.stringify({choice,mode,canvas,ink}));
+    }
+  }
+});
 
 test("theme.js syncs appearance mode to native macOS bridge and degrades cleanly in browsers", () => {
   const desktop = runThemeScript({ desktop: true });

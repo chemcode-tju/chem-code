@@ -1,0 +1,77 @@
+/* Extend the same controls, plot marks and type scale as registered results. */
+:is(#material-preview-body,#file-preview-body) .material-table-tabs {
+  padding:0 8px;flex-wrap:nowrap;gap:4px;container:material-tabs / inline-size;
+}
+:is(#material-preview-body,#file-preview-body) .material-table-tabs button {
+  display:inline-flex;gap:6px;align-items:center;justify-content:center;min-height:max(40px,var(--button-size));
+  color:var(--muted);font-size:var(--font-size-ui);padding:4px 10px;border:0;border-radius:0;
+  position:relative;outline-offset:-2px;
+}
+:is(#material-preview-body,#file-preview-body) .material-table-tabs button[aria-pressed=true] {
+  font-weight:600;color:var(--text);background:transparent;
+}
+:is(#material-preview-body,#file-preview-body) .material-table-tabs button[aria-pressed=true]::after {
+  content:"";position:absolute;inset:auto 8px 0;height:2px;background:var(--accent);
+}
+:is(#material-preview-body,#file-preview-body) .material-table-tabs .icon {width:16px;height:16px;}
+@container material-tabs (max-width:540px) {
+  :is(#material-preview-body,#file-preview-body) .material-table-tabs button {flex:1;padding-inline:4px;}
+}
+@container material-tabs (max-width:220px) {
+  :is(#material-preview-body,#file-preview-body) .material-table-tabs .icon {display:none;}
+}
+@media(pointer:coarse) {
+  :is(#material-preview-body,#file-preview-body) .material-table-tabs button {min-height:44px;min-width:44px;}
+}
+.material-curve-inactive { display:none !important; }
+.material-curve {
+  box-sizing:border-box;
+  min-width:0;
+  padding:clamp(12px,2vw,24px);
+  color:var(--text);
+  container-type:inline-size;
+}
+.material-curve .result-controls {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px 24px;
+  margin:0;
+}
+.material-curve .result-controls label { min-width:0; }
+.material-curve select {
+  flex:1;
+  min-width:0;
+  text-overflow:ellipsis;
+  font:inherit;
+  min-height:var(--button-size);
+  background-color:var(--field,var(--input-fill));
+}
+.material-curve .result-metrics {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px 28px;
+  margin-block:16px;
+  padding-block:12px;
+  border-block:1px solid var(--line-soft,var(--border));
+  font-variant-numeric:tabular-nums;
+}
+.material-curve .result-metrics span { display:grid;gap:3px;min-width:0;overflow-wrap:anywhere; }
+.material-curve .result-metrics strong { font-size:var(--font-size-ui);font-weight:550;color:var(--text); }
+.material-curve .result-chart { overflow-wrap:anywhere; }
+.material-curve .result-chart figcaption,
+.material-curve .material-curve-x {
+  margin:0;
+  font-size:var(--font-size-secondary);
+  color:var(--text);
+  font-weight:500;
+}
+.material-curve .material-curve-x { text-align:center; }
+.material-curve .result-note { margin:10px 0 0; }
+.material-curve .file-browser-message { margin:0; }
+@container (max-width:380px) {
+  .material-curve .result-controls { grid-template-columns:minmax(0,1fr); }
+  .material-curve .result-metrics { display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-block:12px;padding-block:8px; }
+  .material-curve .result-metrics span { display:flex;align-items:baseline;justify-content:space-between;gap:8px; }
+  .material-curve .result-metrics strong { text-align:end; }
+}
+@media(pointer:coarse) { .material-curve select { min-height:44px; } }

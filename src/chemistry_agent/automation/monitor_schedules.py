@@ -270,7 +270,9 @@ async def scheduler(app, enabled: bool) -> AsyncIterator[None]:
     async def watch() -> None:
         while True:
             try:
-                await tick(app, int(time.time()))
+                wake = getattr(app.state, "desktop_wake", None)
+                if not wake or not wake.background:
+                    await tick(app, int(time.time()))
             except Exception:
                 logger.exception("定时唤醒检查失败")
             await asyncio.sleep(5)

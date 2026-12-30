@@ -4,6 +4,25 @@ import {getLanguage,t} from './i18n.mjs';
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-${name}"/></svg>`;
 const button = (attribute, label) => `<button type="button" class="copy-action" ${attribute} aria-label="${t(label)}" title="${t(label)}">${icon('copy')}</button>`;
 
+const attempt = /^⚠\uFE0F? API error \(attempt \d+\): UNAVAILABLE \(code 503\): No capacity available for model ([\w./:-]+) on the server$/u;
+const exhausted = /^⚠\uFE0F? Our servers are experiencing high traffic right now, please try again in a minute\. \(UNAVAILABLE \(code 503\): No capacity available for model ([\w./:-]+) on the server\)$/u;
+
+/** Reduce only a complete provider diagnostic, preserving logs and any actual model answer. */
+export function capacityNotice(text, live = false) {
+  if (typeof text !== 'string' || !text.includes('No capacity available for model')) return '';
+  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const end = exhausted.exec(lines.at(-1));
+  if (end) lines.pop();
+  else if (!live) return '';
+  const model = end?.[1] || attempt.exec(lines[0])?.[1];
+  if (!model || !lines.every(line => attempt.exec(line)?.[1] === model)) return '';
+  const title = t(end ? '模型服务繁忙（503），请稍后重试或更换模型。' : '模型服务繁忙（503），正在重试…');
+  const count = lines.length ? ' · ' + t(lines.length + ' 次尝试') : '';
+  return `<details class="capacity-notice"><summary>${icon('alert')}<span>${esc(title)}
+    <small data-no-i18n>${esc(model + count)} · ${t('原始记录')}</small></span>${icon('chevron')}</summary>
+    <pre data-no-i18n><code>${esc(text)}</code></pre></details>`;
+}
+
 export function duration(start,end) {
   const delta = Date.parse(end) - Date.parse(start);
   if (!Number.isFinite(delta) || delta < 0) return '';
@@ -16,6 +35,7 @@ export function activitySteps(steps=[], calls=[], {deferDetails=false} = {}) {
   const byId = new Map(calls.map(call=>[call.call_id,call]));
   const rows = steps.length ? steps : calls.map(call=>({type:'tool',...call,status:call.success===false?'failed':'completed'}));
   return rows.map((step,index)=>{
+    if (step.type === 'provider_error') return capacityNotice(step.text) || `<pre>${esc(step.text)}</pre>`;
     if (step.type === 'commentary') return `<div class="activity-commentary" data-no-i18n>${esc(step.text)}</div>`;
     const call = step.call_id ? byId.get(step.call_id) || step : step;
     const name = esc(t(TOOL_LABELS[step.name] || step.name || '工具'));
@@ -72,7 +92,14 @@ export function activity({id,start,end,calls=[],steps=[],running=false,draftRequ
 export function answerBox(html) {
   return `<div class="answer-output"><div class="markdown">${html}</div></div>`;
 }
-export const answerFooter = index => `<footer class="message-actions">${button('data-copy="'+index+'"','复制回答')}</footer>`;
+export const restoreQuestion = () => `<button type="button" class="quiet-button restore-question" data-restore-question>${icon('reply')}${t('将问题文字放回输入框')}</button>`;
+export const capacityFooter = (index, question) => `<footer class="message-actions">${button('data-copy="'+index+'"','复制原始记录')}${question ? restoreQuestion() : ''}</footer>`;
+export const answerFooter = index => `<footer class="message-actions">${button('data-copy="'+index+'"','复制回答')}
+  <button type="button" class="tool-action" data-chat-quote="${index}" hidden title="${t('引用到草稿')}" aria-label="${t('引用到草稿')}">${icon('reply')}</button>
+  <button type="button" class="tool-action" data-chat-mark="${index}" hidden title="${t('保存摘录')}" aria-label="${t('保存摘录')}">${icon('bookmark')}</button>
+  <button type="button" class="branch-action" data-chat-branch="${index}" hidden title="${t('从这里分支')}" aria-label="${t('从这里分支')}">${icon('git-branch')}</button>
+  <button type="button" class="project-collect" data-collect-report="${index}" title="${t('存为项目报告')}" aria-label="${t('存为项目报告')}">${icon('save')}</button>
+</footer>`;
 export const liveAnswerFooter = request => `<footer class="message-actions" data-live-footer="${esc(request)}" hidden>${button('data-copy-live="'+esc(request)+'"','复制回答')}</footer>`;
 export function progressMarkdown(markdown,source) {
   return `<div class="answer-output" data-source="${esc(source)}"><div class="markdown">${markdown.render(source)}</div>${button("data-copy-markdown","复制回答")}</div>`;

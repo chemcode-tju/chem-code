@@ -2,6 +2,7 @@ import {escapeHtml as esc} from './core.mjs';
 import {fileIcon} from './file-actions.mjs';
 import {t} from './i18n.mjs';
 import {showFileText} from './file-preview-text.mjs';
+import {attachCurve} from './material-table.mjs';
 
 export function showSlowDirectoryRead(show) {
   const timer = setTimeout(show, 500);
@@ -93,7 +94,7 @@ function enableQuote(target, actions, signal, location, appendDraft) {
 }
 
 export async function renderFilePreview({
-  api, name, target, actions, signal, previewUrl, contentUrl, mediaUrl, location, appendDraft,
+  api, name, target, actions, signal, previewUrl, contentUrl, mediaUrl, location, appendDraft, allowCurve=false,
 }) {
   if (signal.aborted) return;
   const extension = name.includes('.') ? name.split('.').at(-1).toLowerCase() : '';
@@ -112,6 +113,7 @@ export async function renderFilePreview({
   if (data.downloadable) addDownload(actions,name,contentUrl);
   if (data.kind === 'text') {
     showFileText(target,name,data,signal);
+    if (allowCurve) attachCurve(target,name,data,signal);
     if (appendDraft) enableQuote(target, actions, signal, location, appendDraft);
   } else {
     const unit = new Intl.NumberFormat(undefined,{style:'unit',unit:'byte',notation:'compact'});

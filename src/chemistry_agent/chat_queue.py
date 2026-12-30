@@ -24,6 +24,21 @@ from chemistry_agent.runtime.live import LiveAnswer
 from chemistry_agent.schemas import ChatRequest
 from chemistry_agent.store import Store, utc_now
 
+# During a menu wake only the generated prefix of each project's inbox is
+# runnable. A user message cannot run unseen, and its successors cannot pass it.
+_BACKGROUND_QUEUE = """
+WITH inbox AS (
+    SELECT q.id,q.session_id,m.project_id,m.lead_id,q.rowid AS position,
+           d.request_id IS NOT NULL AS admitted,
+           min(CASE WHEN d.request_id IS NULL THEN q.rowid END)
+               OVER (PARTITION BY q.session_id) AS first_hold
+    FROM project_message_members m JOIN chat_requests q ON q.session_id=m.id
+    LEFT JOIN project_dispatches d ON d.request_id=q.id AND d.project_id=m.project_id
+    WHERE m.owner_id IS NULL AND q.status='queued'
+      AND m.project_id IN (SELECT value FROM json_each(?))
+)
+"""
+
 
 class ChatQueue:
     def __init__(
@@ -195,8 +210,31 @@ class ChatQueue:
         if task := self.request_tasks.get(identifier):
             task.cancel()
 
+    async def background_blocked(self, projects: set[str]) -> bool:
+        """Tell the desktop about handoffs that need a foreground queue drain."""
+        async with self.store.lock:
+            row = await self.store._one(
+                _BACKGROUND_QUEUE
+                + "SELECT 1 FROM inbox WHERE (admitted AND position>first_hold) OR "
+                "(NOT admitted AND EXISTS (SELECT 1 FROM continuation_items i "
+                "WHERE i.project_id=inbox.project_id AND i.request_id IS NULL "
+                "AND i.status IN ('observed','running','blocked') "
+                "AND inbox.session_id IN (i.session_id,inbox.lead_id))) LIMIT 1",
+                (json.dumps(sorted(projects)),),
+            )
+        return row is not None
+
     async def recover(self, app, identifier: str | None = None) -> None:
         """Replay persisted receipts in FIFO order using their original security boundary."""
+        wake = getattr(app.state, "desktop_wake", None)
+        condition = "AND r.id=? " if identifier else ""
+        args = (identifier,) if identifier else ()
+        if wake and wake.background:
+            condition += (
+                "AND r.id IN (" + _BACKGROUND_QUEUE + "SELECT id FROM inbox WHERE admitted AND "
+                "(first_hold IS NULL OR position<first_hold)) "
+            )
+            args += (json.dumps(sorted(wake.projects)),)
         async with (
             self.store.lock,
             self.store.db.execute(
@@ -204,14 +242,14 @@ class ChatQueue:
                 "FROM chat_requests r "
                 "JOIN sessions s ON s.id=r.session_id LEFT JOIN chat_checkpoints c "
                 "ON c.request_id=r.id LEFT JOIN monitor_occurrences m ON m.request_id=r.id "
-                "WHERE r.status='queued' "
-                + ("AND r.id=? " if identifier else "")
-                + "ORDER BY r.rowid",
-                (identifier,) if identifier else (),
+                "WHERE r.status='queued' " + condition + "ORDER BY r.rowid",
+                args,
             ) as cursor,
         ):
             rows = await cursor.fetchall()
         for row in rows:
+            if row["id"] in self.live:
+                continue
             owner = row["owner_id"]
             if app.state.settings.auth_enabled != (owner is not None):
                 await self.fail(row["id"], "工作区登录模式已改变，请核对原消息。")
@@ -420,7 +458,7 @@ class ChatQueue:
                 await self.fail(identifier, "本轮意外中断，消息已保存，可重试。")
             raise
         except AgentError as exc:
-            await self.fail(identifier, exc.message)
+            await self.fail(identifier, exc.message, code=exc.code)
         except Exception:
             await self.fail(identifier, "本轮处理失败，消息已保存，可点击重试。")
 
@@ -431,18 +469,24 @@ class ChatQueue:
             if service := getattr(request.app.state, "project_service", None):
                 service.wake.set()
 
-    async def fail(self, identifier: str, message: str) -> None:
+    async def fail(self, identifier: str, message: str, *, code: str = "") -> None:
         async with self.store.transaction():
             checkpoint = await self.store._one(
                 "SELECT phase FROM chat_checkpoints WHERE request_id=?", (identifier,)
             )
             uncertain = checkpoint and checkpoint["phase"] == "tools"
+            if uncertain:
+                message = (
+                    "模型服务繁忙（503）。请核对已执行的操作后再试，原消息不会自动重发。"
+                    if code == "provider_capacity"
+                    else UNCERTAIN
+                )
             await self.store.db.execute(
                 "UPDATE chat_requests SET status=?,error=? WHERE id=? "
                 "AND status IN ('queued','running')",
                 (
                     "uncertain" if uncertain else "failed",
-                    UNCERTAIN if uncertain else message,
+                    message,
                     identifier,
                 ),
             )

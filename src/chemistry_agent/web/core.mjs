@@ -146,7 +146,10 @@ export function buildTurns(messages, runs = []) {
   let turn = null;
   let pendingCalls = new Map();
   const finalAnswers = new Set(completed.map(run=>run.answer).filter(Boolean));
-  for (const message of messages) {
+  // Use the position in persisted history. Tool rows and background deliveries
+  // make the visible turn index unsuitable as a stable message address.
+  for (const [offsetInHistory, message] of messages.entries()) {
+    const through=offsetInHistory+1;
     // A persisted background run has no synthetic user message. Keep its reply and
     // tool trace separate instead of replacing the preceding user's answer.
     if (message.role === "assistant" && !message.task_event &&
@@ -156,10 +159,11 @@ export function buildTurns(messages, runs = []) {
       pendingCalls = new Map();
     }
     if (message.role === "assistant" && message.task_event) {
-      turns.push({event:message.task_event,text:"",context:"",calls:[],answer:message.content,run:null});
+      turns.push({event:message.task_event,text:"",context:"",calls:[],answer:message.content,answerThrough:through,run:null});
       turn = null;
     } else if (message.role === "user") {
       turn = { ...splitReference(message.content || ""), guidance:message.guidance || [], answer: "", calls: [], steps: [], run: completed[turns.length] || null };
+      turn.userThrough=through;
       if (!message.content && turn.guidance.length) turn.background = true;
       turns.push(turn);
       pendingCalls = new Map();
@@ -172,6 +176,7 @@ export function buildTurns(messages, runs = []) {
         }
       } else if (message.content) {
         turn.answer = message.content;
+        turn.answerThrough=through;
         if (message.group_messages?.length) turn.groupMessages = message.group_messages;
       }
     } else if (turn && message.role === "tool") {

@@ -29,7 +29,7 @@ function loadHighlighter() {
   });
 }
 
-function loadParser() {
+export function loadParser() {
   return parser ??= new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = '/assets/vendor/papaparse/papaparse.min.js';

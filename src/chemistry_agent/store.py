@@ -28,6 +28,7 @@ class Store:
     """Single-process SQLite storage with atomic per-session run reservations."""
 
     def __init__(self, db: aiosqlite.Connection, process_lock: FileLock, path: Path):
+        self.database_path = path
         self.attachment_dir = path.parent / (path.name + ".files")
         self.db = db
         self.lock = asyncio.Lock()
@@ -155,12 +156,24 @@ class Store:
             await init_memory_schema(db)
             await init_attachment_schema(db)
             await init_title_schema(db)
+            from chemistry_agent.automation.continuation_index import (
+                initialize as init_continuation,
+            )
             from chemistry_agent.automation.monitor_schedules import initialize as init_schedules
+            from chemistry_agent.automation.result_store import initialize as init_results
             from chemistry_agent.automation.wait_ledger import init_wait_schema
+            from chemistry_agent.chat_branch import init_schema as init_branch_schema
+            from chemistry_agent.chat_library import initialize as init_chat_library
             from chemistry_agent.platform.slurm_bridge import initialize as init_slurm_bridge
             from chemistry_agent.platform.task_agents import initialize as init_task_agents
+            from chemistry_agent.project_space import initialize as init_project_space
 
+            await init_branch_schema(db)
+            await init_chat_library(db)
             await init_schedules(db)
+            await init_continuation(db)
+            await init_project_space(db)
+            await init_results(db)
             await init_wait_schema(db)
             await init_task_agents(db)
             await init_slurm_bridge(db)

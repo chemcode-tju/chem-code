@@ -12,7 +12,7 @@ const $ = id => document.getElementById(id);
 const label = element => element.getAttribute('aria-label') || element.title || element.textContent.trim();
 
 export function toolbarScope(select) {
-  if (!select) return null;
+  if (!select || select.hidden) return null;
   return {
     label: select.labels?.[0]?.textContent.trim() || '',
     disabled: select.disabled || !select.options.length,
@@ -32,12 +32,7 @@ export function installDesktopToolbar(workspaces, currentWorkspace) {
     if (!$('login-screen').hidden) return;
     const workspace = currentWorkspace();
     const {buttons,scope} = controls[workspace];
-    const inspectorMax = document.body.classList.contains('dock-max');
     const actions = buttons.map(id => ({id, label:label($(id)), disabled:$(id).disabled}));
-    if (workspace === 'chat') {
-      const collapsed = $('sidebar-content').hidden;
-      actions.unshift({id:'toggle-sidebar', label:label($(collapsed?'sidebar-expand':'sidebar-collapse')), disabled:inspectorMax});
-    }
     const settings = $('workspace-settings').querySelector('iframe');
     const snapshot = {
       action:'toolbar', workspace, actions,
@@ -60,9 +55,9 @@ export function installDesktopToolbar(workspaces, currentWorkspace) {
   const observer = new MutationObserver(schedule);
   for (const el of document.querySelectorAll('.queue-toolbar,.topbar,.sidebar-header')) {
     observer.observe(el,{childList:true,characterData:true,subtree:true,attributes:true,
-      attributeFilter:['disabled','aria-label','aria-expanded','selected']});
+      attributeFilter:['disabled','hidden','aria-label','aria-expanded','selected']});
   }
-  for (const el of document.querySelectorAll('dialog,.workspace-rail a,#login-screen,#sidebar-content,body')) {
+  for (const el of document.querySelectorAll('dialog,.workspace-rail a,#login-screen,body')) {
     observer.observe(el,{attributes:true,attributeFilter:['aria-current','hidden','class','open']});
   }
   for (const {scope} of Object.values(controls)) if (scope) $(scope).addEventListener('change', schedule);
@@ -76,7 +71,7 @@ export function installDesktopToolbar(workspaces, currentWorkspace) {
     if (scope && command === scope) {
       const select = $(scope);
       const option = Array.from(select.options).find(item => item.value === choice);
-      if (option && !option.hidden && !option.disabled && !select.disabled && option !== select.selectedOptions[0]) {
+      if (option && !select.hidden && !option.hidden && !option.disabled && !select.disabled && option !== select.selectedOptions[0]) {
         select.value = choice;
         select.dispatchEvent(new Event('change',{bubbles:true}));
       }

@@ -20,12 +20,14 @@ export function createConvergenceCard(host,{onTrajectory=()=>{}}={}) {
   const find=selector=>host.querySelector(selector);
   const colors=()=>{
     const style=getComputedStyle(host);
-    return Object.fromEntries(['text','muted','border','accent','surface'].map(key=>[key,style.getPropertyValue('--'+key).trim()]));
+    const palette=Object.fromEntries(['text','muted','border','surface'].map(key=>[key,style.getPropertyValue('--'+key).trim()]));
+    palette.accent=(style.getPropertyValue('--plot-accent') || style.getPropertyValue('--accent')).trim();
+    return palette;
   };
   function mount() {
     host.innerHTML=`<section class="convergence-card" aria-label="${esc(title())}">
-      <div class="conv-heading"><h3>${esc(title())}</h3><span class="conv-status"></span></div>
-      <div class="conv-progress"></div><dl class="conv-metrics"></dl>
+      <div class="conv-heading"><span class="conv-progress"></span><span class="conv-status"></span></div>
+      <dl class="conv-metrics"></dl>
       <div class="conv-toolbar"><div class="conv-modes" role="group" aria-label="${t(data.isMD?'MD 视图':'收敛视图')}">
         ${modes().map(key=>`<button type="button" data-mode="${key}">${esc(t(labels[key]))}${key==='delta'?' <small>log</small>':''}</button>`).join('')}</div>
         <div class="conv-actions"><span class="conv-selected-step"></span>${button('reset','重置缩放','reset')}${button('export','导出 SVG','save')}${button('trajectory','查看结构轨迹','timeline')}</div></div>
@@ -65,6 +67,16 @@ export function createConvergenceCard(host,{onTrajectory=()=>{}}={}) {
       hover=points[event.key==='Home'?0:event.key==='End'?points.length-1:Math.max(0,Math.min(points.length-1,index+(event.key==='ArrowLeft'?-1:1)))];
       selectedStep=hover.step;trajectoryLabel();showHover();
     });
+    find('.conv-modes').onkeydown=event=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+      const buttons=[...host.querySelectorAll('[data-mode]')],index=buttons.indexOf(event.target);
+      if(index<0)return;
+      event.preventDefault();
+      const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:
+        (index+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;
+      buttons[next].focus();
+      buttons[next].click();
+    };
     host.onclick=event=>{
       const selected=event.target.closest('[data-mode]')?.dataset.mode;
       if(selected){mode=selected;hover=null;draw();return;}
@@ -96,7 +108,7 @@ export function createConvergenceCard(host,{onTrajectory=()=>{}}={}) {
     if(point && trajectory() && info.files?.[trajectory()])onTrajectory(trajectory(),point.step);
   }
   function metrics() {
-    find('.conv-heading h3').textContent=title();find('.convergence-card').setAttribute('aria-label',title());
+    find('.convergence-card').setAttribute('aria-label',title());
     const last=data.points.at(-1),force=[...data.points].reverse().find(p=>finite(p.force));
     find('.conv-status').textContent=t(data.status);find('.conv-status').dataset.converged=String(!data.isMD && !!data.monitor.ionic_converged);
     const progress=find('.conv-progress'),nsw=data.isMD?data.monitor.total_steps:(data.monitor.nsw || info.nsw);

@@ -20,7 +20,11 @@
 .map-board svg:not(.map-edges) { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
 .map-tools,.map-subtools,.map-actions,.map-identity,.map-zoom,.map-foot { display:flex;align-items:center;min-width:0; }
 .map-tools,.map-subtools { gap:6px;justify-content:space-between;padding:6px 9px; }
-.map-tools {padding:6px 8px;border-bottom:1px solid var(--border);}
+.map-tools {padding:4px 8px;border-bottom:1px solid var(--line-soft,var(--border));}
+.map-tools .map-identity {min-width:0;overflow:hidden;}
+.map-tools .plan-run-controls {margin-inline-start:auto;}
+.map-tools .map-actions:has(>button[hidden]),.map-tools .plan-run-controls:empty {display:none;}
+.map-tools:has(.plan-run-controls:not(:empty)) .map-actions {margin:0;}
 .map-identity { gap:7px;white-space:nowrap; }
 .map-identity > svg { color:var(--muted); }
 .map-identity strong { font-size:15px;letter-spacing:-.02em; }
@@ -35,7 +39,6 @@
 .map-actions {margin-left:auto;flex:none;}
 .map-subtools select:disabled { opacity:.7; }
 .map-board .map-zoom [data-zoom="0"] { width:48px;font-size:13px;font-variant-numeric:tabular-nums; }
-.map-zoom [data-command=fit] { border-left:1px solid var(--border);border-radius:0;margin-left:2px; }
 .map-window { height:min(var(--map-height,clamp(240px,46dvh,480px)),max(180px,calc(100dvh - 96px))); position:relative; overflow:auto; overscroll-behavior:contain; min-width:0; min-height:0; background-color:var(--sidebar-fill);background-image:radial-gradient(color-mix(in srgb,var(--faint) 12%,transparent) .7px,transparent .85px);background-size:24px 24px; cursor:grab; } /* taste-skill-ignore: user-requested dot grid for canvas navigation, not a gradient fill. */
 .map-window:focus-visible { outline:2px solid var(--accent);outline-offset:-2px; }
 .map-window.is-dragging,.map-window.is-dragging * { cursor:grabbing!important;user-select:none; }
@@ -52,15 +55,21 @@
 .map-position:has([data-branch]:not([hidden])) .map-card-status {max-width:calc(100% - 58px);}
 .map-node small i,.step-status::before {display:inline-block;flex:none;width:6px;height:6px;vertical-align:1px;margin-right:3px;background:var(--muted);border-radius:50%;}
 .map-node:is([data-state=running],[data-state=active]) small i,.step-status:is([data-state=running],[data-state=active])::before {background:var(--accent);}
-.map-node[data-state=completed] small i,.step-status[data-state=completed]::before {background:var(--dsw-alias-state-success-primary,#37876b);}
+.map-node[data-state=completed] small i,.step-status[data-state=completed]::before {background:var(--success);}
 .map-node:is([data-state=failed],[data-state=blocked]) small i,.step-status:is([data-state=failed],[data-state=blocked])::before {background:var(--danger);}
 .map-node:is([data-state=pending],[data-state=idle]) small i {background:transparent;border:1px solid var(--muted);}
 .map-position:is(.is-neighbor,:hover) .map-node {border-color:var(--strong-border);}
 .map-position:is(.is-current,:focus-within) {z-index:2;}
 .map-position:is(.is-current,:focus-within) .map-node {border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);}
-.map-board [data-branch] {position:absolute;right:8px;bottom:8px;top:auto;padding:3px 7px;min-width:40px;min-height:28px;border:0;border-radius:8px;background:var(--subtle);font:500 13px/1.4 var(--font-ui);color:var(--muted);font-variant-numeric:tabular-nums;}
-.map-board [data-branch]:hover {background:var(--hover);color:var(--text);}
-.map-board [data-branch][aria-expanded=false] {color:var(--text);}
+.map-board [data-branch] {
+  position:absolute;right:6px;bottom:6px;display:inline-flex;align-items:center;justify-content:center;gap:3px;
+  padding:4px 7px;min-width:42px;min-height:30px;border:0;border-radius:var(--radius-control);
+  background:transparent;color:var(--muted);font:500 13px/1.4 var(--font-ui);font-variant-numeric:tabular-nums;
+}
+.map-board [data-branch] svg {width:14px;height:14px;}
+.map-board [data-branch][aria-expanded=true] svg {transform:rotate(90deg);}
+.map-board [data-branch][aria-expanded=false] {color:var(--text);background:var(--subtle);}
+.map-board [data-branch]:hover,.map-board [data-branch]:focus-visible {background:var(--hover);color:var(--text);}
 .map-foot {gap:8px;padding:7px 9px;border-top:1px solid var(--border);color:var(--muted); }
 .map-board .map-foot [data-command=keys] { width:auto;flex:0 0 auto;white-space:nowrap; padding:2px 6px; font-size:13px; }
 .map-foot [data-command=keys] svg {width:15px;}
@@ -69,11 +78,25 @@
 .map-grip {display:grid;place-items:center;height:14px;cursor:ns-resize;touch-action:none;border-radius:0 0 12px 12px;}
 .map-grip i {height:3px;width:34px;border-radius:4px;background:var(--strong-border);}
 .map-grip:hover i,.map-grip:focus-visible i {background:var(--accent);}
-.plan-view-switch {display:flex;flex:none;gap:2px;padding:2px;background:var(--sidebar-fill);border-radius:var(--radius-control,8px);}
-.map-board .plan-view-switch button {border:0;background:transparent;border-radius:6px;padding:5px 10px;min-height:30px;font-size:14px;color:var(--muted);cursor:pointer;white-space:nowrap;}
-.map-board .plan-view-switch button[aria-pressed=true] {background:var(--raised);color:var(--text);font-weight:600;}
-.map-board .plan-view-switch button:hover {color:var(--text);}
-.plan-view-switch [data-attention-count]:not(:empty) {margin-inline-start:3px;font-variant-numeric:tabular-nums;}
+.map-tools .plan-view-switch {display:flex;align-items:center;gap:2px;min-width:0;padding:0;background:transparent;}
+.map-board .map-tools .plan-view-switch button {
+  position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;
+  min-height:36px;padding:4px 10px;cursor:pointer;white-space:nowrap;border:0;
+  background:transparent;border-radius:var(--radius-control);font-size:var(--font-size-ui);color:var(--muted);
+}
+.map-board .map-tools .plan-view-switch button:is(:hover,[aria-pressed=true]) {color:var(--text);box-shadow:none;}
+.map-board .map-tools .plan-view-switch button:hover {background:var(--hover);}
+.map-board .map-tools .plan-view-switch button[aria-pressed=true]:not(:hover) {background:transparent;}
+.map-board .map-tools .plan-view-switch button[aria-pressed=true] {font-weight:600;}
+.plan-view-switch button[aria-pressed=true]::after {
+  content:"";position:absolute;inset-inline:8px;bottom:-4px;height:2px;border-radius:2px;background:var(--accent);
+}
+.plan-view-switch [data-attention-count]:not(:empty) {
+  padding:0 5px;min-width:19px;line-height:19px;border-radius:var(--radius-control);
+  color:var(--text);background:var(--accent-soft,var(--selected));font-size:var(--font-size-secondary);font-variant-numeric:tabular-nums;
+}
+.plan-view-switch [data-attention-count]:empty {display:none;}
+.plan-view-switch [data-plan-view=attention]:has([data-attention-count]:not(:empty)) svg {color:var(--accent);}
 .plan-attention {min-height:0;flex:1;overflow:auto;padding:8px 12px 12px;}
 .plan-attention ul {margin:0;padding:0;list-style:none;}
 .plan-attention li+li {border-top:1px solid var(--border);}
@@ -91,22 +114,33 @@
 .step-attention-item pre {white-space:pre-wrap;overflow-wrap:anywhere;}
 .step-attention-meta {color:var(--muted);font-size:var(--font-size-secondary,13px);overflow-wrap:anywhere;}
 #step-attention-feedback:not([hidden]) {margin-block:0 12px;}
-.plan-kanban {display:flex;gap:16px;overflow:auto;overscroll-behavior:contain;padding:16px;height:min(var(--map-height,clamp(320px,52dvh,560px)),max(240px,calc(100dvh - 96px)));min-height:0;background:var(--sidebar-fill);align-items:flex-start;}
+.plan-kanban {display:flex;gap:16px;overflow:auto;overscroll-behavior:contain;padding:12px;scroll-padding:12px;height:min(var(--map-height,clamp(320px,52dvh,560px)),max(240px,calc(100dvh - 96px)));min-height:0;background:var(--sidebar-fill);align-items:flex-start;}
 .kanban-column {flex:1 0 224px;min-width:0;}
-.kanban-column h3 {display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:14px;font-weight:600;line-height:24px;}
-.kanban-column h3 i {width:8px;height:8px;border:1.5px solid var(--muted);border-radius:50%;}
-.kanban-column[data-column=active] h3 i {border-color:var(--accent);background:var(--accent);}
-.kanban-column[data-column=attention] h3 i {border-color:var(--danger);background:var(--danger);border-radius:2px;}
-.kanban-column[data-column=done] h3 i {border-color:var(--dsw-alias-state-success-primary);background:var(--dsw-alias-state-success-primary);}
-.kanban-column h3 [data-column-count] {color:var(--muted);font-size:13px;font-weight:400;font-variant-numeric:tabular-nums;}
+.kanban-column h3 {
+  display:flex;flex:none;align-items:center;gap:6px;margin:0 2px 8px;
+  font-size:var(--font-size-ui);font-weight:600;line-height:24px;
+}
+.kanban-column h3 svg {color:var(--muted);}
+.kanban-column[data-column=active] h3 svg {color:var(--accent);}
+.kanban-column[data-column=attention] h3 svg {color:var(--danger);}
+.kanban-column[data-column=done] h3 svg {color:var(--success);}
+.kanban-column [data-column-count] {
+  padding:0 6px;min-width:20px;line-height:20px;text-align:center;border-radius:var(--radius-control);
+  background:var(--subtle);color:var(--muted);font-size:var(--font-size-secondary);font-weight:500;font-variant-numeric:tabular-nums;
+}
 .kanban-column ul {display:flex;flex-direction:column;gap:8px;list-style:none;padding:0;margin:0;}
-.kanban-column li {margin:0;padding:0;}
-.map-board .kanban-card {display:flex;flex-direction:column;align-items:stretch;gap:8px;width:100%;text-align:left;border:1px solid var(--border);border-radius:var(--radius-panel,12px);padding:12px;background:var(--raised);cursor:pointer;}
-.kanban-card strong {font-size:14px;font-weight:500;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;}
-.kanban-group,.kanban-status {font-size:13px;line-height:1.5;color:var(--muted);}
+.kanban-column li {margin:0;padding:0;min-width:0;}
+.map-board .kanban-card {
+  display:flex;flex-direction:column;align-items:stretch;gap:6px;width:100%;text-align:start;
+  border:1px solid var(--border);border-radius:var(--radius-panel);padding:10px 12px;background:var(--raised);cursor:pointer;
+}
+.kanban-card strong {font-size:var(--font-size-ui);font-weight:550;line-height:20px;text-wrap:balance;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;}
+.kanban-group,.kanban-status {font-size:var(--font-size-secondary);line-height:19px;color:var(--muted);}
 .kanban-group {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.kanban-status {overflow-wrap:anywhere;}
+.kanban-status {display:flex;align-items:center;justify-content:space-between;gap:4px;overflow-wrap:anywhere;}
+.map-board .kanban-status svg {width:14px;height:14px;color:var(--muted);}
 .kanban-column[data-column=attention] .kanban-status {color:var(--danger);}
+.map-board .kanban-card:is(:hover,:focus-visible) .kanban-status svg {color:var(--accent);}
 .map-board .kanban-card:hover {border-color:var(--strong-border);background:var(--hover);}
 .map-board .task-agent-card .kanban-card {border-bottom-left-radius:0;border-bottom-right-radius:0;}
 .task-agent-bar {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 10px;min-width:0;min-height:30px;color:var(--muted);font-size:var(--font-size-secondary,13px);}
@@ -241,11 +275,15 @@
 /* Workflow hierarchy: captions on the graph, actual executions inside step details. */
 .map-subtools select {max-width:calc(100% - 112px);}
 .map-direction {color:var(--muted);white-space:nowrap;}
-.map-zoom {padding:2px;border:1px solid var(--border);border-radius:12px;background:var(--raised);}
+.map-zoom {padding:2px;border:1px solid var(--line-soft,var(--border));border-radius:var(--radius-panel);background:var(--surface);}
+.map-board .map-zoom [data-command=fit] {color:var(--text);position:relative;margin-inline-start:5px;}
+.map-board .map-zoom [data-command=fit]::before {content:"";position:absolute;left:-4px;width:1px;height:18px;background:var(--border);}
+.map-board .map-pop {max-height:calc(100% - 68px);overflow:auto;overscroll-behavior:contain;}
+.map-board .map-pop input[type=checkbox] {width:16px;height:16px;margin:0;flex:none;}
+.map-board .map-window .map-node strong {font-weight:550;text-wrap:balance;}
+.map-board .map-card-status {font-variant-numeric:tabular-nums;}
 .map-board .map-node:hover {background:var(--raised);}
 .map-board .map-node:focus-visible {outline:none;} /* Focus-within uses the same visible accent border as selection. */
-.map-position > [data-branch] {opacity:0;transition:opacity .12s;}
-.map-position:is(:hover,:focus-within,.is-current) > [data-branch],.map-position > [data-branch][aria-expanded=false] {opacity:1;}
 #step-parent {border:0;background:transparent;color:var(--muted);text-align:left;padding:10px 0;font-size:13px;}
 #step-child-jobs {margin:12px 0;border-bottom:1px solid var(--border);}
 #step-child-jobs > summary {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;font-size:14px;}
@@ -269,7 +307,7 @@
 @media (pointer:coarse) {
   .map-board :is(.map-actions,.map-zoom,.map-foot) button {min-width:44px;min-height:44px;}
   .map-board .map-direction,.map-subtools select,.map-board .map-pop button,.map-pop label {min-height:44px;}
-  .map-position > [data-branch] {opacity:1;min-height:44px;min-width:44px;bottom:0;right:2px;background:transparent;}
+  .map-position > [data-branch] {min-height:44px;min-width:44px;bottom:0;right:2px;background:transparent;}
 }
 
 /* The plan is the inspector surface, not a card nested inside it. */
@@ -285,24 +323,54 @@
 .plan-selector {flex:none;padding:6px 10px;border-bottom:1px solid var(--border);}
 .plan-selector select {width:100%;max-width:100%;}
 .legacy-calculations {flex:none;max-height:35%;overflow:auto;margin:0;padding:8px 12px;}
-.plan-kanban[data-rows=two] {display:grid;grid-template-columns:repeat(var(--board-columns,2),minmax(208px,1fr));grid-template-rows:repeat(2,minmax(168px,1fr));grid-auto-rows:minmax(168px,1fr);align-items:stretch;}
+.plan-kanban[data-rows=two] {display:grid;grid-template-columns:repeat(var(--board-columns,2),minmax(184px,1fr));grid-template-rows:repeat(2,minmax(168px,1fr));grid-auto-rows:minmax(168px,1fr);align-items:stretch;}
 .plan-kanban[data-rows=two] .kanban-column {display:flex;flex-direction:column;min-height:0;}
-.plan-kanban[data-rows=two] .kanban-column ul {overflow:auto;min-height:0;padding:1px 2px 5px;scrollbar-gutter:stable;}
-.plan-kanban[data-rows=two] .kanban-column h3 {flex:none;}
+.plan-kanban[data-rows=two] .kanban-column ul {overflow:auto;min-height:0;padding:2px 3px 6px;scrollbar-width:thin;scroll-padding:4px;}
+.plan-kanban[data-rows=one] .kanban-column h3 {position:sticky;top:-12px;z-index:1;background:var(--surface);padding:8px 0;}
+.plan-kanban[data-rows=one] .kanban-column ul {padding:2px;}
 @container mapboard (max-width:520px) {
-  .plan-run-controls {margin-left:auto;}
+  .map-tools {gap:4px;}
   .map-tools .map-identity {display:none;}
-  .plan-kanban[data-rows=two] {grid-template-columns:repeat(var(--board-columns,2),minmax(190px,1fr));gap:12px;}
+  .plan-kanban[data-rows=two] {grid-template-columns:repeat(var(--board-columns,2),minmax(132px,1fr));gap:12px 6px;padding:12px 8px;}
+  .map-board .map-tools .plan-view-switch button {padding-inline:8px;}
+  .map-board .kanban-card {padding-inline:10px;}
+  .kanban-column h3 {gap:5px;}
+  .map-tools:has([data-confirm-plan]) .plan-view-switch button svg {display:none;}
+  .plan-run-controls .primary span {display:none;}
+  .map-board .plan-run-controls .primary {width:var(--button-size);padding:0;}
+}
+@container mapboard (max-width:410px) {
+  .map-tools .plan-view-switch button svg {display:none;}
+  .map-tools {gap:2px;padding-inline:6px;}
+  .map-board .map-tools .plan-view-switch button {padding-inline:8px;gap:4px;}
+  .kanban-column .task-agent-bar {gap:4px;padding-inline:6px;}
+  .map-board .kanban-card {padding:10px 9px;}
+  .map-board .kanban-column h3 svg {width:15px;height:15px;}
+  .map-board .plan-run-controls {gap:2px;}
+  .map-board .map-foot {padding:6px;gap:4px;}
+}
+@container mapboard (max-width:355px) {
+  .map-board .map-tools .plan-view-switch button {padding-inline:6px;}
+  .plan-view-switch [data-plan-view=attention] {max-width:100px;}
+  .map-board .map-tools:has([data-confirm-plan]) .plan-view-switch button:not([data-plan-view=attention]) span {display:none;}
+  .map-board .map-tools:has([data-confirm-plan]) .plan-view-switch button:not([data-plan-view=attention]) svg {display:block;}
+  .map-board .map-tools .plan-view-switch button {min-width:34px;}
+  .map-board .map-zoom {gap:0;padding:0;}
+  .map-board .map-zoom [data-zoom="0"] {width:46px;}
+  .map-board .map-foot [data-command=keys] {min-width:var(--button-size);}
+  .map-board .map-foot [data-command=arrange] {display:none;}
 }
 
 .map-pop .map-direction {display:flex;align-items:center;gap:8px;}
 
-/* Compact execution controls share one unbroken toolbar row. */
-.map-tools {flex-wrap:nowrap;}
-.map-tools .plan-run-controls {margin-left:auto;}
 .map-board .plan-run-controls button {margin:0;}
-.map-tools .map-actions {margin-left:0;}
-@container mapboard (max-width:400px) {
-  .plan-run-controls .primary span {display:none;}
-  .map-board .plan-run-controls .primary {width:var(--button-size);padding:0;}
+.map-board .plan-run-controls > span {font-size:var(--font-size-secondary);color:var(--muted);}
+@media (pointer:coarse) {
+  .map-board .map-tools .plan-view-switch button,.map-board .plan-run-controls button {min-width:44px;min-height:44px;}
+  .map-board .map-tools .map-actions button {min-width:44px;min-height:44px;}
+  @container mapboard (max-width:355px) {
+    .map-board .map-tools .plan-view-switch button {padding-inline:4px;}
+    .map-board .map-tools .plan-view-switch button:not([data-plan-view=attention]) span {display:none;}
+    .map-board .map-tools .plan-view-switch button:not([data-plan-view=attention]) svg {display:block;}
+  }
 }

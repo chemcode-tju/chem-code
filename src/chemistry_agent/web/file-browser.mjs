@@ -4,6 +4,15 @@ import {getFileBlob, isDumpStructure, isStructureName, isStreamableStructure, to
 import {t} from './i18n.mjs';
 import {fileMessage as message, renderFilePreview, showSlowDirectoryRead} from './file-preview.mjs';
 
+import {createFileTools,fileMetadata,relativeEntry} from './file-browser-tools.mjs';
+import {showComparison} from './file-compare.mjs';
+
+// Ellipsize only the stem so similarly named structures and tables stay distinguishable.
+function entryLabel(name, folder) {
+  const suffix=folder ? null : name.match(/^(.+?)(\.[a-z0-9]{1,8}(?:\.gz)?)$/i);
+  return suffix ? `<span class="file-stem"><span>${escape(suffix[1])}</span><span>${escape(suffix[2])}</span></span>` : `<span>${escape(name)}</span>`;
+}
+
 function attachmentUrl(id, name) {
   const params = new URLSearchParams({source:`attachment:${id}`, path:name});
   return operation => `/api/file-browser/${operation}?${params}`;
@@ -22,7 +31,7 @@ function applyFileListKeyDown(event, buttons, highlighted, {onHighlight, onSelec
     return;
   }
   if (event.key !== 'Enter') return;
-  onSelect(highlighted ?? buttons[0]);
+  onSelect(buttons.includes(highlighted) ? highlighted : buttons[0]);
   event.preventDefault();
 }
 
@@ -47,14 +56,31 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
   const prefetchedAt = new WeakMap();
   let intentTimer, warming = false;
   let previewAttachment = false;
+  let wrapLines = false;
   let project = null;
   let followingProject = false;
+  let folderPath = '';
+  const listedFiles=new Set();
+  const tools=createFileTools({
+    tree,results,
+    rootInfo:()=>({root,source:sourceMenu.selectedOptions[0]?.textContent}),
+    onNavigate(path) {
+      folderPath=path;
+      clearFilter();
+      tree.scrollTop=0;
+      reload();
+      layout.querySelector('.file-trail [aria-current]')?.focus({preventScroll:true});
+    },
+    onCompare:compare,
+    onClose(){if (layout.hasAttribute('data-comparing')) clearPreview();},
+  });
 
   function url(operation, {path = '', offset = 0, query = ''} = {}) {
     const source = sourceMenu.value;
     const params = new URLSearchParams({source, path});
     if (source === 'workspace' && workspace) params.set('session', workspace);
     else if (root) params.set('root', root);
+    if (operation==='directory' || operation==='search') params.set('details','true');
     if (offset) params.set('offset', offset);
     if (query) params.set('q', query);
     return `/api/file-browser/${operation}?${params}`;
@@ -64,6 +90,8 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
     previewRequest?.abort();
     previewAttachment = false;
     previewHeader.hidden = true;
+    layout.removeAttribute('data-comparing');
+    previewActions.replaceChildren();
     layout.dataset.view = 'tree';
     previewBody.innerHTML = `<div class="file-preview-empty">${fileIcon('folder-open')}<strong>打开文件</strong><p class="file-browser-message">选择要预览的文件</p></div>`;
   }
@@ -74,17 +102,22 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
 
   function row(entry, parent) {
     const {name, kind} = entry;
+    if (kind!=='directory' && kind!=='file') return '';
+    if (typeof name!=='string' || name.includes('/')) return '';
     const path = entry.path ?? (parent ? `${parent}/${name}` : name);
+    if (!relativeEntry(path) || path.split('/').at(-1)!==name) return '';
     const directory = entry.path?.includes('/') ? entry.path.slice(0, entry.path.lastIndexOf('/')) : '';
     const folder = kind === 'directory';
+    if (!folder) listedFiles.add(path);
+    const {icon,meta,attrs,actions}=fileMetadata(entry);
     const group = folder ? `file-children-${++directoryId}` : '';
     const openAttrs = folder ? ` aria-controls="${group}" aria-expanded="false" data-directory` :
       ` data-file ${path === selected ? 'aria-current="true"' : ''}`;
-    return `<li><div class="file-browser-row">
+    return `<li ${attrs}><div class="file-browser-row">
       <button type="button" class="file-browser-entry" data-entry="${escape(path)}"${openAttrs}>
         ${folder ? fileIcon('chevron') : '<span class="file-tree-indent" aria-hidden="true"></span>'}
-        ${fileIcon(folder ? 'folder' : 'document')}<span class="file-browser-name" title="${escape(path)}" data-no-i18n><span>${escape(name)}</span>${directory ? `<small>${escape(directory)}</small>` : ''}</span>
-      </button>${!folder && isStructureName(name) ? `<span class="workspace-file-actions">${structureAction(path, name)}</span>` : ''}
+        ${icon}<span class="file-browser-name" title="${escape(path)}"><span data-no-i18n>${entryLabel(name,folder)}</span>${directory ? `<small data-no-i18n>${escape(directory)}</small>` : ''}${meta}</span>
+      </button><span class="workspace-file-actions">${actions}${!folder && isStructureName(name) ? structureAction(path, name) : ''}</span>
     </div>${folder ? `<div class="file-tree-children" id="${group}" hidden></div>` : ''}</li>`;
   }
 
@@ -119,9 +152,11 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
         roots.set(sourceMenu.value, root);
         if (pathInput.value === submittedPath) pathInput.value = root;
         pathInput.title = root;
+        tools.updateCrumbs();
       }
       if (!offset) target.replaceChildren();
       more?.remove();
+      let nextItem;
       if (!offset && !data.entries.length) message(target, '目录为空');
       else {
         let list = target.querySelector(':scope > ul');
@@ -131,17 +166,22 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
         }
         const index = list.children.length;
         list.insertAdjacentHTML('beforeend', data.entries.map(entry => row(entry, path)).join(''));
-        if (offset) list.children[index]?.querySelector('button').focus({preventScroll:true});
+        if (offset) nextItem=list.children[index];
       }
       if (data.next_offset != null) addPageButton(target, path, data.next_offset, '加载更多文件');
-      if (!path && !offset) {
+      tools.refresh(target);
+      if (offset) {
+        const next=nextItem?.hidden ? target.querySelector(':scope > .file-tree-more') : nextItem?.querySelector('button');
+        next?.focus({preventScroll:true});
+      }
+      if (target===tree && !offset) {
         filterInput.disabled = false;
         if (filterInput.value.trim()) updateFilter();
       }
     } catch (error) {
       if (signal.aborted || !target.isConnected) return;
       if (prefetch && !read.cancelNotice) return;
-      if (!path && !offset) clearFilter();
+      if (target===tree && !offset) clearFilter();
       if (!offset) message(target, error.message, 'alert');
       else {
         more?.remove();
@@ -183,7 +223,7 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
     filterInput.disabled = true;
     if (!sourceMenu.value) return;
     if (sourceMenu.value === 'workspace' && !workspace) message(tree, '请先打开一个对话。');
-    else void loadDirectory(tree);
+    else void loadDirectory(tree,folderPath);
   }
 
   async function loadSources() {
@@ -226,7 +266,14 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
     root = roots.get(sourceMenu.value) || '';
     pathInput.value = root;
     pathInput.title = root;
+    resetLocation();
     reload();
+  }
+
+  function resetLocation() {
+    folderPath='';
+    listedFiles.clear();
+    tools.reset();
   }
 
   function updateFilter() {
@@ -236,6 +283,7 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
     tree.hidden = Boolean(query);
     results.hidden = !query;
     results.replaceChildren();
+    tools.refresh(results);
     if (!query) return;
     searchRequest = new AbortController();
     const {signal} = searchRequest;
@@ -250,6 +298,7 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
           list.innerHTML = data.files.map(entry => row(entry, '')).join('');
           results.append(list);
         } else message(results, '没有匹配的文件');
+        tools.refresh(results);
         if (data.limited) {
           const note = document.createElement('p');
           note.className = 'file-browser-message';
@@ -277,17 +326,94 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
 
   function openPreview(button) {
     const path = button.dataset.entry, name = path.split('/').at(-1);
+    if (tools.choose(path)) return;
     selectEntry(button);
     const filePath = root ? `${root.replace(/\/$/, '')}/${path}` : path;
     const location = sourceMenu.value.startsWith('ssh:') ? `${sourceMenu.selectedOptions[0].textContent} · ${filePath}` : filePath;
     return showPreview(name, location, operation => url(operation,{path}),
-      isStructureName(name) ? structureAction(path, name) : '');
+      isStructureName(name) ? structureAction(path, name) : '',false,path);
   }
 
-  async function showPreview(name, location, endpoint, structure, attachment = false) {
+  function addWrapButton(codeBlock) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'file-action';
+    button.dataset.wrapLines = '';
+    button.title = t('自动换行');
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-controls', previewBody.id);
+    button.innerHTML = fileIcon('wrap');
+    const update = () => {
+      codeBlock.classList.toggle('file-lines-wrapped', wrapLines);
+      button.setAttribute('aria-pressed', String(wrapLines));
+    };
+    button.onclick = () => { wrapLines = !wrapLines; update(); };
+    update();
+    previewActions.prepend(button);
+  }
+
+  function addCompareButton(path) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='file-action';
+    button.title=t('以此文件为基准');
+    button.dataset.compareBase='';
+    button.setAttribute('aria-label',button.title);
+    button.innerHTML=fileIcon('file-diff');
+    button.onclick=()=>{
+      clearPreview();
+      tools.start([path]);
+      tools.focus();
+    };
+    previewActions.prepend(button);
+  }
+
+  async function compare(paths) {
+    const context=()=>JSON.stringify([sourceMenu.value,root,workspace,session()]);
+    const original=context();
+    const permitted=paths.length===2 && paths[0]!==paths[1] && paths.every(path=>relativeEntry(path) && listedFiles.has(path))
+      && workspace===session() && (sourceMenu.value!=='workspace' || !!workspace);
+    clearPreview();
+    layout.dataset.view='preview';
+    layout.setAttribute('data-comparing','');
+    previewRequest=new AbortController();
+    const {signal}=previewRequest;
+    const active=()=>!signal.aborted && original===context();
+    const back=()=>{
+      clearPreview();
+      tools.start(paths);
+      tools.focus();
+    };
+    const leave=document.createElement('button');
+    leave.type='button';leave.className='file-compare-back';
+    leave.innerHTML=fileIcon('chevron-left')+escape(t('重新选择文件'));
+    leave.onclick=back;
+    message(previewBody,'正在读取两个文件的预览…');
+    previewBody.prepend(leave);leave.focus({preventScroll:true});
+    try {
+      if (!permitted) throw Error(t('请在同一工作目录重新选择两个不同的文件。'));
+      const previews=await Promise.all(paths.map(path=>api(url('preview',{path}),{signal})));
+      if (!active()) return;
+      showComparison(previewBody,{paths,previews,signal,back,
+        appendDraft:appendDraft ? text=>{if(active()) appendDraft(text);} : null});
+    } catch (error) {
+      if (!active()) return;
+      message(previewBody,error.message || '无法比较文件','alert');
+      previewBody.prepend(leave);
+      if (permitted) {
+        const retry=document.createElement('button');
+        retry.className='file-tree-more';retry.type='button';retry.textContent=t('重试');
+        retry.onclick=()=>{if(active()) void compare(paths);};
+        previewBody.append(retry);
+      }
+    }
+  }
+
+  async function showPreview(name, location, endpoint, structure, attachment = false, path = '') {
     clearPreview();
     previewAttachment = attachment;
     previewRequest = new AbortController();
+    previewBody.scrollTo(0,0);
     const {signal} = previewRequest;
     for (const [id, text] of [['file-preview-name', name], ['file-preview-path', location]]) {
       byId(id).textContent = text;
@@ -300,9 +426,14 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
     if (backButton.getClientRects().length) backButton.focus({preventScroll:true});
     try {
       await renderFilePreview({
-        api, name, target:previewBody, actions:previewActions, signal, location, appendDraft,
+        api, name, target:previewBody, actions:previewActions, signal, location, appendDraft, allowCurve:true,
         previewUrl:endpoint('preview'), contentUrl:endpoint('content'), mediaUrl:endpoint('media'),
       });
+      if (!signal.aborted) {
+        const codeBlock = previewBody.querySelector('pre');
+        if (codeBlock) addWrapButton(codeBlock);
+        if (codeBlock && path && !attachment) addCompareButton(path);
+      }
     } catch (error) {
       if (!signal.aborted) message(previewBody, error.message, 'alert');
     }
@@ -320,6 +451,7 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
     followingProject = false;
     root = pathInput.value.trim();
     selected = null;
+    resetLocation();
     clearFilter();
     clearPreview();
     reload();
@@ -329,6 +461,17 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
     const visibleList = results.hidden ? tree : results;
     (visibleList.querySelector('[aria-current]') || filterInput).focus({preventScroll:true});
   };
+  layout.addEventListener('keydown', event => {
+    if (event.key==='Escape' && !event.defaultPrevented && layout.hasAttribute('data-comparing')) {
+      event.preventDefault();event.stopPropagation();
+      clearPreview();tools.focus();return;
+    }
+    if (event.key !== 'Escape' || event.defaultPrevented || !backButton.getClientRects().length ||
+        !event.target.closest('.file-preview') || event.target.matches('input,select,textarea')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    backButton.click();
+  });
   filterInput.addEventListener('input', updateFilter);
   filterInput.addEventListener('keydown', event => {
     if (event.key === 'Escape' && filterInput.value) {
@@ -336,7 +479,8 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
       clearFilter();
       return;
     }
-    applyFileListKeyDown(event, [...results.querySelectorAll('[data-entry]')], results.querySelector('[data-highlighted]'), {
+    const visible=[...results.querySelectorAll('[data-entry]')].filter(button=>button.getClientRects().length);
+    applyFileListKeyDown(event, visible, results.querySelector('[data-highlighted]'), {
       onHighlight(button) {
         results.querySelector('[data-highlighted]')?.removeAttribute('data-highlighted');
         button.setAttribute('data-highlighted', '');
@@ -406,11 +550,13 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
     const index = entries.indexOf(entry);
     const expanded = entry.getAttribute('aria-expanded');
     let target;
+    if (event.key === 'Home') target = entries[0];
+    if (event.key === 'End') target = entries.at(-1);
     if (event.key === 'ArrowDown') target = entries[index + 1];
     if (event.key === 'ArrowUp') target = entries[index - 1];
     if (event.key === 'ArrowRight') {
       if (expanded === 'false') { event.preventDefault(); entry.click(); }
-      if (expanded === 'true') target = byId(entry.getAttribute('aria-controls')).querySelector('[data-entry]');
+      if (expanded === 'true') target = byId(entry.getAttribute('aria-controls')).querySelector(':scope > ul > li:not([hidden]) [data-entry]');
     }
     if (event.key === 'ArrowLeft') {
       if (expanded === 'true') { event.preventDefault(); entry.click(); }
@@ -452,6 +598,7 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
       changeSource();
     },
     openAttachment(id, name, location = name) {
+      tools.cancel();
       return showPreview(name, location + ' · ' + id, attachmentUrl(id,name), '', true);
     },
     openAttachmentStructure(id, name) {
@@ -462,8 +609,10 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
     syncSession() {
       if (workspace === session()) return;
       workspace = session();
+      tools.reset(folderPath);
       if (previewAttachment) clearPreview();
       if (sourceMenu.value === 'workspace') changeSource();
+      else tools.refresh();
     },
     reset() {
       clearTimeout(intentTimer);
@@ -483,6 +632,7 @@ export function createFileBrowser({api, session, viewer, appendDraft}) {
       root = '';
       selected = null;
       pathInput.value = '';
+      resetLocation();
       tree.replaceChildren();
     },
   };

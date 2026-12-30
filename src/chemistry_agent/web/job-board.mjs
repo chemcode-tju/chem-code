@@ -145,8 +145,10 @@ function usage(days, gpuAvailable, resource, selected, gpuRows, intervalDays) {
     const range = day.date === day.end ? day.date : `${day.date} – ${day.end}`;
     return t(`${range} · ${cpu} CPU 核时 · ${gpu} GPU 小时`);
   });
-  const stride = Math.ceil(bins.length / 6);
-  const ticks = bins.map((day, index) => index % stride === 0 ? day.date.slice(5) : '');
+  // Anchor both ends to real bins, including the partial week/month at either edge.
+  const labelsAt = new Set([0, 1, 2, 3, 4].map(i => Math.round((bins.length - 1) * i / 4)));
+  const ticks = bins.map((day, index) => !labelsAt.has(index) ? '' :
+    intervalDays > 366 ? day.date.slice(0,7) : day.date.slice(5));
   const missing = bins.map(day => day[`missing_${resource}`]);
   const missingCount = sum(days, `missing_${resource}`);
   const chartLabel = intervalDays > 366 ? '按月机时' : intervalDays > 31 ? '按周机时' : `按日 ${usageUnits[resource]}`;
@@ -313,6 +315,14 @@ export function initJobBoard() {
     renderUsage(Number(selected.dataset.index));
     usagePanel.querySelector(`button[data-usage-resource="${resource}"]`).focus({preventScroll:true});
   });
+  usagePanel.addEventListener('keydown', event => {
+    const button = event.target.closest('button[data-usage-resource]');
+    if (!button || !['ArrowRight','ArrowLeft','Home','End'].includes(event.key)) return;
+    const next = event.key === 'Home' ? 'cpu' : event.key === 'End' ? 'gpu' :
+      resource === 'cpu' ? 'gpu' : 'cpu';
+    event.preventDefault();
+    usagePanel.querySelector(`button[data-usage-resource="${next}"]`)?.click();
+  });
   grid.addEventListener('keydown', event => {
     const button = event.target.closest('button[data-index]');
     if (!button) return;
@@ -323,8 +333,9 @@ export function initJobBoard() {
     const index = Number(button.dataset.index);
     const next = event.key === 'Home' ? marks[0] : event.key === 'End' ? marks.at(-1) :
       marks[index + moves[event.key]];
-    if (!next) return;
+    if (!(event.key in moves) && event.key !== 'Home' && event.key !== 'End') return;
     event.preventDefault();
+    if (!next) return;
     selectMark(next);
     next.focus();
   });

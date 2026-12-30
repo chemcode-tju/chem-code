@@ -17,7 +17,7 @@ function stepEvidence(item) {
   const facts = scientificFacts(item).filter(([,value]) => value !== '');
   if (!facts.length) return '<span class="research-none">—</span>';
   return facts.map(([label, value, unit]) =>
-    `<span><span>${esc(t(label))}</span> <b>${esc(value)}</b>${unit ? ' ' + unit : ''}</span>`
+    `<span><span>${esc(t(label))}</span> <span><b>${esc(value)}</b>${unit ? ' ' + unit : ''}</span></span>`
   ).join('');
 }
 
@@ -31,6 +31,7 @@ function stepRow(item, index, selected) {
     <button type="button" class="research-identity" data-record="${index}">
       <strong data-no-i18n title="${esc(item.title)}">${esc(item.title)}</strong>
       <small data-no-i18n title="${esc(item.session_title + ' / ' + where)}">${esc(where)}</small>
+      ${icon('chevron')}
     </button>
     <div class="research-state" data-status="${esc(item.status || '')}">
       <span>${item.imported ? esc(t("历史快照"))+" · " : ""}${esc(stepLabel(item))}</span>${item.accepted ? '<small>已采用</small>' : item.historical ? '<small>历史尝试</small>' : ''}
@@ -92,6 +93,15 @@ export function createResearch({api, open, navigate, toast}) {
   const notice = byId('research-notice');
   const more = byId('research-more');
   const filters = page.querySelector('.research-filters');
+  const categories = page.querySelector('.research-categories');
+  const categoryIcons = {steps:'compute', files:'document', sessions:'chat'};
+  for (const button of categories.querySelectorAll('[data-category]')) {
+    button.insertAdjacentHTML('afterbegin', icon(categoryIcons[button.dataset.category]));
+    button.setAttribute('aria-controls', rows.id);
+  }
+  byId('research-export').insertAdjacentHTML('afterbegin',icon('download'));
+  byId('research-clear').innerHTML = icon('close') + '<span>清空选择</span>';
+  byId('research-clear').title = t('清空选择');
   const selected = new Map();
   let category = 'auto', filter = 'all', scope = '', request, delay, reading;
   let items = [], hasMore = false, comparing = false, counts = null, unreadable = 0;
@@ -115,7 +125,8 @@ export function createResearch({api, open, navigate, toast}) {
     byId('research-export').hidden = !comparing;
     byId('research-export').disabled = Boolean(reading);
     byId('research-compare').disabled = Boolean(request);
-    byId('research-compare').textContent = comparing ? t('返回列表') : t('对照所选') + ' · ' + selected.size;
+    const action = comparing ? t('返回列表') : t('对照所选') + ' · ' + selected.size;
+    byId('research-compare').innerHTML = icon(comparing ? 'chevron-left' : 'compare') + esc(action);
     byId('research-compare').setAttribute('aria-pressed', String(comparing));
   }
 
@@ -290,6 +301,21 @@ export function createResearch({api, open, navigate, toast}) {
       void open(item).catch(error => toast(error.message));
     }
   });
+
+  for (const group of [categories, filters]) {
+    group.addEventListener('keydown', event => {
+      if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+      const buttons = [...group.querySelectorAll('button:not([hidden]):enabled')];
+      const current = buttons.indexOf(event.target);
+      if (current < 0) return;
+      const step = event.key === 'ArrowRight' ? 1 : -1;
+      const next = event.key === 'Home' ? buttons[0] : event.key === 'End' ? buttons.at(-1) :
+        buttons[(current + step + buttons.length) % buttons.length];
+      event.preventDefault();
+      next.focus();
+      next.click();
+    });
+  }
 
   document.addEventListener('keydown', event => {
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k'

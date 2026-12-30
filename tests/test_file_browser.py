@@ -49,6 +49,11 @@ def test_local_files_are_listed_and_previewed_without_publishing(settings_factor
             {"kind": "file", "name": "OUTCAR"},
             {"kind": "file", "name": "WAVECAR"},
         ]
+        detailed = client.get(f"{base}/directory", params=location | {"details": True}).json()
+        files = {item["name"]: item for item in detailed["entries"]}
+        assert set(files) == {"01-relax", "linked", "OUTCAR", "WAVECAR"}
+        assert files["OUTCAR"]["size"] == (project / "OUTCAR").stat().st_size
+        assert files["WAVECAR"]["mtime"] == (project / "WAVECAR").stat().st_mtime
         text = client.get(f"{base}/preview", params=location | {"path": "OUTCAR"}).json()
         assert (text["kind"], text["truncated"], len(text["text"])) == (
             "text",
@@ -62,6 +67,13 @@ def test_local_files_are_listed_and_previewed_without_publishing(settings_factor
             "files": [{"kind": "file", "name": name, "path": f"01-relax/{name}"}],
             "limited": False,
         }
+        result = client.get(
+            f"{base}/search", params=location | {"q": "CU & O", "details": True}
+        ).json()
+        assert result["files"] == [
+            matches.json()["files"][0]
+            | {"size": len(structure), "mtime": (relax / name).stat().st_mtime}
+        ]
         original = client.get(f"{base}/content", params=location | {"path": f"linked/{name}"})
         assert original.content == structure
         assert original.headers["content-type"] == "application/octet-stream"

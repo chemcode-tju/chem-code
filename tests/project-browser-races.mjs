@@ -9,6 +9,36 @@ function gate() {
 }
 
 const cases = {
+  async providerCapacity({page,worker,click,route,reply,capture}) {
+    const error = 'UNAVAILABLE (code 503): No capacity available for model gemini-test on the server';
+    const warnings = Array.from({length:8}, (_,i)=>`\n⚠ API error (attempt ${i+1}): ${error}\n`).join('');
+    const log = warnings + `⚠ Our servers are experiencing high traffic right now, please try again in a minute. (${error})\n`;
+    await route('/sessions/'+worker, request=>reply(request, {title:'模型状态',messages:[
+      {role:'user',content:'你是什么模型？'}, {role:'assistant',content:log},
+      {role:'user',content:'核对结果'}, {role:'assistant',content:'Fmax = 0.046 eV/Å'},
+    ]}));
+    await click(`[data-session="${worker}"]`);
+    const note = page.locator('.capacity-notice');
+    await note.waitFor();
+    assert.match(await note.innerText(),/8 次尝试/);
+    assert.equal(await note.locator('pre').textContent(), log);
+    assert.ok(await note.locator('pre').isHidden());
+    assert.match(await page.innerText('#conversation'),/0.046 eV\/Å/);
+    assert.equal(await page.locator('.turn').first().locator('[data-collect-report]').count(),0);
+    await page.fill('#message-input','核对模型');
+    await click('[data-restore-question]');
+    assert.equal(await page.inputValue('#message-input'), '核对模型\n\n你是什么模型？');
+    await page.fill('#message-input','');
+    for (const width of [1440,390,320]) {
+      await page.setViewportSize({width,height:800});
+      await capture(page,`model-capacity-${width}`);
+      await note.locator('summary').click();
+      assert.ok(await note.locator('pre').isVisible());
+      assert.ok(await note.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+      await note.locator('summary').click();
+    }
+  },
+
   async immediateEntry({page,click,added,input,route,reply,origin}) {
     const saving = gate();
     await route('/api/projects',async (request,next)=>{
@@ -19,6 +49,8 @@ const cases = {
     await input.fill('Previous draft');
     await click('#new-project');
     await page.fill('#project-name',added.name);
+    assert.equal(await page.textContent('#project-save'), '另建同名项目');
+    page.once('dialog', dialog => dialog.accept());
     await click('#project-save');
     try {
       // Browsers can report a textarea behind a modal as editable while
@@ -74,6 +106,8 @@ const cases = {
     });
     await click('#new-project');
     await page.fill('#project-name',added.name);
+    // This fixture lists a same-name project. Only a fresh request should ask to create another.
+    page.once('dialog', dialog => dialog.accept());
     await click('#project-save');
     await page.waitForSelector('#project-error',{timeout:2000});
     assert.equal(await page.inputValue('#project-name'),added.name);

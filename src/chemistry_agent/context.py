@@ -264,6 +264,7 @@ class ContextManager:
             "project_overview",
             "project_delegate",
             "project_memory",
+            "project_milestone",
             "project_message",
             "project_inbox",
             "project_files",

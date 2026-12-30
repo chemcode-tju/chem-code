@@ -13,7 +13,7 @@ from chemistry_agent.backends.handoff import active_handoff
 from chemistry_agent.errors import AgentError
 from chemistry_agent.platform.contracts import OperationContext as ToolContext
 from chemistry_agent.platform.task_agents import TASK_TOOLS, current_task_agent
-from chemistry_agent.project_scope import current_project
+from chemistry_agent.project_scope import current_project, external_review
 from chemistry_agent.provider import ToolCall
 from chemistry_agent.schemas import ToolExecution
 
@@ -136,6 +136,14 @@ class ToolRegistry:
             project = current_project.get()
             if tool.name == "project_files" and not (project and project.local):
                 return False
+            if tool.name == "project_milestone" and (
+                not project
+                or not project.local
+                or not project.reporting
+                or project.generated
+                or external_review.get()
+            ):
+                return False
             return bool(
                 project
                 and not current_task_agent.get()
@@ -163,6 +171,8 @@ class ToolRegistry:
     async def execute(self, call: ToolCall, context: ToolContext | None = None) -> ToolExecution:
         arguments: Any = call.function.arguments
         try:
+            if external_review.get():
+                raise AgentError("review_only", "本轮只读解读外部作业，无法调用工具。", 403)
             # Some providers return literal newlines inside a tool string (e.g. a
             # Python heredoc). Preserve those bytes instead of rejecting valid code.
             arguments = json.loads(arguments, strict=False)
@@ -198,6 +208,7 @@ class ToolRegistry:
                     "project_message",
                     "project_inbox",
                     "project_memory",
+                    "project_milestone",
                 }
                 and (not task or tool.name == "calculation_task_submit")
             ):

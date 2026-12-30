@@ -44,7 +44,7 @@ export function createChatLocationPicker({api,current,locations,loadLocations,ch
     visibleHost.toggleAttribute('data-no-i18n',host!=='local');
     hostButton.title=`${t('选择服务器')} · ${name}`;
     hostButton.setAttribute('aria-label',hostButton.title);
-    hostButton.querySelector('use').setAttribute('href',`/assets/ui-icons.svg#i-${host==='local'?'computer':'servers'}`);
+    hostButton.querySelector('use').setAttribute('href',`/assets/ui-icons.svg#i-${host==='local'?'laptop':'servers'}`);
     const visibleFolder=$('composer-folder');
     folderButton.dataset.empty=String(!value.directory);
     clearFolder.hidden=!value.directory || !useNativePicker(host);
@@ -55,6 +55,11 @@ export function createChatLocationPicker({api,current,locations,loadLocations,ch
       folderButton.setAttribute('aria-label',`${t('选择文件夹')} · ${value.directory}`);
     } else syncFolderCaption();
     folderButton.querySelector('use').setAttribute('href',`/assets/ui-icons.svg#i-${value.directory?'folder-open':'folder'}`);
+    const monitor = $('composer-monitor');
+    const pinned = value.monitor_host && value.monitor_host !== 'auto';
+    monitor.textContent = pinned ? monitorName(value.monitor_host) : t('作业监控');
+    monitor.toggleAttribute('data-no-i18n', Boolean(pinned && value.monitor_host !== 'local'));
+    monitorButton.toggleAttribute('data-pinned', Boolean(pinned));
     monitorButton.title=`${t('作业监控')} · ${monitorName(value.monitor_host)}`;
     monitorButton.setAttribute('aria-label',`${t('选择作业监控位置')} · ${monitorName(value.monitor_host)}`);
   }

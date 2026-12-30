@@ -2,19 +2,25 @@
 
 import asyncio
 import json
+import logging
 import os
+import shutil
 import socket
+import sqlite3
+import sys
 import time
 from pathlib import Path
 from secrets import compare_digest, token_urlsafe
+from tempfile import TemporaryDirectory
 
 import uvicorn
+from fastapi import FastAPI
 from starlette.datastructures import Headers
 from starlette.requests import cookie_parser
 from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from chemistry_agent.api import create_app
+from chemistry_agent.api import WEB_DIRECTORY, create_app
 from chemistry_agent.desktop import (
     HOST,
     TOKEN_HEADER,
@@ -22,12 +28,14 @@ from chemistry_agent.desktop import (
     configure_local_agent,
     workspace_settings,
 )
+from chemistry_agent.shared_upgrade import BUSY_SQL, complete_bundle, installed_build
 
 NATIVE = 17895
 WEB = 8768
 WEB_ORIGIN = f"http://{HOST}:{WEB}"
 BROWSER_COOKIE = "chem_code_local_web"
 NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+logger = logging.getLogger("uvicorn.error")
 
 
 def pairing_page() -> HTMLResponse:
@@ -189,6 +197,59 @@ def private_key(path: Path) -> str:
     return secret
 
 
+def stage_web(source: Path, destination: Path) -> Path:
+    """Keep HTML and its module graph on the same release as this process."""
+    return shutil.copytree(
+        source,
+        destination,
+        copy_function=shutil.copyfile,
+        ignore=lambda _, names: [name for name in names if name.casefold() == "archive"],
+    )
+
+
+class BundleUpgrade:
+    """Let launchd replace an idle worker. Never interrupt a terminal or model call."""
+
+    def __init__(self, app: FastAPI, contents: Path, build: str) -> None:
+        self.app = app
+        self.contents = contents
+        self.build = build
+        self.verified = ""
+
+    async def check(self, server: uvicorn.Server) -> None:
+        target = installed_build(self.contents)
+        if not target or target == self.build or server.should_exit:
+            return
+        if target != self.verified:
+            if not await asyncio.to_thread(complete_bundle, self.contents):
+                return
+            self.verified = target
+        state = self.app.state
+        plans = state.calculation_chat.plans
+        try:
+            async with state.store.lock:
+                if await state.store._one(BUSY_SQL):
+                    return
+                # Recheck in-memory work after the last await. A WebSocket
+                # stays in the server's task set until its terminal closes.
+                if (
+                    server.server_state.tasks
+                    or state.chat_queue.tasks
+                    or state.agent_backends.context.tasks
+                    or state.project_service.reviews
+                    or plans.dispatcher.tasks
+                    or plans.summarizing
+                    or plans.repair_tasks
+                    or any(lock.locked() for lock in plans.locks.values())
+                    or installed_build(self.contents) != target
+                ):
+                    return
+                logger.info("Updated Chem Code bundle verified. Restarting idle shared service.")
+                server.should_exit = True
+        except sqlite3.Error:
+            logger.warning("Workspace activity check unavailable. Deferring update.")
+
+
 def main() -> None:
     os.umask(0o077)
     os.environ.pop("CODEX_HOME", None)
@@ -200,17 +261,28 @@ def main() -> None:
     if control.is_symlink() or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ValueError("Chem Code requires a private service directory.")
     ready = control / "ready.json"
-    with socket.create_server((HOST, NATIVE)) as native, socket.create_server((HOST, WEB)) as web:
+    contents = Path(sys.executable).parents[3]
+    build = installed_build(contents)
+    with (
+        socket.create_server((HOST, NATIVE)) as native,
+        socket.create_server((HOST, WEB)) as web,
+        TemporaryDirectory(prefix="chem-code-ui-") as temporary,
+    ):
         mcp = root / "knowledge-mcp.token"
         if not mcp.exists():
             private_key(mcp)
         key = private_key(control / "native.key")
-        access = SharedAccess(
-            create_app(settings, prepare_local=configure_local_agent),
-            key,
-            private_key(control / "browser.key"),
-            mcp,
-        )
+        assets = stage_web(WEB_DIRECTORY, Path(temporary) / "web")
+        if build and installed_build(contents) != build:
+            return  # Replaced mid-startup. Do not publish a mixed workspace.
+        app = create_app(settings, prepare_local=configure_local_agent, web_directory=assets)
+        app.state.desktop_build = build
+        access = SharedAccess(app, key, private_key(control / "browser.key"), mcp)
+        upgrade = BundleUpgrade(app, contents, build)
+
+        async def check_upgrade() -> None:
+            await upgrade.check(server)
+
         config = uvicorn.Config(
             access,
             host=HOST,
@@ -218,13 +290,21 @@ def main() -> None:
             proxy_headers=False,
             access_log=False,
             timeout_graceful_shutdown=8,
+            callback_notify=check_upgrade if build else None,
+            timeout_notify=3,
         )
-        manifest = {"identity": access.identity, "pid": os.getpid(), "root": str(root)}
+        server = uvicorn.Server(config)
+        manifest = {
+            "identity": access.identity,
+            "pid": os.getpid(),
+            "root": str(root),
+            "build": build,
+        }
         pending = control / f"ready-{os.getpid()}.tmp"
         pending.write_text(json.dumps(manifest))
         pending.replace(ready)
         try:
-            asyncio.run(uvicorn.Server(config).serve(sockets=[native, web]))
+            asyncio.run(server.serve(sockets=[native, web]))
         finally:
             ready.unlink(missing_ok=True)
 

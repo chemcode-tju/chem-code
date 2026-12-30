@@ -1,0 +1,232 @@
+// Optional Chrome regression. All requests resolve to local assets or isolated fixtures.
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const origin = "https://chem-appearance.test";
+const web = new URL("../src/chemistry_agent/web/", import.meta.url);
+const types = { html:"text/html", css:"text/css", js:"text/javascript", mjs:"text/javascript",
+  svg:"image/svg+xml", woff2:"font/woff2", json:"application/json" };
+const agent = { id:"local-builtin", instance_id:"local-builtin", name:"Chem Agent", backend:"builtin",
+  host_id:"local", enabled:true, model:"test" };
+const hosts = [{id:"local", name:"Local", transport:"local", enabled:true}];
+const failed = [];
+async function serve(route) {
+  const request = route.request();
+  const url = new URL(request.url()), path = url.pathname;
+  if (url.origin !== origin || request.method() !== "GET") return route.abort();
+  if (path.startsWith("/assets/") || path === "/" || path === "/settings") {
+    const file = path.startsWith("/assets/") ? path.slice(8) : path === "/settings" ? "settings.html" : "index.html";
+    if (!/^[\w/.-]+$/.test(file) || file.includes("..") || file.toLowerCase().split("/").includes("archive")) return route.abort();
+    const asset = new URL(file, web);
+    if (!asset.href.startsWith(web.href)) return route.abort();
+    return route.fulfill({body:readFileSync(asset), contentType:types[file.split(".").at(-1)]});
+  }
+  const respond = json => route.fulfill({json});
+  if (path === "/auth/status") return respond({enabled:false});
+  if (path === "/health") return respond({model_configured:true, model:agent.model, agent_backend:"builtin"});
+  if (path === "/api/hosting") return respond({hosts, agents:[agent]});
+  if (path === "/api/projects" || path === "/sessions") return respond([]);
+  if (path === "/api/chat/activity") return respond({version:1, running:[]});
+  if (path.endsWith("/models")) return respond({models:[{id:agent.model}], configured:true});
+  if (path.startsWith("/api/agents/")) return respond(agent);
+  return respond({items:[], hosts, workflows:[], projects:[], jobs:[], batches:[], entries:[]});
+}
+
+const browser = await chromium.launch({channel:"chrome", headless:true});
+const key = "chemistry.appearance";
+const draft = "检验草稿 · E = −1.0204 eV\nline 2";
+async function workspace(width, native, touch, language) {
+  const context = await browser.newContext({viewport:{width,height:844}, hasTouch:touch, colorScheme:"light"});
+  await context.route("**/*", serve);
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  page.on("pageerror", error => failed.push(String(error)));
+  await page.addInitScript(({native,key,language}) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify({mode:"system",fontSize:18}));
+    localStorage.setItem("chemistry.language", language);
+    if (native && window === window.top) {
+      window.bridgeCalls = [];
+      window.webkit = {messageHandlers:{chemDesktop:{postMessage:msg=>window.bridgeCalls.push(msg)}}};
+      new MutationObserver(() => {
+        if (document.documentElement) Object.assign(document.documentElement.dataset,
+          {appkit:"1",desktop:"macos",nativeToolbar:"1"});
+      }).observe(document,{childList:true});
+    }
+  }, {native,key,language});
+  await page.goto(origin);
+  await page.locator("#message-input:enabled").fill(draft);
+  return page;
+}
+function center(box) {
+  assert.ok(box);
+  return [box.x+box.width/2,box.y+box.height/2];
+}
+
+async function sidebar(page, {width,native,touch}) {
+  const toggle = page.locator("#sidebar-toggle");
+  const docked = width >= 1024;
+  const expanded = () => toggle.getAttribute("aria-expanded");
+  const first = center(await toggle.boundingBox());
+  const railSlot = center(await page.locator("#research-entry").boundingBox());
+  assert.equal(await expanded(), String(docked));
+  if (native) {
+    const actions = await page.evaluate(() => window.bridgeCalls.find(value=>value.action==="toolbar").actions);
+    assert.deepEqual(actions.map(({id})=>id), ["tools-toggle"]);
+  }
+  for (let i=0; i<6; i++) {
+    if (touch) await page.touchscreen.tap(...first);
+    else await page.mouse.click(...first);
+    const open = (i%2===0) !== docked;
+    assert.equal(await expanded(), String(open));
+    assert.equal(await page.locator("#sidebar-content").isVisible(), open);
+    assert.equal(await toggle.locator("use").getAttribute("href"),"/assets/ui-icons.svg#i-panel-left-"+(open?"close":"open"));
+    assert.deepEqual(center(await toggle.boundingBox()),first);
+    assert.deepEqual(center(await page.locator("#research-entry").boundingBox()),railSlot);
+    if (open) {
+      const newChat = await page.locator("#new-chat").boundingBox();
+      assert.ok(Math.abs(center(newChat)[1]-first[1]) <= 1, "new chat and toggle share a row");
+      assert.ok(newChat.x > first[0]+12);
+    }
+  }
+  if (!touch) {
+    await page.mouse.move(120,240);
+    await toggle.hover();
+    const hint = page.locator(".rail-hint");
+    await hint.waitFor();
+    assert.ok((await hint.textContent()).includes(await toggle.getAttribute("aria-label")));
+    assert.ok((await hint.boundingBox()).x > first[0]);
+    await page.mouse.move(120,240);
+    await hint.waitFor({state:"hidden"});
+  }
+  await toggle.press("Enter");
+  assert.equal(await expanded(),String(!docked));
+  if (!docked) {
+    assert.equal(await page.evaluate(()=>document.activeElement.id),"new-chat");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(()=>document.activeElement.id),"sidebar-toggle");
+    assert.equal(await expanded(),"false");
+  } else {
+    if (native) await page.evaluate(()=>window.__chemDesktopCommand("toggle-sidebar"));
+    else await page.keyboard.press("Control+Backslash");
+    assert.equal(await expanded(),"true");
+  }
+  assert.equal(await page.locator("#message-input").inputValue(),draft);
+  if (docked) {
+    await toggle.click();
+    await page.reload();
+    await page.locator("#message-input:enabled").waitFor();
+    assert.equal(await expanded(),"false");
+    await toggle.click();
+    await page.locator("#message-input").fill(draft);
+  }
+}
+
+async function appearance(page, {native,language}) {
+  await page.locator(".workspace-rail-settings").click();
+  const sheet = page.frameLocator("#workspace-settings iframe");
+  await sheet.locator("#language").waitFor();
+  assert.equal(await sheet.locator("#settings-account").isVisible(), false);
+  assert.equal(await sheet.locator("#settings-logout").isVisible(), false);
+  await sheet.locator("#tab-appearance").click();
+  const palette = name => sheet.locator("#palette-options button[data-palette=" + name + "]");
+  const select = sheet.locator("#chat-font-size");
+  const current = () => page.evaluate(() => ({...document.documentElement.dataset, ...chemistryTheme.read()}));
+  const plot = await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue("--plot-accent"));
+  assert.equal(await sheet.locator("#palette-options button").count(),8);
+  assert.equal(await select.inputValue(), "18");
+  assert.equal(await palette("ocean").textContent(),language === "en" ? "Ocean" : "海蓝");
+  assert.equal(await palette("graphite").getAttribute("aria-pressed"), "true");
+  await palette("graphite").press("ArrowRight");
+  assert.equal((await current()).palette, "ocean");
+  await page.emulateMedia({colorScheme:"dark", reducedMotion:"reduce"});
+  await page.locator("html[data-theme=dark]").waitFor();
+  await sheet.locator("button[data-mode=light]").click();
+  assert.equal((await current()).theme,"light");
+  await palette("custom").click();
+  const hex = sheet.locator("#color-hex");
+  await hex.fill("#BADVAL");
+  await hex.press("Enter");
+  await sheet.locator("#color-error:not(:empty)").waitFor();
+  assert.equal((await current()).customColor, "#5476cd");
+  await hex.press("Escape");
+  assert.equal(await hex.inputValue(),"#5476CD");
+  await hex.fill("fe8301");
+  await hex.press("Enter");
+  assert.equal((await current()).customColor,"#fe8301");
+  assert.equal(await sheet.locator("#custom-color").inputValue(),"#fe8301");
+  await sheet.locator("#custom-color").evaluate(input=>{
+    input.value="#20f090";
+    input.dispatchEvent(new Event("input",{bubbles:true}));
+  });
+  assert.equal(await hex.inputValue(),"#20F090");
+  assert.equal((await current()).customColor, "#20f090");
+  await select.selectOption("20",{force:true});
+  assert.equal(await sheet.locator(".reading-preview").evaluate(el=>getComputedStyle(el).fontSize), "20px");
+  assert.equal((await current()).fontSize,20);
+  if (native) {
+    const message = await page.evaluate(()=>bridgeCalls.filter(m=>m.action==="theme").at(-1));
+    assert.ok(Number.isInteger(message.canvasLight) && Number.isInteger(message.canvasDark));
+  }
+  await sheet.locator("#chat-font").click();
+  await sheet.locator("#font-query").fill("Georgia");
+  await sheet.locator('#font-choices [data-family="Georgia"]').click();
+  await sheet.locator("#font-apply").click();
+  assert.ok((await page.locator("#message-input").evaluate(el=>getComputedStyle(el).fontFamily)).startsWith("Georgia"));
+  await sheet.locator("#code-font").click();
+  await sheet.locator("#font-query").fill("Menlo");
+  await sheet.locator('#font-choices [data-family="Menlo"]').waitFor();
+  await sheet.locator("#font-query").press("Enter");
+  assert.equal((await current()).codeFont,"Menlo");
+  await sheet.locator("#terminal-font-size").selectOption("17");
+  assert.equal((await current()).terminalSize,17);
+  await sheet.locator("#ui-font").click();
+  await sheet.locator("#font-query").fill("does not exist \"url(");
+  assert.ok(await sheet.locator("#font-apply").isDisabled());
+  await sheet.locator("#font-query").press("Escape");
+  await sheet.locator("#font-catalog").waitFor({state:"hidden"});
+  await sheet.locator("#palette-reset").click();
+  assert.equal((await current()).mode,"light");
+  assert.equal((await current()).palette,"graphite");
+  assert.equal((await current()).fontSize,20);
+  await palette("custom").click();
+  assert.equal(await hex.inputValue(),"#20F090");
+  await palette("jade").click();
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue("--plot-accent")),plot);
+  const overflow = await sheet.locator("#appearance").evaluate(el =>
+    [...el.querySelectorAll("section,button")].filter(node=>node.clientWidth && node.scrollWidth>node.clientWidth+1)
+      .map(node=>[node.tagName,node.className,node.innerText,node.scrollWidth,node.clientWidth]));
+  assert.deepEqual(overflow,[]);
+  await sheet.locator(".close-settings").click();
+  await page.locator("#workspace-settings").waitFor({state:"hidden"});
+  assert.equal(await page.locator("#message-input").inputValue(), draft);
+  await page.reload();
+  await page.locator("#message-input:enabled").waitFor();
+  assert.equal((await current()).theme, "light");
+  assert.equal((await current()).palette, "jade");
+  assert.equal((await current()).chatFont,"Georgia");
+  assert.equal((await current()).codeFont,"Menlo");
+  assert.equal((await current()).terminalSize,17);
+  assert.equal((await current()).fontSize,20);
+  const other = await page.context().newPage();
+  await other.goto(origin);
+  await other.evaluate(()=>chemistryTheme.save({mode:"dark",palette:"iris"}));
+  await page.locator("html[data-theme=dark][data-palette=iris]").waitFor();
+  assert.equal((await current()).fontSize,20);
+  await other.close();
+}
+try {
+  for (const [width,native,touch,language] of [
+    [1440,true,false,"zh-CN"],[1200,false,false,"en"],[768,true,false,"en"],
+    [768,false,false,"zh-CN"],[390,false,true,"zh-CN"],[320,false,true,"en"],
+  ]) {
+    const page = await workspace(width,native,touch,language);
+    try {
+      await sidebar(page,{width,native,touch});
+      await appearance(page,{native,language});
+      assert.deepEqual(failed, []);
+      console.log("Sidebar, draft and appearance verified",width,{native,touch,language});
+    } finally { await page.context().close(); }
+  }
+} finally { await browser.close(); }

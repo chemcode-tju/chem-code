@@ -21,6 +21,15 @@
 </head>
 <body>
   <div id="settings-loading" role="status"><span id="settings-loading-label"></span><button class="secondary" id="settings-retry" type="button" hidden>重新加载</button></div>
+  <dialog id="font-catalog" aria-labelledby="font-catalog-title">
+    <header><h2 id="font-catalog-title">选择字体</h2><button type="button" class="icon-button" data-close-font aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></button></header>
+    <div class="font-query">
+      <input id="font-query" type="search" autocomplete="off" maxlength="96" aria-label="搜索或输入字体名称" placeholder="搜索或输入字体名称">
+      <p class="hint" id="font-advice" role="status"></p>
+    </div>
+    <div id="font-choices" role="group" aria-labelledby="font-catalog-title"></div>
+    <footer><button type="button" data-close-font class="quiet-button">取消</button><button class="primary" type="button" id="font-apply">应用字体</button></footer>
+  </dialog>
   <div class="settings-sheet">
   <header class="settings-header"><h1>设置</h1><a class="close-settings icon-button toolbar-button" href="/" aria-label="关闭设置" title="关闭设置"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-close"/></svg></a></header>
   <aside class="settings-sidebar"><nav role="tablist" aria-label="设置分类" aria-orientation="vertical">
@@ -37,13 +46,72 @@
     <section class="settings-panel" id="general" data-panel="general" role="tabpanel" aria-labelledby="tab-general">
       <header class="settings-panel-heading"><h2>常规</h2></header>
       <div class="settings-panel-body">
-        <div class="setting-row settings-card"><label for="language">语言</label><select id="language"><option value="zh-CN">简体中文</option><option value="en">English</option></select></div><div class="settings-section"><h3>账户</h3><div class="account-row settings-card"><span class="account-avatar" id="settings-avatar">C</span><div><strong id="settings-username">正在读取…</strong></div><button class="secondary" id="settings-logout" type="button" hidden>退出登录</button></div></div>
+        <div class="setting-row settings-card"><label for="language">语言</label><select id="language"><option value="zh-CN">简体中文</option><option value="en">English</option></select></div>
+        <div id="settings-account" class="settings-section" hidden><h3>账户</h3><div class="account-row settings-card"><span class="account-avatar" id="settings-avatar">C</span><div><strong id="settings-username">正在读取…</strong></div><button class="secondary" id="settings-logout" type="button" hidden>退出登录</button></div></div>
       </div>
     </section>
     <section class="settings-panel" id="appearance" data-panel="appearance" role="tabpanel" aria-labelledby="tab-appearance" hidden>
       <header class="settings-panel-heading"><h2>外观</h2></header>
       <div class="settings-panel-body">
-        <div class="settings-card settings-card-body"><h3 id="mode-label" class="settings-card-title">显示模式</h3><div class="theme-options" role="group" aria-labelledby="mode-label"><button type="button" data-mode="system" aria-pressed="false"><span class="theme-mini theme-system" aria-hidden="true"><i></i><b></b></span><span>跟随系统</span></button><button type="button" data-mode="light" aria-pressed="false"><span class="theme-mini theme-light" aria-hidden="true"><i></i><b></b></span><span>白色</span></button><button type="button" data-mode="dark" aria-pressed="false"><span class="theme-mini theme-dark" aria-hidden="true"><i></i><b></b></span><span>深夜</span></button></div></div><div class="setting-row settings-card"><label for="chat-font-size">对话字号</label><select id="chat-font-size"><option value="14">14 px</option><option value="16">16 px</option><option value="18">18 px</option><option value="20">20 px</option></select></div><p id="appearance-notice" class="hint" role="status"></p>
+        <section class="settings-card settings-card-body">
+          <h3 id="mode-label" class="settings-card-title">显示模式</h3>
+          <div class="theme-options" role="group" aria-labelledby="mode-label">
+            <button type="button" data-mode="system" aria-pressed="false">
+              <span class="theme-mini theme-system" aria-hidden="true"><i></i><b></b></span>
+              <span class="mode-name"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-monitor"/></svg>跟随系统</span>
+            </button>
+            <button type="button" data-mode="light" aria-pressed="false">
+              <span class="theme-mini theme-light" aria-hidden="true"><i></i><b></b></span>
+              <span class="mode-name"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-sun"/></svg>浅色</span>
+            </button>
+            <button type="button" data-mode="dark" aria-pressed="false">
+              <span class="theme-mini theme-dark" aria-hidden="true"><i></i><b></b></span>
+              <span class="mode-name"><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-moon"/></svg>深色</span>
+            </button>
+          </div>
+        </section>
+        <section class="settings-card settings-card-body">
+          <div class="palette-heading">
+            <h3 id="palette-label" class="settings-card-title">主题配色</h3>
+            <button class="quiet-button" type="button" id="palette-reset" title="恢复默认配色">
+              <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-rotate-ccw"/></svg>恢复默认配色
+            </button>
+          </div>
+          <div id="palette-options" role="group" aria-labelledby="palette-label"></div>
+          <div id="custom-palette" hidden>
+            <label for="custom-color">自定义颜色</label>
+            <input type="color" id="custom-color">
+            <input type="text" id="color-hex" spellcheck="false" autocomplete="off" maxlength="7" placeholder="#5476CD"
+              pattern="#?[0-9a-fA-F]{6}" aria-label="十六进制色值" aria-describedby="color-error">
+            <p id="color-error" class="hint" role="alert"></p>
+          </div>
+        </section>
+        <section class="settings-card settings-card-body" id="font-settings">
+          <div class="palette-heading">
+            <h3 class="settings-card-title">字体与字号</h3>
+            <button type="button" class="quiet-button" id="font-reset">
+              <svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-rotate-ccw"/></svg>恢复默认字体
+            </button>
+          </div>
+          <div class="font-row">
+            <span id="ui-font-label">界面字体</span>
+            <button type="button" id="ui-font" class="font-open" aria-haspopup="dialog" aria-labelledby="ui-font-label ui-font-value" data-font="uiFont"><span id="ui-font-value">系统默认</span><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron"/></svg></button>
+          </div>
+          <div class="font-row">
+            <span id="chat-font-label">对话正文</span>
+            <button type="button" id="chat-font" class="font-open" aria-haspopup="dialog" aria-labelledby="chat-font-label chat-font-value" data-font="chatFont"><span id="chat-font-value">跟随界面</span><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron"/></svg></button>
+            <label for="chat-font-size" class="sr-only">对话字号</label>
+            <select id="chat-font-size"><option value="14">14 px</option><option value="16">16 px</option><option value="18">18 px</option><option value="20">20 px</option></select>
+          </div>
+          <div class="font-row">
+            <span id="code-font-label">代码与终端</span>
+            <button type="button" id="code-font" class="font-open" aria-haspopup="dialog" aria-labelledby="code-font-label code-font-value" data-font="codeFont"><span id="code-font-value">等宽默认</span><svg class="icon" aria-hidden="true"><use href="/assets/ui-icons.svg#i-chevron"/></svg></button>
+            <label for="terminal-font-size" class="sr-only">代码与终端字号</label>
+            <select id="terminal-font-size"></select>
+          </div>
+          <p class="reading-preview"><span>结构优化与能量分析</span> <span data-no-i18n>Cu(111) · H₂O</span><code data-no-i18n>atoms.get_potential_energy()</code></p>
+        </section>
+        <p id="appearance-notice" class="hint" role="status"></p>
       </div>
     </section>
     <section id="agent-settings" class="settings-panel" data-panel="agent" role="tabpanel" aria-labelledby="tab-agent" hidden>

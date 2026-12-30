@@ -1,4 +1,105 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SSH 终端</title>
-<link rel="stylesheet" href="/assets/theme.css"><link rel="stylesheet" href="/assets/vendor/xterm/xterm.css"><link rel="stylesheet" href="/assets/chat-workspace.css"><script src="/assets/theme.js"></script></head>
-<body class="terminal-window"><header><strong id="target" data-no-i18n></strong><span role="status" id="connection"></span><button class="secondary" id="reconnect" hidden>重新连接</button></header><main id="terminal" data-no-i18n></main>
-<script src="/assets/vendor/xterm/xterm.js"></script><script src="/assets/vendor/xterm/addon-fit.js"></script><script type="module" src="/assets/terminal.mjs"></script></body></html>
+<!doctype html>
+<html lang="zh-CN" class="workbench">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SSH 终端</title>
+  <script src="/assets/theme.js"></script>
+  <link rel="stylesheet" href="/assets/theme.css">
+  <link rel="stylesheet" href="/assets/chat-workspace.css">
+  <link rel="stylesheet" href="/assets/vendor/xterm/xterm.css">
+  <link rel="stylesheet" href="/assets/terminal.css">
+  <link rel="stylesheet" href="/assets/solid-glass.css">
+</head>
+<body class="terminal-window">
+  <header>
+    <h1 data-icon="terminal"><span>SSH 终端</span></h1>
+    <div id="terminal-tabs" role="tablist" aria-label="终端标签页"></div>
+    <button type="button" id="new-terminal" class="icon-button toolbar-button" data-icon="plus" aria-label="新终端"></button>
+  </header>
+  <main id="terminal" role="tabpanel">
+    <section id="terminal-setup" aria-labelledby="server-heading">
+      <div class="terminal-choices">
+        <div class="terminal-section">
+          <h2 id="server-heading">选择服务器</h2>
+          <button type="button" class="icon-button toolbar-button" id="refresh-targets" data-icon="refresh" aria-label="刷新服务器和目录"></button>
+        </div>
+        <div id="terminal-prompt" role="status">正在读取服务器…</div>
+        <div id="terminal-hosts" role="group" aria-labelledby="server-heading"></div>
+        <div id="terminal-locations" hidden>
+          <h2 id="location-heading">起始目录</h2>
+          <div id="terminal-directories" role="group" aria-labelledby="location-heading"></div>
+        </div>
+        <footer class="terminal-actions">
+          <button type="button" class="primary" id="terminal-connect" data-icon="plug" disabled><span>连接服务器</span></button>
+        </footer>
+      </div>
+    </section>
+    <section id="terminal-session" hidden>
+      <div class="terminal-tools">
+        <div class="terminal-location" data-icon="folder">
+          <code id="target" data-no-i18n><bdi dir="ltr"></bdi></code>
+          <button type="button" class="icon-button toolbar-button" id="copy-location" data-icon="copy" aria-label="复制起始目录"></button>
+        </div>
+        <div class="terminal-functions">
+          <button type="button" class="icon-button toolbar-button" id="terminal-find" aria-controls="terminal-search" aria-expanded="false" data-icon="find" aria-label="查找终端内容"></button>
+          <button type="button" class="icon-button toolbar-button" id="copy-terminal" data-icon="copy" aria-label="复制选中内容"></button>
+          <button type="button" class="icon-button toolbar-button" id="paste-terminal" data-icon="clipboard-paste" aria-label="粘贴到终端"></button>
+          <button type="button" class="icon-button toolbar-button" id="clear-terminal" data-icon="eraser" aria-label="清屏"></button>
+          <button type="button" class="quiet-button" id="disconnect" data-icon="unplug"><span>断开连接</span></button>
+        </div>
+      </div>
+      <div id="terminal-search" role="search" hidden>
+        <input type="search" id="find-text" maxlength="256" autocomplete="off" spellcheck="false" aria-label="查找终端内容" placeholder="查找终端内容">
+        <output id="find-count" for="find-text" data-no-i18n></output>
+        <button type="button" class="icon-button toolbar-button" id="find-previous" data-icon="chevron-up" aria-label="上一个匹配项"></button>
+        <button type="button" class="icon-button toolbar-button" id="find-next" data-icon="chevron-down" aria-label="下一个匹配项"></button>
+        <button type="button" class="icon-button toolbar-button" id="find-close" data-icon="close" aria-label="结束查找"></button>
+      </div>
+      <div id="terminal-panes" data-no-i18n></div>
+      <div id="terminal-retry" hidden>
+        <span role="alert" id="terminal-error"></span>
+        <div class="terminal-actions">
+          <button type="button" id="change-location" class="quiet-button" data-icon="servers"><span>切换位置</span></button>
+          <button type="button" id="reconnect" class="secondary" data-icon="refresh"><span>重新连接</span></button>
+        </div>
+      </div>
+      <footer class="terminal-status">
+        <span id="connection" role="status"></span>
+        <span id="terminal-size" aria-label="终端大小"></span>
+        <div class="terminal-font" role="group" aria-label="终端字号">
+          <button type="button" class="icon-button toolbar-button" id="font-decrease" data-icon="minus" aria-label="减小字号"></button>
+          <button type="button" class="quiet-button" id="font-reset" aria-label="恢复默认字号"></button>
+          <button type="button" class="icon-button toolbar-button" id="font-increase" data-icon="plus" aria-label="增大字号"></button>
+        </div>
+      </footer>
+    </section>
+    <div id="terminal-notice" role="status" hidden></div>
+  </main>
+  <dialog id="terminal-confirm" aria-labelledby="confirm-heading">
+    <h2 id="confirm-heading"></h2>
+    <code id="confirm-location" data-no-i18n></code>
+    <p>该终端中的前台进程可能会停止。</p>
+    <footer class="terminal-actions">
+      <button type="button" class="quiet-button" id="confirm-cancel">取消</button>
+      <button type="button" class="primary" id="confirm-action"></button>
+    </footer>
+  </dialog>
+  <dialog id="terminal-paste" aria-labelledby="paste-heading">
+    <h2 id="paste-heading">粘贴前请确认</h2>
+    <code id="paste-location" data-no-i18n></code>
+    <textarea id="paste-text" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-label="粘贴到终端" aria-describedby="paste-warning"></textarea>
+    <div class="terminal-warning">
+      <p id="paste-warning" role="status"></p>
+      <button type="button" class="quiet-button" id="paste-trim">移除末尾换行</button>
+    </div>
+    <footer class="terminal-actions">
+      <button type="button" class="quiet-button" id="paste-cancel">取消</button>
+      <button type="button" class="primary" id="paste-confirm" data-icon="clipboard-paste"><span>确认粘贴</span></button>
+    </footer>
+  </dialog>
+  <script src="/assets/vendor/xterm/xterm.js"></script>
+  <script src="/assets/vendor/xterm/addon-fit.js"></script>
+  <script type="module" src="/assets/terminal.mjs"></script>
+</body>
+</html>
