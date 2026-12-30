@@ -11,6 +11,22 @@
 @implementation StartupTest
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    // Toolbar commands keep native symbols with a shared canvas. The title is a
+    // text button with its own small disclosure indicator.
+    NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"TestWorkbench"];
+    for (NSString *key in self.toolbarSymbols) {
+        NSToolbarItem *item = [self toolbar:toolbar itemForItemIdentifier:key
+                                 willBeInsertedIntoToolbar:YES];
+        if ([key isEqual:@"chat-summary-toggle"]) {
+            if (![item.view isKindOfClass:ChemChatTitleButton.class] ||
+                item.view.intrinsicContentSize.height < 28) exit(4);
+        } else if (!item.image.isTemplate || !NSEqualSizes(item.image.size, NSMakeSize(32, 32)) ||
+                   item.action != @selector(toolbarCommand:) || item.target != self) {
+            NSLog(@"Toolbar image or command missing for %@", key);
+            exit(5);
+        }
+    }
+
     // The child's lifetime follows the same input pipe used by chemistry_agent.desktop.
     NSPipe *pipe = [NSPipe pipe];
     self.worker = [NSTask new];

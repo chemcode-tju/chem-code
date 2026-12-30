@@ -141,6 +141,22 @@ static NSColor *ChemShellBackgroundColor(void) {
 
 @end
 
+// Give navigation symbols one even canvas. Draw each SF Symbol at its optical
+// size so that the narrow arrows remain narrow at every display scale.
+static NSImage *ChemToolbarImage(NSImage *symbol) {
+    if (!symbol) return nil;
+    NSImage *image = [NSImage imageWithSize:NSMakeSize(32, 32) flipped:NO
+                            drawingHandler:^BOOL(NSRect rect) {
+        NSSize size = symbol.size;
+        CGFloat x = round(NSMidX(rect) - size.width / 2);
+        CGFloat y = round(NSMidY(rect) - size.height / 2);
+        [symbol drawInRect:NSMakeRect(x, y, size.width, size.height)];
+        return YES;
+    }];
+    image.template = YES;
+    return image;
+}
+
 // Keep a real window title for Mission Control and the Window menu. The
 // toolbar label is its interactive presentation only while a chat is open.
 @interface ChemChatTitleButton : NSButton
@@ -149,7 +165,8 @@ static NSColor *ChemShellBackgroundColor(void) {
 @implementation ChemChatTitleButton
 - (NSSize)intrinsicContentSize {
     NSSize size = super.intrinsicContentSize;
-    size.width = MIN(320, size.width);
+    size.width = MIN(320, size.width + 4);
+    size.height = MAX(28, size.height);
     return size;
 }
 - (void)rightMouseDown:(NSEvent *)event {
@@ -1204,7 +1221,8 @@ static NSColor *ChemShellBackgroundColor(void) {
         NSImageSymbolConfiguration *configuration = [NSImageSymbolConfiguration
             configurationWithPointSize:14 weight:NSFontWeightRegular scale:NSImageSymbolScaleMedium];
         NSImage *image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
-        item.image = [image imageWithSymbolConfiguration:configuration];
+        NSImage *configured = [image imageWithSymbolConfiguration:configuration];
+        item.image = [key isEqual:@"chat-summary-toggle"] ? configured : ChemToolbarImage(configured);
         item.target = self;
         item.action = @selector(toolbarCommand:);
         if ([key isEqual:@"chat-summary-toggle"]) {
