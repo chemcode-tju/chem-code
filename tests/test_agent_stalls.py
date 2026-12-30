@@ -3,16 +3,15 @@ import json
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
-
-from chemistry_agent.agent import RunProgress
+from chemistry_agent.agents.agent import RunProgress
+from chemistry_agent.agents.runtime.loop_guard import ObservationWatch
+from chemistry_agent.agents.runtime.turn_memory import fold_tool_rounds
 from chemistry_agent.api import create_app
-from chemistry_agent.errors import AgentError
-from chemistry_agent.runtime.loop_guard import ObservationWatch
-from chemistry_agent.runtime.turn_memory import fold_tool_rounds
-from chemistry_agent.schemas import TokenUsage, ToolExecution
-from chemistry_agent.store import Store
-from chemistry_agent.tokens import TokenCounter
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.core.schemas import TokenUsage, ToolExecution
+from chemistry_agent.core.tokens import TokenCounter
+from chemistry_agent.storage.store import Store
+from fastapi.testclient import TestClient
 
 
 async def test_cancel_after_sqlite_begin_does_not_poison_shared_connection(tmp_path, monkeypatch):

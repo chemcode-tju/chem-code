@@ -27,10 +27,10 @@ Chem-Agent 的 **Super-Agent** 由主对话里的协调 Agent 和平台执行器
 
 | 优先级 | 首版观察 | 产品改进与验收 |
 | --- | --- | --- |
-| P0 · 项目默认与批量分配 | 草稿分配接口每次只改一个任务。位点筛选扩成多条路径时需要重复点卡片。 | 项目按结构生成、路径计算、诊断和复核配置默认预设。方案确认前按任务类型或分组批量应用，显示受影响卡片，并保留逐卡覆盖。用一份 24 卡模拟方案记录手工分配次数、覆盖次数和用户能否核对每卡的最终配置。 [分配逻辑](../../src/chemistry_agent/platform/task_agents.py) |
+| P0 · 项目默认与批量分配 | 草稿分配接口每次只改一个任务。位点筛选扩成多条路径时需要重复点卡片。 | 项目按结构生成、路径计算、诊断和复核配置默认预设。方案确认前按任务类型或分组批量应用，显示受影响卡片，并保留逐卡覆盖。用一份 24 卡模拟方案记录手工分配次数、覆盖次数和用户能否核对每卡的最终配置。 [分配逻辑](../../backend/compute/execution/task_agents.py) |
 | P0 · 方案待处理 | 脚本审批和原生线程状态集中在步骤详情，用户要逐卡查看哪些分支需要介入。 | 在方案上汇总待审批脚本、待核对提交和无法恢复的线程。直接跳到原任务、脚本与证据，处理后接续原线程。记录从出现待处理到用户找到并处理的耗时，并验证重复事件只显示一项。 [任务详情](../../frontend/workspace/compute/task-thread.mjs) |
-| P1 · 独立分支推进与交接 | 派发已按任务线程占用名额，并限制后台并发。已确认任务的分配仍锁定。 | 在界面展示任务自身的等待原因和影响范围。连接故障或额度耗尽时，允许显式交接给另一预设，保留旧线程、已有成果和 Slurm 作业 ID。核对旧线程晚到的回报与切换负责人的提交次数。 [事件派发](../../src/chemistry_agent/platform/dispatch.py) |
-| P1 · 可核验的科学交付 | 现有报告可引用作业和产物，结果字段接受通用数据。下游还需确认采用哪个结构、路径和参考态。 | 优先定义结构和 NEB 交付字段。结构记录晶胞、原子顺序与映射、固定层及来源。NEB 记录同一协议下的参考态、能垒和单位、逐像受力、验收阈值、候选鞍点与核验状态。下游以已采用的产物引用启动，证据可回到对应结构、作业和日志。用缺失或未通过科学阈值的模拟路径验证其后的复核步骤等待。 [步骤回报](../../src/chemistry_agent/platform/steps.py) · [方案输入引用](../../src/chemistry_agent/automation/plan_models.py) |
+| P1 · 独立分支推进与交接 | 派发已按任务线程占用名额，并限制后台并发。已确认任务的分配仍锁定。 | 在界面展示任务自身的等待原因和影响范围。连接故障或额度耗尽时，允许显式交接给另一预设，保留旧线程、已有成果和 Slurm 作业 ID。核对旧线程晚到的回报与切换负责人的提交次数。 [事件派发](../../backend/compute/execution/dispatch.py) |
+| P1 · 可核验的科学交付 | 现有报告可引用作业和产物，结果字段接受通用数据。下游还需确认采用哪个结构、路径和参考态。 | 优先定义结构和 NEB 交付字段。结构记录晶胞、原子顺序与映射、固定层及来源。NEB 记录同一协议下的参考态、能垒和单位、逐像受力、验收阈值、候选鞍点与核验状态。下游以已采用的产物引用启动，证据可回到对应结构、作业和日志。用缺失或未通过科学阈值的模拟路径验证其后的复核步骤等待。 [步骤回报](../../backend/compute/execution/steps.py) · [方案输入引用](../../backend/compute/plans/models.py) |
 
 ## 方案工作台与异常交互
 
@@ -156,7 +156,7 @@ sequenceDiagram
 
 ## 现有实现与改造点
 
-当前 `BackendRouter` 已为会话绑定后端和配置，Codex 与 agy 已有独立原生状态目录、会话锁和恢复路径。`PlanNode` 区分 Agent 研究任务与平台执行节点，并用 `parent_task` 关联子作业。`SessionDispatcher` 在方案所属会话的执行范围内按步骤解析投递目标，已有分配的研究步骤使用独立原生线程。下面的要求涉及投递、续跑和未来的交接流程。 [后端路由](../../src/chemistry_agent/backends/service.py) · [实例注册](../../src/chemistry_agent/hosting/registry.py) · [方案节点](../../src/chemistry_agent/automation/plan_models.py) · [事件派发](../../src/chemistry_agent/platform/dispatch.py)
+当前 `BackendRouter` 已为会话绑定后端和配置，Codex 与 agy 已有独立原生状态目录、会话锁和恢复路径。`PlanNode` 区分 Agent 研究任务与平台执行节点，并用 `parent_task` 关联子作业。`SessionDispatcher` 在方案所属会话的执行范围内按步骤解析投递目标，已有分配的研究步骤使用独立原生线程。下面的要求涉及投递、续跑和未来的交接流程。 [后端路由](../../backend/agents/adapters/service.py) · [实例注册](../../backend/compute/hosts/registry.py) · [方案节点](../../backend/compute/plans/models.py) · [事件派发](../../backend/compute/execution/dispatch.py)
 
 | 组件 | 实现要求 |
 | --- | --- |
@@ -166,7 +166,7 @@ sequenceDiagram
 | 写入与权限 | 平台根据任务身份校验方案、步骤版本、当前 run、工具权限、目录及作业授权。到达旧负责人线程的迟到写入失去执行权限。不同步骤并发回报时按已有方案锁比较版本并合并。外部终端和文件系统按实际运行环境验证权限，计算通过现有平台通道登记与提交。 |
 | 恢复与展示 | 独立记录计划状态、任务线程状态、作业状态与科学验收。原生恢复不可用时显示原因，支持可追溯的交接。回执与绑定发生跨存储更新时提供对账路径，对已确认未发送的短暂错误允许有限重试。 |
 
-源码入口还包括 [原生会话与锁](../../src/chemistry_agent/backends/runtime.py)、[等待账本](../../src/chemistry_agent/automation/wait_ledger.py)、[投递回执](../../src/chemistry_agent/backends/delivery.py)、[步骤报告](../../src/chemistry_agent/platform/steps.py) 和 [现有卡片](../../frontend/workspace/compute/plan-kanban.mjs)。报告继续复用实际作业、产物与采用的执行记录。
+源码入口还包括 [原生会话与锁](../../backend/agents/adapters/runtime.py)、[等待账本](../../backend/monitoring/wait_ledger.py)、[投递回执](../../backend/agents/adapters/delivery.py)、[步骤报告](../../backend/compute/execution/steps.py) 和 [现有卡片](../../frontend/workspace/compute/plan-kanban.mjs)。报告继续复用实际作业、产物与采用的执行记录。
 
 ## 交付顺序与验收
 

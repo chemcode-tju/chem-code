@@ -1,10 +1,9 @@
 """Read-only browsing must avoid agent probes, transcript scans and duplicate tool blobs."""
 
-from fastapi.testclient import TestClient
-
 from chemistry_agent.api import create_app
-from chemistry_agent.schemas import ContextUsage, TokenUsage, ToolExecution
-from chemistry_agent.store import Store
+from chemistry_agent.core.schemas import ContextUsage, TokenUsage, ToolExecution
+from chemistry_agent.storage.store import Store
+from fastapi.testclient import TestClient
 
 
 def test_failed_background_run_invalidates_page_and_keeps_event_context(settings_factory):

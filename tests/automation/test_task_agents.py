@@ -7,24 +7,23 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from test_slurm_jobs import LocalSlurm, draft, job, tick
-from test_slurm_jobs import cluster as cluster_fixture
-
+from chemistry_agent.agents.adapters.antigravity import AntigravityBackend
+from chemistry_agent.agents.adapters.codex import CodexBackend
+from chemistry_agent.agents.tools import ToolContext
 from chemistry_agent.api import create_app
-from chemistry_agent.automation import slurm_remote
-from chemistry_agent.automation.job_events import wake
-from chemistry_agent.backends.antigravity import AntigravityBackend
-from chemistry_agent.backends.codex import CodexBackend
-from chemistry_agent.errors import AgentError
-from chemistry_agent.platform.steps import StepReport
-from chemistry_agent.platform.task_agents import (
+from chemistry_agent.compute.execution.steps import StepReport
+from chemistry_agent.compute.execution.task_agents import (
     TaskAgentScope,
     TaskSubmission,
     current_task_agent,
     submit_task_job,
     task_session,
 )
-from chemistry_agent.tools import ToolContext
+from chemistry_agent.compute.slurm import slurm_remote
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.monitoring.job_events import wake
+from test_slurm_jobs import LocalSlurm, draft, job, tick
+from test_slurm_jobs import cluster as cluster_fixture
 
 cluster = cluster_fixture
 

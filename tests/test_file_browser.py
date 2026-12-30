@@ -7,12 +7,11 @@ from pathlib import Path
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
-
 from chemistry_agent.api import create_app
-from chemistry_agent.auth import create_user_account
-from chemistry_agent.file_browser import PREVIEW_BYTES, LocalFilesystem, RemoteFilesystem
-from chemistry_agent.trajectory_index import index_xyz, remote_index
+from chemistry_agent.core.auth import create_user_account
+from chemistry_agent.storage.file_browser import PREVIEW_BYTES, LocalFilesystem, RemoteFilesystem
+from chemistry_agent.storage.trajectory_index import index_xyz, remote_index
+from fastapi.testclient import TestClient
 
 
 def test_local_files_are_listed_and_previewed_without_publishing(settings_factory, tmp_path):
@@ -263,7 +262,7 @@ def test_xdatcar_index_restarts_and_keeps_its_opening_snapshot(
     async def sftp_only(*args):
         yield SftpOnly()
 
-    monkeypatch.setattr("chemistry_agent.file_browser.remote_filesystem", sftp_only)
+    monkeypatch.setattr("chemistry_agent.storage.file_browser.remote_filesystem", sftp_only)
     with TestClient(
         create_app(settings_factory(ssh_hosts="cluster-a")),
         base_url="http://127.0.0.1",

@@ -6,19 +6,18 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from chemistry_agent.agents.tools import ToolContext
+from chemistry_agent.compute.plans.authority import auto_queue
+from chemistry_agent.compute.plans.models import PlanDraft
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.core.schemas import TokenUsage
+from chemistry_agent.monitoring.job_events import record_events, wake
+from chemistry_agent.monitoring.wait_ledger import EventCheckpoint, WaitLedger
+from chemistry_agent.monitoring.wait_models import WaitControl, WaitRegister
+from chemistry_agent.monitoring.wait_tools import tools
+from chemistry_agent.storage.store import Store
 from test_slurm_jobs import LocalSlurm, job, tick
 from test_slurm_jobs import cluster as cluster_fixture
-
-from chemistry_agent.automation.job_events import record_events, wake
-from chemistry_agent.automation.plan_authority import auto_queue
-from chemistry_agent.automation.plan_models import PlanDraft
-from chemistry_agent.automation.wait_ledger import EventCheckpoint, WaitLedger
-from chemistry_agent.automation.wait_models import WaitControl, WaitRegister
-from chemistry_agent.automation.wait_tools import tools
-from chemistry_agent.errors import AgentError
-from chemistry_agent.schemas import TokenUsage
-from chemistry_agent.store import Store
-from chemistry_agent.tools import ToolContext
 
 cluster = cluster_fixture
 
@@ -352,7 +351,7 @@ async def test_any_failure_freezes_only_matching_branch(saved):
 
 
 async def test_retry_after_and_unknown_tool_intent_are_persisted(saved):
-    from chemistry_agent.provider import DeepSeekClient
+    from chemistry_agent.agents.provider import DeepSeekClient
 
     store, session, plan = saved
     ledger = WaitLedger(store)
@@ -398,9 +397,9 @@ async def test_rollback_does_not_lose_matched_wait(saved, monkeypatch):
 
 
 async def test_agent_registers_wait_then_wakes_after_group_completion(cluster):
-    from chemistry_agent.agent import RunProgress
+    from chemistry_agent.agents.agent import RunProgress
+    from chemistry_agent.agents.model_runtime import ModelScope, current_model_scope
     from chemistry_agent.api import create_app
-    from chemistry_agent.model_runtime import ModelScope, current_model_scope
 
     original, _, tmp = cluster
     phase = 0
@@ -510,8 +509,8 @@ async def test_queued_user_message_has_priority(saved):
 
 
 async def test_paused_and_stopped_plan_cannot_wake_agent(cluster):
-    from chemistry_agent.automation.plan_authority import auto_request
-    from chemistry_agent.automation.plan_stop import PlanStop
+    from chemistry_agent.compute.plans.authority import auto_request
+    from chemistry_agent.compute.plans.stop import PlanStop
 
     plans, context, tmp = cluster
     store = await Store.open(tmp / "stop.sqlite3")
@@ -591,8 +590,8 @@ async def test_agent_turn_timeout_is_blocked_instead_of_automatic_restart(saved)
 
 
 async def test_slurm_defaults_frozen_per_job_and_bundled(saved):
-    from chemistry_agent.automation.monitor_schedules import MonitorDefaults, defaults
-    from chemistry_agent.platform.event_context import build_wakeup_message
+    from chemistry_agent.compute.execution.event_context import build_wakeup_message
+    from chemistry_agent.monitoring.monitor_schedules import MonitorDefaults, defaults
 
     store, session, plan = saved
     await defaults(MonitorDefaults(instruction="核对默认判据"), store)

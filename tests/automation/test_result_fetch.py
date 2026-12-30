@@ -16,14 +16,13 @@ from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
-
-from chemistry_agent.automation import result_remote, slurm_jobs, slurm_remote
-from chemistry_agent.automation.continuation import plan_entry
-from chemistry_agent.automation.result_fetch import _decode, fetch_results, validate_patterns
-from chemistry_agent.automation.result_materials import analyze, first_metric
-from chemistry_agent.automation.slurm_jobs import SlurmJobs
-from chemistry_agent.automation.ssh_helpers import helper_source, packed_helper
-from chemistry_agent.errors import AgentError
+from chemistry_agent.analysis.result_fetch import _decode, fetch_results, validate_patterns
+from chemistry_agent.analysis.result_materials import analyze, first_metric
+from chemistry_agent.compute.slurm import result_remote, slurm_jobs, slurm_remote
+from chemistry_agent.compute.slurm.slurm_jobs import SlurmJobs
+from chemistry_agent.compute.slurm.ssh_helpers import helper_source, packed_helper
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.monitoring.continuation import plan_entry
 
 
 def write(path: Path, value: dict) -> None:

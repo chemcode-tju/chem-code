@@ -11,19 +11,19 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from chemistry_agent.agents.runtime.shell import shell_grant
+from chemistry_agent.api import create_app
+from chemistry_agent.compute.plans.authority import auto_queue
+from chemistry_agent.compute.slurm.slurm_jobs import SlurmJobs
+from chemistry_agent.compute.ssh.ssh_profiles import write_private
+from chemistry_agent.monitoring.continuation_snapshot import windows_lease
+from chemistry_agent.monitoring.desktop_wake import DesktopWake
+from chemistry_agent.projects.scope import current_project, external_review
 from fastapi import FastAPI
 from test_project_lead import content, create, reply, wait_for
 from test_project_wakeup import isolate_workbench as isolate_workbench
 
-from chemistry_agent.api import create_app
-from chemistry_agent.automation.continuation_snapshot import windows_lease
-from chemistry_agent.automation.plan_authority import auto_queue
-from chemistry_agent.automation.slurm_jobs import SlurmJobs
-from chemistry_agent.automation.ssh_profiles import write_private
 from chemistry_agent.desktop import COOKIE, TOKEN_HEADER, DesktopAccess, DesktopSettings
-from chemistry_agent.desktop_wake import DesktopWake
-from chemistry_agent.project_scope import current_project, external_review
-from chemistry_agent.runtime.shell import shell_grant
 
 ENDPOINT = "/api/job-monitor/continuation"
 HOST = "simulation"
@@ -145,8 +145,8 @@ async def test_follow_quit_wake_verify_approve_resume_and_quiet(
         return reply("已核对调度记录，输出待复查。")
 
     monkeypatch.setattr(SlurmJobs, "request", slurm)
-    monkeypatch.setattr("chemistry_agent.automation.continuation.POLL", 0.05)
-    monkeypatch.setattr("chemistry_agent.desktop_wake.QUIET_SECONDS", 0)
+    monkeypatch.setattr("chemistry_agent.monitoring.continuation.POLL", 0.05)
+    monkeypatch.setattr("chemistry_agent.monitoring.desktop_wake.QUIET_SECONDS", 0)
     with ExitStack() as worker:
         worker.enter_context(running_monitor(folder))
         async with launched(settings, model) as (_, client):

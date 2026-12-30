@@ -2,8 +2,8 @@
 
 from datetime import datetime, timedelta
 
-from chemistry_agent.automation.job_history import JobHistory
-from chemistry_agent.errors import AgentError
+from chemistry_agent.compute.slurm.job_history import JobHistory
+from chemistry_agent.core.errors import AgentError
 
 
 async def test_retained_jobs_merge_after_purge_without_filling_gaps(settings_factory):

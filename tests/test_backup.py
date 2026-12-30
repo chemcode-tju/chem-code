@@ -1,8 +1,7 @@
 import sqlite3
 
 import pytest
-
-from chemistry_agent.backup import backup_database
+from chemistry_agent.storage.backup import backup_database
 
 
 def test_backup_includes_committed_wal_and_refuses_overwrites(tmp_path):

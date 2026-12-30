@@ -4,10 +4,9 @@ import json
 from pathlib import Path
 
 import httpx
-from fastapi.testclient import TestClient
-
 from chemistry_agent.api import create_app
 from chemistry_agent.knowledge.asset_vasp import vasp_facts
+from fastapi.testclient import TestClient
 
 STRUCTURE = """Cu slab
 1.0

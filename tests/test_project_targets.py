@@ -6,19 +6,18 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from chemistry_agent.agents.adapters.service import BackendSettings
+from chemistry_agent.agents.tools import ToolContext
+from chemistry_agent.compute.hosts.registry import AgentInstance
+from chemistry_agent.compute.plans.authority import repair_target
+from chemistry_agent.compute.plans.models import NodeRepair
+from chemistry_agent.compute.plans.repair import diagnose, replace_node
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.projects.locations import require_binding
+from chemistry_agent.projects.scope import current_project
 from test_project_handoffs import job
 from test_project_lead import content, create, reply, start, wait_for, workspace
 from test_project_messages import _worker
-
-from chemistry_agent.automation.plan_authority import repair_target
-from chemistry_agent.automation.plan_models import NodeRepair
-from chemistry_agent.automation.plan_repair import diagnose, replace_node
-from chemistry_agent.backends.service import BackendSettings
-from chemistry_agent.errors import AgentError
-from chemistry_agent.hosting.registry import AgentInstance
-from chemistry_agent.project_locations import require_binding
-from chemistry_agent.project_scope import current_project
-from chemistry_agent.tools import ToolContext
 
 
 async def test_registered_builtin_model_and_explicit_override_survive_resume(

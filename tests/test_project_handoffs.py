@@ -9,15 +9,14 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from chemistry_agent.agents.tools import ToolContext
+from chemistry_agent.compute.plans.files import stage_dependencies
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.projects.dispatch import turn_scope
+from chemistry_agent.projects.messages import Inbox, Message, message_tools
+from chemistry_agent.projects.scope import current_project
 from test_project_lead import content, create, reply, start, wait_for, workspace
 from test_project_messages import _note, _worker
-
-from chemistry_agent.automation.plan_files import stage_dependencies
-from chemistry_agent.errors import AgentError
-from chemistry_agent.project_dispatch import turn_scope
-from chemistry_agent.project_messages import Inbox, Message, message_tools
-from chemistry_agent.project_scope import current_project
-from chemistry_agent.tools import ToolContext
 
 
 async def test_acknowledgement_cursor_and_reply_survive_restart(settings_factory: Callable) -> None:

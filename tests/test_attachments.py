@@ -5,10 +5,9 @@ import sqlite3
 from urllib.parse import quote
 
 import httpx
-from fastapi.testclient import TestClient
-
 from chemistry_agent.api import create_app
-from chemistry_agent.auth import create_user_account
+from chemistry_agent.core.auth import create_user_account
+from fastapi.testclient import TestClient
 
 
 def test_any_file_type_download_and_chat_history(settings_factory):
@@ -62,7 +61,7 @@ def test_any_file_type_download_and_chat_history(settings_factory):
 
 
 def test_large_original_many_files_and_legacy_blob(settings_factory):
-    from chemistry_agent.schemas import ChatRequest
+    from chemistry_agent.core.schemas import ChatRequest
 
     settings = settings_factory()
     with TestClient(create_app(settings)) as client:
@@ -110,7 +109,7 @@ async def test_file_download_and_model_access_are_account_scoped(settings_factor
 
 
 def test_uploaded_geometry_is_bound_to_its_chat_and_reusable(settings_factory, monkeypatch):
-    from chemistry_agent import structure_inputs
+    from chemistry_agent.compute import structure_inputs
 
     async def validate(action: str, payload: dict) -> dict:
         assert action == "validate_structure_file"

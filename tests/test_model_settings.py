@@ -5,16 +5,15 @@ from pathlib import Path
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
-
+from chemistry_agent.agents.chatgpt import ChatGPTClient, event_usage, response_schema
+from chemistry_agent.agents.model_runtime import ModelScope, ProviderRouter, current_model_scope
+from chemistry_agent.agents.model_settings import ModelSettings, ModelSettingsStore
+from chemistry_agent.agents.provider import AssistantMessage, Completion
 from chemistry_agent.api import create_app
-from chemistry_agent.auth import create_user_account
-from chemistry_agent.chatgpt import ChatGPTClient, event_usage, response_schema
-from chemistry_agent.errors import AgentError
-from chemistry_agent.model_runtime import ModelScope, ProviderRouter, current_model_scope
-from chemistry_agent.model_settings import ModelSettings, ModelSettingsStore
-from chemistry_agent.provider import AssistantMessage, Completion
-from chemistry_agent.schemas import TokenUsage
+from chemistry_agent.core.auth import create_user_account
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.core.schemas import TokenUsage
+from fastapi.testclient import TestClient
 
 
 def api_configuration(**changes: object) -> dict:

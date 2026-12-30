@@ -19,10 +19,10 @@
 | 位置 | 已有机制 | 需要补齐的行为 |
 | --- | --- | --- |
 | 独立 Slurm 监控 | 多来源、多会话订阅，SQLite 保存事件和投递。活跃状态由 `squeue` 查询，终态由记账或完成日志确认。断线按上次成功的时间补扫。 | 轮询器串行查询集群，每轮使用全库 `snapshot()` 取来源列表。CLI dispatcher 也用全量状态找消费者，按顺序等待各会话完成。一个慢集群或会话会拖延其他来源或会话。`claim()` 读整个消费者收件箱后再过滤；固定租约失联后，任一 `uncertain` 投递会暂停该消费者的后续领取。 |
-| Chem-Agent 持久等待 | `WaitLedger` 有状态、文件、`all`/`any`、到期、原子写入命中事件、旧尝试过滤、模型与工具阶段的恢复边界。方案内默认事件可合批。 | `pending()` 一次读取所有可处理项，现有同方案合批缺少条数、字节和时间上限。事件目前绑定方案结构，外部事件和自定义规则仍需要入口与关联语义。 [等待类型](../../src/chemistry_agent/automation/wait_models.py) · [匹配和合批](../../src/chemistry_agent/automation/wait_ledger.py) |
-| Chem-Agent 续跑 | `Store.begin_run` 在事务中保护同会话互斥，并优先处理排队的用户消息。`SessionDispatcher` 支持可替换投递适配器。 | 目前每 5 秒遍历所有方案文件，并按方案创建异步任务，缺少全局、模型供应商和项目级的派发额度。批次随 run 标记完成，尚缺稳定的逐事项处理回执。 [派发](../../src/chemistry_agent/platform/dispatch.py) · [会话 run](../../src/chemistry_agent/store.py) · [用户消息队列](../../src/chemistry_agent/chat_queue.py) |
-| Slurm 提交与观测 | 已有本地和远端提交回执。丢失 `sbatch` 返回时，用原请求身份查远端回执、`squeue` 和 `sacct`。也已有可切换位置的 observer。 | 同一平台作业应指定一个常规观测来源，并统一映射事件身份。补齐不同 Slurm 版本、数组、重排队、迟到记账和观测切换的测试。 [提交](../../src/chemistry_agent/automation/slurm_jobs.py) · [远端回执](../../src/chemistry_agent/automation/slurm_remote.py) · [观测位置](../../src/chemistry_agent/hosting/monitor.py) |
-| 进程部署 | `PlatformRuntime` 可以独立运行监控及计算平台，现有文件锁保护单写者。 | 7×24 部署需要常驻主机、远端访问能力、持久磁盘和恢复演练。现有文件锁限制同一数据目录只有一个执行进程，应先明确生产时由哪一个进程持有它。 [运行时](../../src/chemistry_agent/platform/runtime.py) · [单写者锁](../../src/chemistry_agent/platform/lease.py) |
+| Chem-Agent 持久等待 | `WaitLedger` 有状态、文件、`all`/`any`、到期、原子写入命中事件、旧尝试过滤、模型与工具阶段的恢复边界。方案内默认事件可合批。 | `pending()` 一次读取所有可处理项，现有同方案合批缺少条数、字节和时间上限。事件目前绑定方案结构，外部事件和自定义规则仍需要入口与关联语义。 [等待类型](../../backend/monitoring/wait_models.py) · [匹配和合批](../../backend/monitoring/wait_ledger.py) |
+| Chem-Agent 续跑 | `Store.begin_run` 在事务中保护同会话互斥，并优先处理排队的用户消息。`SessionDispatcher` 支持可替换投递适配器。 | 目前每 5 秒遍历所有方案文件，并按方案创建异步任务，缺少全局、模型供应商和项目级的派发额度。批次随 run 标记完成，尚缺稳定的逐事项处理回执。 [派发](../../backend/compute/execution/dispatch.py) · [会话 run](../../backend/storage/store.py) · [用户消息队列](../../backend/conversations/chat_queue.py) |
+| Slurm 提交与观测 | 已有本地和远端提交回执。丢失 `sbatch` 返回时，用原请求身份查远端回执、`squeue` 和 `sacct`。也已有可切换位置的 observer。 | 同一平台作业应指定一个常规观测来源，并统一映射事件身份。补齐不同 Slurm 版本、数组、重排队、迟到记账和观测切换的测试。 [提交](../../backend/compute/slurm/slurm_jobs.py) · [远端回执](../../backend/compute/slurm/slurm_remote.py) · [观测位置](../../backend/monitoring/monitor.py) |
+| 进程部署 | `PlatformRuntime` 可以独立运行监控及计算平台，现有文件锁保护单写者。 | 7×24 部署需要常驻主机、远端访问能力、持久磁盘和恢复演练。现有文件锁限制同一数据目录只有一个执行进程，应先明确生产时由哪一个进程持有它。 [运行时](../../backend/compute/execution/runtime.py) · [单写者锁](../../backend/compute/execution/lease.py) |
 
 
 ## 参考实现与选型
@@ -80,13 +80,13 @@ flowchart LR
 
 7×24 平台持有来源身份、定时规则、观测游标和事件收件箱。Super-Agent 持有 `plan_id + node_id` 到任务会话、后端原生线程和分配版本的绑定。双方使用同一个 `WaitLedger` 和 `SessionDispatcher` 续跑。接入时区分方案归属会话与执行目标会话。归属会话继续用于查方案和权限。事件在领取前按步骤、子作业的 `parent_task` 或已登记的等待解析目标，按实际目标线程及分配版本合批和互斥。旧方案沿用已有的会话路由。
 
-投递回执记录稳定待办 ID、对应来源事件 ID、平台 run ID、目标会话和分配版本。线程更换只影响后续领取且尚未发出的待办。在途回合进入显式交接或结果核对，旧分配的迟到工具调用由平台校验当前授权和分配版本。这样独立 Slurm 监控和定时入口均可提前接入，原生线程实现只需提供目标解析和已有投递适配器的能力。 [Super-Agent 产品设计](super-agent-product-design.md) · [现有派发器](../../src/chemistry_agent/platform/dispatch.py)
+投递回执记录稳定待办 ID、对应来源事件 ID、平台 run ID、目标会话和分配版本。线程更换只影响后续领取且尚未发出的待办。在途回合进入显式交接或结果核对，旧分配的迟到工具调用由平台校验当前授权和分配版本。这样独立 Slurm 监控和定时入口均可提前接入，原生线程实现只需提供目标解析和已有投递适配器的能力。 [Super-Agent 产品设计](super-agent-product-design.md) · [现有派发器](../../backend/compute/execution/dispatch.py)
 
 ### 独立 Slurm 桥接配置
 
 独立监控可用 `MonitorClient.register_platform_bridge("chem-agent")` 注册专用消费者，再按队列、账户和 job ID 添加订阅。首次启用可以传 `after_event_id=None` 从新入库事件开始，也可以选择 `0` 补读已保留历史。将 Chem-Agent 的 `CHEMISTRY_SLURM_BRIDGE_URL`、`CHEMISTRY_SLURM_BRIDGE_CONSUMER` 和 `CHEMISTRY_SLURM_BRIDGE_TOKEN_FILE` 指向该服务及其私有令牌文件。配置 `CHEMISTRY_SLURM_BRIDGE_QUEUE_HOSTS` 将监控的队列 ID 映射到平台计算主机 ID。明文 HTTP 只接受回环地址。 [配置示例](../../.env.example) ·
 
-每页最多 100 条投递。平台以持久 `hub_id + event_id` 去重来源事实，单独记录订阅投递 ID，同一事务提交整页后才确认。桥接租约在 30 秒后允许重领，CLI 消费者仍沿用原有待核对策略。同一来源 ID 如出现不同正文，整页回滚并保持未确认。带终态的记录只为匹配到的**当前已登记作业**提前一次只读检查，未配置映射或找不到作业身份的记录留在收件箱。实际调度和产物核验仍走原流程，之后由 `WaitLedger` 和 `SessionDispatcher` 续接对应任务线程。 [桥接实现](../../src/chemistry_agent/platform/slurm_bridge.py) · [EV-02 用例](../../tests/automation/test_slurm_bridge.py)
+每页最多 100 条投递。平台以持久 `hub_id + event_id` 去重来源事实，单独记录订阅投递 ID，同一事务提交整页后才确认。桥接租约在 30 秒后允许重领，CLI 消费者仍沿用原有待核对策略。同一来源 ID 如出现不同正文，整页回滚并保持未确认。带终态的记录只为匹配到的**当前已登记作业**提前一次只读检查，未配置映射或找不到作业身份的记录留在收件箱。实际调度和产物核验仍走原流程，之后由 `WaitLedger` 和 `SessionDispatcher` 续接对应任务线程。 [桥接实现](../../backend/compute/execution/slurm_bridge.py) · [EV-02 用例](../../tests/automation/test_slurm_bridge.py)
 
 ### 三类来源的行为
 

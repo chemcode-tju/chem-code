@@ -7,12 +7,11 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-
 from chemistry_agent.api import create_app
-from chemistry_agent.automation.chat_routes import workflow_snapshot
-from chemistry_agent.platform.plan_index import evidence, indexed_plan
-from chemistry_agent.research import local_evidence
-from chemistry_agent.workspace_chat import session_plans
+from chemistry_agent.compute.execution.plan_index import evidence, indexed_plan
+from chemistry_agent.conversations.calculation_routes import workflow_snapshot
+from chemistry_agent.conversations.workspace_chat import session_plans
+from chemistry_agent.knowledge.research import local_evidence
 
 
 @pytest.fixture

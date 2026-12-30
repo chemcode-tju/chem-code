@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 
 from chemistry_agent.api import create_app
-from chemistry_agent.config import Settings
+from chemistry_agent.core.config import Settings
 
 # Configuration
 port = 18973

@@ -5,9 +5,8 @@ import json
 from uuid import uuid4
 
 import httpx
-
 from chemistry_agent.api import create_app
-from chemistry_agent.automation.monitor_schedules import tick
+from chemistry_agent.monitoring.monitor_schedules import tick
 
 BASE = "/api/job-monitor/wakes"
 
@@ -199,8 +198,8 @@ async def test_overdue_schedule_wakes_original_chat_on_startup_without_browser(s
 
 
 async def test_agent_creates_without_plan_and_controls_only_own_conversation(settings_factory):
-    from chemistry_agent.provider import ToolCall
-    from chemistry_agent.tools import ToolContext
+    from chemistry_agent.agents.provider import ToolCall
+    from chemistry_agent.agents.tools import ToolContext
 
     spec = dict(key="cu-check", name="界面进度", instruction="核对输出", interval_minutes=30)
 
@@ -277,8 +276,8 @@ async def test_agent_creates_without_plan_and_controls_only_own_conversation(set
 
 
 async def test_workflow_panel_includes_existing_plans_and_explicit_waits(settings_factory):
-    from chemistry_agent.automation.wait_ledger import WaitLedger
-    from chemistry_agent.automation.wait_models import WaitRegister
+    from chemistry_agent.monitoring.wait_ledger import WaitLedger
+    from chemistry_agent.monitoring.wait_models import WaitRegister
 
     app = create_app(settings_factory(automation_enabled=True))
     async with (

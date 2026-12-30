@@ -5,8 +5,7 @@ import secrets
 from pathlib import Path
 
 import uvicorn
-
-from chemistry_agent.environments.runner import create_runner
+from chemistry_agent.compute.environments.runner import create_runner
 
 # Configuration
 state_directory = Path.home() / ".local" / "state" / "chem-runner"

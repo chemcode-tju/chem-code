@@ -2,7 +2,6 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-
 from chemistry_agent.api import create_app
 
 
@@ -51,6 +50,6 @@ async def test_blocks_remote_and_cross_origin(settings_factory, base_url, origin
     ],
 )
 def test_settings_intent_is_limited_to_direct_requests(text, expected):
-    from chemistry_agent.automation.settings_tools import authorizes_configuration
+    from chemistry_agent.compute.settings_tools import authorizes_configuration
 
     assert authorizes_configuration(text) is expected

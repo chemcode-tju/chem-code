@@ -8,19 +8,18 @@ import sys
 from uuid import uuid4
 
 import pytest
+from chemistry_agent.agents.tools import ToolContext
+from chemistry_agent.compute.job_models import FileReference
+from chemistry_agent.compute.plans.authority import auto_queue, repair_target
+from chemistry_agent.compute.plans.models import NodeRepair, PlanDraft, PlanExtension
+from chemistry_agent.compute.slurm import slurm_remote
+from chemistry_agent.compute.slurm.slurm_jobs import SlurmJobs
+from chemistry_agent.conversations.calculations import CalculationChat
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.core.schemas import TokenUsage
+from chemistry_agent.monitoring.job_events import job_event_target, record_events, wake
+from chemistry_agent.storage.store import Store
 from pydantic import ValidationError
-
-from chemistry_agent.automation import slurm_remote
-from chemistry_agent.automation.chat import CalculationChat
-from chemistry_agent.automation.job_events import job_event_target, record_events, wake
-from chemistry_agent.automation.job_models import FileReference
-from chemistry_agent.automation.plan_authority import auto_queue, repair_target
-from chemistry_agent.automation.plan_models import NodeRepair, PlanDraft, PlanExtension
-from chemistry_agent.automation.slurm_jobs import SlurmJobs
-from chemistry_agent.errors import AgentError
-from chemistry_agent.schemas import TokenUsage
-from chemistry_agent.store import Store
-from chemistry_agent.tools import ToolContext
 
 
 class NoAiida:
@@ -166,7 +165,7 @@ async def test_script_to_binary_dependency_and_restart(cluster):
 
 async def test_two_environments_in_one_plan_file_handoff_and_restart(cluster):
     """Two actual Runner dispatches share the platform session, not a remote directory."""
-    from chemistry_agent.environments.registry import Environment, Environments
+    from chemistry_agent.compute.environments.registry import Environment, Environments
 
     plans, context, tmp = cluster
     environments = Environments(plans.chat.service.settings.platform_path)
@@ -330,7 +329,7 @@ async def test_submit_helper_recovers_after_process_is_killed(cluster):
     helper = tmp / "interrupt_submit.py"
     helper.write_text(
         "from threading import Event\n"
-        "from chemistry_agent.automation import slurm_remote\n\n"
+        "from chemistry_agent.compute.slurm import slurm_remote\n\n"
         "original_run = slurm_remote.run\n\n"
         "def interrupt_after_acceptance(arguments: list[str]):\n"
         "    result = original_run(arguments)\n"
@@ -444,7 +443,7 @@ async def test_event_wakes_tool_agent_once_without_visible_prompt(cluster):
             self.calls += 1
             assert "后台任务结束事件" in messages[-1]["content"]
             # Exercise the same inspection tool available to the application agent.
-            from chemistry_agent.automation.job_tools import JobFileQuery, tools
+            from chemistry_agent.compute.job_tools import JobFileQuery, tools
 
             evidence = json.loads(messages[-1]["content"].split("\n", 1)[1])
             identifier = evidence["events"][0]["job_id"]
@@ -522,9 +521,9 @@ async def test_event_stays_pending_while_user_is_talking(cluster):
 
 
 async def test_job_tool_context_and_cross_session_isolation(cluster):
-    from chemistry_agent.automation.job_tools import tools
-    from chemistry_agent.provider import ToolCall
-    from chemistry_agent.tools import ToolRegistry
+    from chemistry_agent.agents.provider import ToolCall
+    from chemistry_agent.agents.tools import ToolRegistry
+    from chemistry_agent.compute.job_tools import tools
 
     plans, context, tmp = cluster
     identifier = await draft(plans, context, [job(tmp)])
@@ -547,7 +546,6 @@ async def test_job_tool_context_and_cross_session_isolation(cluster):
 
 async def test_real_agent_loop_reads_output_then_extends_workflow(cluster):
     import httpx
-
     from chemistry_agent.api import create_app
 
     original, _, tmp = cluster

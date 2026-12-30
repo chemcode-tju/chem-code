@@ -1,10 +1,9 @@
 import httpx
 import pytest
-from fastapi.testclient import TestClient
-
 from chemistry_agent.api import create_app
-from chemistry_agent.config import PROJECT_ROOT, Settings
-from chemistry_agent.store import Store
+from chemistry_agent.core.config import PROJECT_ROOT, Settings
+from chemistry_agent.storage.store import Store
+from fastapi.testclient import TestClient
 
 
 def test_retired_tools_are_unavailable_and_bad_inputs_fail_locally(settings_factory, sample_tool):

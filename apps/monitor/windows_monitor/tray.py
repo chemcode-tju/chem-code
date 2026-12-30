@@ -8,7 +8,7 @@ from collections.abc import Callable
 from ctypes import wintypes as w
 from functools import partial
 
-from chemistry_agent.automation.continuation_snapshot import aliases, clean, epoch, rows
+from chemistry_agent.monitoring.continuation_snapshot import aliases, clean, epoch, rows
 from chemistry_agent.windows_monitor import login
 from chemistry_agent.windows_monitor import native as win
 from chemistry_agent.windows_monitor.service import INTERVALS, Monitor, launch_desktop

@@ -3,9 +3,8 @@
 from pathlib import Path
 
 import uvicorn
-
 from chemistry_agent.api import create_app
-from chemistry_agent.config import Settings
+from chemistry_agent.core.config import Settings
 
 # Configuration
 data_directory = Path.home() / ".local" / "share" / "chem-code"

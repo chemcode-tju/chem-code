@@ -6,7 +6,7 @@ import sys
 import time
 from pathlib import Path
 
-from chemistry_agent.automation.continuation_snapshot import (
+from chemistry_agent.monitoring.continuation_snapshot import (
     private_directory,
     read_object,
     windows_lease,

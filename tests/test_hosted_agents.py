@@ -11,27 +11,26 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
-
+from chemistry_agent.agents.adapters.service import BackendSettings
+from chemistry_agent.agents.adapters.transport import CodexTransport
 from chemistry_agent.api import create_app
-from chemistry_agent.backends.service import BackendSettings
-from chemistry_agent.backends.transport import CodexTransport
-from chemistry_agent.errors import AgentError
-from chemistry_agent.hosting import connection as connections
-from chemistry_agent.hosting.native import (
+from chemistry_agent.compute.hosts import connection as connections
+from chemistry_agent.compute.hosts.native import (
     chosen_directory,
     history_name,
     native_scope,
     save_history,
 )
-from chemistry_agent.hosting.registry import AgentInstance
-from chemistry_agent.workspace_files import WorkspaceFiles
+from chemistry_agent.compute.hosts.registry import AgentInstance
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.storage.workspace_files import WorkspaceFiles
+from fastapi.testclient import TestClient
 
 
 @pytest.fixture
 def hosted_aliases(monkeypatch):
     monkeypatch.setattr(
-        "chemistry_agent.environments.registry.discover_aliases",
+        "chemistry_agent.compute.environments.registry.discover_aliases",
         lambda: [{"alias": "cluster-a"}, {"alias": "cluster-b"}],
     )
 
@@ -228,7 +227,7 @@ async def ssh_fixture(tmp_path, monkeypatch, hosted_aliases):
         ) as ssh:
             yield ssh
 
-    monkeypatch.setattr("chemistry_agent.hosting.native.connection", connect)
+    monkeypatch.setattr("chemistry_agent.compute.hosts.native.connection", connect)
     monkeypatch.setattr(connections, "connection", connect)
     try:
         yield remote_home, executable
@@ -337,7 +336,7 @@ async def test_remote_chat_resume_compact_and_publish(settings_factory, ssh_fixt
                 raise AssertionError("A duplicate delivery must not contact the remote Agent")
                 yield
 
-            monkeypatch.setattr("chemistry_agent.hosting.native.native_scope", forbidden_connection)
+            monkeypatch.setattr("chemistry_agent.compute.hosts.native.native_scope", forbidden_connection)
             replay = await backend.run([], None, session_id=session, run_id=receipt["run_id"])
             assert replay["messages"][-1]["content"] == "远端执行完成"
             async with backend.store.transaction():

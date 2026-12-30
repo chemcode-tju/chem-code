@@ -5,10 +5,10 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
-from chemistry_agent.agent import RunProgress
-from chemistry_agent.backends.codex import CodexBackend
-from chemistry_agent.store import Store
-from chemistry_agent.workspace_files import WorkspaceFiles
+from chemistry_agent.agents.adapters.codex import CodexBackend
+from chemistry_agent.agents.agent import RunProgress
+from chemistry_agent.storage.store import Store
+from chemistry_agent.storage.workspace_files import WorkspaceFiles
 
 
 async def test_native_file_events_publish_scoped_paths_and_deduplicate(tmp_path):

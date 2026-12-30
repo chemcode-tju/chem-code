@@ -3,10 +3,9 @@
 import asyncio
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
-
+from chemistry_agent.agents.adapters.codex import CodexBackend
 from chemistry_agent.api import create_app
-from chemistry_agent.backends.codex import CodexBackend
+from fastapi.testclient import TestClient
 
 
 def bind(client, backend: str = "codex") -> str:
@@ -334,7 +333,7 @@ class CompactACP:
 
 
 def test_antigravity_advertised_command_runs_natively(settings_factory, monkeypatch):
-    from chemistry_agent.backends.antigravity import AntigravityBackend
+    from chemistry_agent.agents.adapters.antigravity import AntigravityBackend
 
     monkeypatch.setattr(AntigravityBackend, "executable", staticmethod(lambda config: "/fake"))
     CompactACP.prompts, CompactACP.advertise = [], True

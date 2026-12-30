@@ -7,6 +7,10 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from chemistry_agent.agents.adapters.codex import CodexBackend
+from chemistry_agent.agents.runtime.checkpoint import current_checkpoint
+from chemistry_agent.core.schemas import TokenUsage
+from chemistry_agent.projects.reports import REVIEW_PROMPT
 from fastapi import FastAPI
 from test_agent_backends import FakeCodex, no_provider
 from test_agent_backends import fake_codex as fake_codex
@@ -14,11 +18,6 @@ from test_project_lead import content, create, reply, start, wait_for, workspace
 from test_project_messages import _note, _worker
 from test_project_wakeup import _send, _status
 from test_project_wakeup import isolate_workbench as isolate_workbench
-
-from chemistry_agent.backends.codex import CodexBackend
-from chemistry_agent.project_reports import REVIEW_PROMPT
-from chemistry_agent.runtime.checkpoint import current_checkpoint
-from chemistry_agent.schemas import TokenUsage
 
 
 @pytest.mark.parametrize("restart", [False, True])

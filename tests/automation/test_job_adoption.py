@@ -5,18 +5,17 @@ import subprocess
 from uuid import uuid4
 
 import pytest
+from chemistry_agent.agents.tools import ToolContext
+from chemistry_agent.compute.job_models import JobAdopt
+from chemistry_agent.compute.plans.authority import auto_queue, repair_target
+from chemistry_agent.compute.plans.models import NodeRepair
+from chemistry_agent.compute.slurm import slurm_remote
+from chemistry_agent.compute.slurm.job_adoption import adopt_job
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.monitoring.wait_ledger import WaitLedger
+from chemistry_agent.storage.store import Store
 from test_slurm_jobs import cluster as cluster_fixture
 from test_slurm_jobs import tick
-
-from chemistry_agent.automation import slurm_remote
-from chemistry_agent.automation.job_adoption import adopt_job
-from chemistry_agent.automation.job_models import JobAdopt
-from chemistry_agent.automation.plan_authority import auto_queue, repair_target
-from chemistry_agent.automation.plan_models import NodeRepair
-from chemistry_agent.automation.wait_ledger import WaitLedger
-from chemistry_agent.errors import AgentError
-from chemistry_agent.store import Store
-from chemistry_agent.tools import ToolContext
 
 cluster = cluster_fixture
 

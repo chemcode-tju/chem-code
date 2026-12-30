@@ -6,22 +6,21 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
-
 from chemistry_agent.api import create_app
-from chemistry_agent.auth import create_user_account
-from chemistry_agent.errors import AgentError
-from chemistry_agent.memory.capture import (
+from chemistry_agent.core.auth import create_user_account
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.core.tokens import TokenCounter
+from chemistry_agent.knowledge.memory.capture import (
     calculation_evidence,
     capture_document,
     capture_job,
     capture_plan,
 )
-from chemistry_agent.memory.diagnostics import diagnostic_references
-from chemistry_agent.memory.models import MemoryDocument, MemorySearch, parameter_diff
-from chemistry_agent.memory.service import ResearchMemory
-from chemistry_agent.store import Store
-from chemistry_agent.tokens import TokenCounter
+from chemistry_agent.knowledge.memory.diagnostics import diagnostic_references
+from chemistry_agent.knowledge.memory.models import MemoryDocument, MemorySearch, parameter_diff
+from chemistry_agent.knowledge.memory.service import ResearchMemory
+from chemistry_agent.storage.store import Store
+from fastapi.testclient import TestClient
 
 
 def document(**values):

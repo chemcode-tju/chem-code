@@ -8,28 +8,27 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from starlette.datastructures import State
-from test_project_lead import content, create, reply, wait_for, workspace
-
-from chemistry_agent import project_messages
-from chemistry_agent.auth import create_user_account
-from chemistry_agent.automation.plan_authority import auto_queue
-from chemistry_agent.automation.settings_tools import configuration_grant
-from chemistry_agent.backends.service import BackendSettings
-from chemistry_agent.errors import AgentError
-from chemistry_agent.project_dispatch import create_worker, turn_scope
-from chemistry_agent.project_messages import (
+from chemistry_agent.agents.adapters.service import BackendSettings
+from chemistry_agent.agents.runtime.checkpoint import Checkpoint, current_checkpoint
+from chemistry_agent.agents.runtime.shell import shell_grant
+from chemistry_agent.agents.tools import ToolContext
+from chemistry_agent.compute.plans.authority import auto_queue
+from chemistry_agent.compute.settings_tools import configuration_grant
+from chemistry_agent.core.auth import create_user_account
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.projects import messages as project_messages
+from chemistry_agent.projects.dispatch import create_worker, turn_scope
+from chemistry_agent.projects.messages import (
     Inbox,
     Message,
     deliver_messages,
     inbox_excerpt,
     message_tools,
 )
-from chemistry_agent.project_records import add_member
-from chemistry_agent.project_scope import current_project
-from chemistry_agent.runtime.checkpoint import Checkpoint, current_checkpoint
-from chemistry_agent.runtime.shell import shell_grant
-from chemistry_agent.tools import ToolContext
+from chemistry_agent.projects.records import add_member
+from chemistry_agent.projects.scope import current_project
+from starlette.datastructures import State
+from test_project_lead import content, create, reply, wait_for, workspace
 
 
 async def _worker(state: State, project: dict, title: str = "bridge") -> str:

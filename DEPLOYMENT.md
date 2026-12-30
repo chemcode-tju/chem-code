@@ -34,8 +34,8 @@ docker compose --env-file .env.server ps
 由拥有服务器管理权限的人创建账号，不提供公开注册入口：
 
 ```bash
-docker compose --env-file .env.server exec app python -m chemistry_agent.users create alice
-docker compose --env-file .env.server exec app python -m chemistry_agent.users create bob
+docker compose --env-file .env.server exec app python -m chemistry_agent.storage.users create alice
+docker compose --env-file .env.server exec app python -m chemistry_agent.storage.users create bob
 ```
 
 按终端提示输入两次密码，密码不回显。用户名为 3–32 位字母、数字、下划线、点或连字符，统一转成小写；密码为 12–256 个字符。不要把密码写进命令行参数。
@@ -47,10 +47,10 @@ docker compose --env-file .env.server exec app python -m chemistry_agent.users c
 账号管理：
 
 ```bash
-docker compose --env-file .env.server exec app python -m chemistry_agent.users list
-docker compose --env-file .env.server exec app python -m chemistry_agent.users reset-password alice
-docker compose --env-file .env.server exec app python -m chemistry_agent.users disable alice
-docker compose --env-file .env.server exec app python -m chemistry_agent.users enable alice
+docker compose --env-file .env.server exec app python -m chemistry_agent.storage.users list
+docker compose --env-file .env.server exec app python -m chemistry_agent.storage.users reset-password alice
+docker compose --env-file .env.server exec app python -m chemistry_agent.storage.users disable alice
+docker compose --env-file .env.server exec app python -m chemistry_agent.storage.users enable alice
 ```
 
 重置密码和启用/停用操作都会注销该账号原有的登录令牌，需要重新登录。管理员 CLI 不会启动第二个应用实例，也不会重置正在运行的 agent 任务。
@@ -62,7 +62,7 @@ docker compose --env-file .env.server exec app python -m chemistry_agent.users e
 如果另行迁移了旧的单用户数据库，原有会话不会自动对新账号开放。先启动新版服务完成表结构升级，再明确将无主的旧会话归给某一个账号：
 
 ```bash
-docker compose --env-file .env.server exec app python -m chemistry_agent.users claim-legacy alice
+docker compose --env-file .env.server exec app python -m chemistry_agent.storage.users claim-legacy alice
 ```
 
 此命令只给 `owner_id` 为空的旧会话设置归属，不更改正文、工具结果或摘要。已归属其他用户的会话不受影响。
@@ -70,7 +70,7 @@ docker compose --env-file .env.server exec app python -m chemistry_agent.users c
 在服务运行时创建一致的 SQLite 快照，包括 WAL 中已经提交的数据：
 
 ```bash
-docker compose --env-file .env.server exec app python -m chemistry_agent.backup /data/backups/agent-backup-001.sqlite3
+docker compose --env-file .env.server exec app python -m chemistry_agent.storage.backup /data/backups/agent-backup-001.sqlite3
 docker compose --env-file .env.server cp app:/data/backups/agent-backup-001.sqlite3 ./agent-backup-001.sqlite3
 ```
 
@@ -96,7 +96,7 @@ $env:CHEMISTRY_DATABASE_PATH = 'data/accounts-test.sqlite3'
 $env:CHEMISTRY_AUTH_ENABLED = 'true'
 $env:CHEMISTRY_COOKIE_SECURE = 'false'
 $env:CHEMISTRY_PORT = '18766'
-.\.venv\Scripts\python.exe -m chemistry_agent.users create alice
+.\.venv\Scripts\python.exe -m chemistry_agent.storage.users create alice
 .\.venv\Scripts\python.exe -m chemistry_agent
 ```
 

@@ -1,10 +1,9 @@
 from types import SimpleNamespace
 
 import pytest
-
-from chemistry_agent.automation.generic_step import complete_frames, inspect_generic_step
-from chemistry_agent.automation.slurm_remote import vasp_snapshot
-from chemistry_agent.errors import AgentError
+from chemistry_agent.compute.plans.generic_step import complete_frames, inspect_generic_step
+from chemistry_agent.compute.slurm.slurm_remote import vasp_snapshot
+from chemistry_agent.core.errors import AgentError
 
 POSCAR = "Cu\n1\n3 0 0\n0 3 0\n0 0 3\nCu\n1\nDirect\n0 0 0\n"
 XDATCAR = "Cu\n1\n3 0 0\n0 3 0\n0 0 3\nCu\n1\nDirect configuration=1\n0 0 0\n"

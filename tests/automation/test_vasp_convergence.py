@@ -2,7 +2,7 @@
 
 import math
 
-from chemistry_agent.automation.slurm_remote import (
+from chemistry_agent.compute.slurm.slurm_remote import (
     ionic_energy_points,
     selective_atoms,
     vasp_convergence,
@@ -69,7 +69,7 @@ def test_restart_and_fortran_energy_records():
 
 def test_snapshot_tail_is_compact_and_does_not_transmit_outcar(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        "chemistry_agent.automation.slurm_remote.VASP_OUTCAR_LIMIT", 4 * 1024 * 1024
+        "chemistry_agent.compute.slurm.slurm_remote.VASP_OUTCAR_LIMIT", 4 * 1024 * 1024
     )
     (tmp_path / "POSCAR").write_text(POSCAR)
     (tmp_path / "INCAR").write_text("NSW=250\nEDIFFG=-0.02\n")

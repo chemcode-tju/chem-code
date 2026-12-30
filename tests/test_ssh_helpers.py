@@ -13,16 +13,15 @@ import sys
 from pathlib import Path
 
 import pytest
-
-from chemistry_agent.automation import queue_remote, slurm_remote
-from chemistry_agent.automation.ssh_cache import (
+from chemistry_agent.compute.slurm import queue_remote, slurm_remote
+from chemistry_agent.compute.slurm.ssh_helpers import helper_source, packed_helper, ssh_request
+from chemistry_agent.compute.ssh.ssh_cache import (
     arguments,
     managed_request,
     negotiate,
     program,
     send_request,
 )
-from chemistry_agent.automation.ssh_helpers import helper_source, packed_helper, ssh_request
 
 LINUX_SHELL = pytest.mark.skipif(os.name == "nt", reason="remote side uses a POSIX home")
 ECHO = 'import json,sys\nprint(json.dumps(json.load(sys.stdin)))\n'
@@ -154,7 +153,7 @@ def test_cached_read_cannot_dispatch_another_action(tmp_path: Path) -> None:
 
 @LINUX_SHELL
 def test_handoff_provisions_only_on_demand(tmp_path: Path) -> None:
-    from chemistry_agent.hosting.monitor import control_program
+    from chemistry_agent.monitoring.monitor import control_program
 
     spool = tmp_path / "spool"
     payload = {

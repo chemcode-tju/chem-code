@@ -3,7 +3,6 @@ import json
 from uuid import uuid4
 
 import httpx
-
 from chemistry_agent.api import create_app
 
 ASK = {

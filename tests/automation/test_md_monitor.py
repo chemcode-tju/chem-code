@@ -3,10 +3,9 @@
 from types import SimpleNamespace
 
 import pytest
-
-from chemistry_agent.automation.generic_step import complete_dump_frames, inspect_generic_step
-from chemistry_agent.automation.slurm_remote import lammps_md, scientific_snapshot, vasp_snapshot
-from chemistry_agent.errors import AgentError
+from chemistry_agent.compute.plans.generic_step import complete_dump_frames, inspect_generic_step
+from chemistry_agent.compute.slurm.slurm_remote import lammps_md, scientific_snapshot, vasp_snapshot
+from chemistry_agent.core.errors import AgentError
 
 DUMP = (
     "ITEM: TIMESTEP\n"

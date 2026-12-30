@@ -9,10 +9,9 @@ from copy import deepcopy
 from types import SimpleNamespace
 
 import pytest
-
-from chemistry_agent.errors import AgentError
-from chemistry_agent.hosting import monitor_worker
-from chemistry_agent.hosting.monitor import MonitorPlacement
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.monitoring import monitor_worker
+from chemistry_agent.monitoring.monitor import MonitorPlacement
 
 
 @pytest.fixture
@@ -129,7 +128,7 @@ def test_observer_rejects_submission_requests(tmp_path):
 
 def test_detached_observer_continues_and_retains_completion(tmp_path, monkeypatch):
     """The control channel can exit while the independent worker keeps polling."""
-    from chemistry_agent.hosting.monitor import WORKER
+    from chemistry_agent.monitoring.monitor import WORKER
 
     source = WORKER.replace("poll_seconds = 30", "poll_seconds = 0.05")
     state = tmp_path / "queue-state.json"

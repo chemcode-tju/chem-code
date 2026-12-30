@@ -17,8 +17,7 @@ from ase import __version__ as ase_version
 from ase.data import atomic_numbers
 from ase.io import iread, read
 from ase.io.trajectory import Trajectory
-
-from chemistry_agent.structures import convert_structure, detect_format
+from chemistry_agent.compute.structures import convert_structure, detect_format
 
 # Configuration
 corpus_directory = "data/cluster-b-structures"

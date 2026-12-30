@@ -8,13 +8,12 @@ from pathlib import Path
 from uuid import uuid4
 
 import httpx
+from chemistry_agent.agents.adapters.service import BackendSettings
+from chemistry_agent.compute.hosts.registry import AgentInstance
 from test_hosted_agents import ACP_AGENT
 from test_hosted_agents import hosted_aliases as hosted_aliases
 from test_hosted_agents import ssh_fixture as ssh_fixture
 from test_project_lead import content, create, reply, start, wait_for, workspace
-
-from chemistry_agent.backends.service import BackendSettings
-from chemistry_agent.hosting.registry import AgentInstance
 
 
 async def test_location_root_and_agent_choice_are_independent(

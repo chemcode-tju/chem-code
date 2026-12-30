@@ -3,12 +3,11 @@ import sys
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-
 from chemistry_agent.api import create_app
-from chemistry_agent.automation import modeling
-from chemistry_agent.automation.modeling import execute_model
-from chemistry_agent.errors import AgentError
+from chemistry_agent.compute import modeling
+from chemistry_agent.compute.modeling import execute_model
+from chemistry_agent.core.errors import AgentError
+from fastapi.testclient import TestClient
 
 
 @pytest.mark.parametrize("origin", ["http://evil.example", None])
@@ -120,7 +119,7 @@ if __name__ == "__main__":
 
 @pytest.mark.asyncio
 async def test_model_execution_fails_closed_without_sandbox(tmp_path, monkeypatch):
-    monkeypatch.setattr("chemistry_agent.automation.modeling.sys.platform", "linux")
+    monkeypatch.setattr("chemistry_agent.compute.modeling.sys.platform", "linux")
     with pytest.raises(AgentError, match="受限建模执行器"):
         await execute_model(tmp_path, "raise RuntimeError('must not run')")
     assert (tmp_path / "model.py").exists()

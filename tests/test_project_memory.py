@@ -5,10 +5,9 @@ from collections.abc import Callable
 
 import httpx
 import pytest
+from chemistry_agent.conversations.context import SUMMARY_SYSTEM_PROMPT
+from chemistry_agent.core.schemas import TokenUsage
 from test_project_lead import create, reply, workspace
-
-from chemistry_agent.context import SUMMARY_SYSTEM_PROMPT
-from chemistry_agent.schemas import TokenUsage
 
 
 def assert_project_unchanged(before: dict, after: dict) -> None:

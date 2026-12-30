@@ -7,11 +7,10 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from chemistry_agent.core.auth import create_user_account
+from chemistry_agent.core.schemas import TokenUsage
 from test_project_lead import content, create, reply, start, wait_for, workspace
 from test_project_messages import _worker
-
-from chemistry_agent.auth import create_user_account
-from chemistry_agent.schemas import TokenUsage
 
 
 async def test_creation_replay_survives_lost_response_and_does_not_resurrect_project(

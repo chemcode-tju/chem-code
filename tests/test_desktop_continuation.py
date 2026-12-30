@@ -11,16 +11,16 @@ import httpx
 import pytest
 from automation.test_slurm_jobs import LocalSlurm, draft, job, tick
 from automation.test_slurm_jobs import cluster as cluster
+from chemistry_agent.agents.tools import ToolContext
+from chemistry_agent.compute.slurm.slurm_jobs import SlurmJobs
+from chemistry_agent.compute.ssh.ssh_profiles import write_private
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.monitoring.desktop_wake import DesktopWake
 from test_continuation_flow import ENDPOINT, HOST, JOB, SUBMITTED, launched, snapshot
 from test_project_lead import content, create, reply
 from test_project_wakeup import isolate_workbench as isolate_workbench
 
-from chemistry_agent.automation.slurm_jobs import SlurmJobs
-from chemistry_agent.automation.ssh_profiles import write_private
 from chemistry_agent.desktop import DesktopSettings
-from chemistry_agent.desktop_wake import DesktopWake
-from chemistry_agent.errors import AgentError
-from chemistry_agent.tools import ToolContext
 
 
 @pytest.fixture
@@ -94,7 +94,7 @@ async def test_native_plan_quit_then_use_original_lead_once(
 
     monkeypatch.setattr(SlurmJobs, "hosts", LocalSlurm.hosts)
     monkeypatch.setattr(SlurmJobs, "request", LocalSlurm.request)
-    monkeypatch.setattr("chemistry_agent.automation.plans.PLAN_SWEEP_SECONDS", 3600)
+    monkeypatch.setattr("chemistry_agent.compute.plans.service.PLAN_SWEEP_SECONDS", 3600)
     async with launched(desktop, model) as (app, client):
         await app.state.continuation.stop()
         project = await create(client)

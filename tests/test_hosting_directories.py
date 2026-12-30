@@ -7,11 +7,10 @@ from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 
 import pytest
-from fastapi.testclient import TestClient
-
 from chemistry_agent.api import create_app
-from chemistry_agent.file_browser import BrowserConnections
-from chemistry_agent.hosting import routes
+from chemistry_agent.compute.hosts import routes
+from chemistry_agent.storage.file_browser import BrowserConnections
+from fastapi.testclient import TestClient
 
 
 def test_local_directory_creation_validates_name_and_parent(settings_factory, tmp_path: Path):

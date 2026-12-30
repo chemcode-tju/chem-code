@@ -5,19 +5,18 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from chemistry_agent.agents.adapters.service import BackendRouter
+from chemistry_agent.agents.tools import ToolRegistry
+from chemistry_agent.compute.execution import dispatch
+from chemistry_agent.compute.execution.contracts import Delivery, DeliveryResult, OperationContext
+from chemistry_agent.compute.execution.task_agents import ensure_session, task_session
+from chemistry_agent.core.schemas import TokenUsage, ToolExecution
+from chemistry_agent.monitoring.desktop_wake import DesktopWake
+from chemistry_agent.monitoring.job_events import record_events
+from chemistry_agent.monitoring.wait_ledger import WaitLedger
+from chemistry_agent.storage.store import Store
 from test_slurm_jobs import cluster as cluster_fixture
 from test_slurm_jobs import draft
-
-from chemistry_agent.automation.job_events import record_events
-from chemistry_agent.automation.wait_ledger import WaitLedger
-from chemistry_agent.backends.service import BackendRouter
-from chemistry_agent.desktop_wake import DesktopWake
-from chemistry_agent.platform import dispatch
-from chemistry_agent.platform.contracts import Delivery, DeliveryResult, OperationContext
-from chemistry_agent.platform.task_agents import ensure_session, task_session
-from chemistry_agent.schemas import TokenUsage, ToolExecution
-from chemistry_agent.store import Store
-from chemistry_agent.tools import ToolRegistry
 
 cluster = cluster_fixture
 

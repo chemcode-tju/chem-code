@@ -9,7 +9,7 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
-from chemistry_agent.automation.continuation_snapshot import (
+from chemistry_agent.monitoring.continuation_snapshot import (
     HOST,
     aliases,
     epoch,

@@ -8,18 +8,18 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from chemistry_agent.agents.adapters.service import BackendSettings
+from chemistry_agent.agents.model_settings import ModelSettings
+from chemistry_agent.agents.runtime.shell import shell_grant
+from chemistry_agent.compute.hosts.registry import AgentInstance
+from chemistry_agent.compute.plans.authority import auto_queue
+from chemistry_agent.compute.settings_tools import configuration_grant
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.core.schemas import TokenUsage
+from chemistry_agent.projects import dispatch as project_dispatch
+from chemistry_agent.projects import reports as project_reports
+from chemistry_agent.projects.scope import current_project
 from test_project_lead import content, create, reply, start, wait_for, workspace
-
-from chemistry_agent import project_dispatch, project_reports
-from chemistry_agent.automation.plan_authority import auto_queue
-from chemistry_agent.automation.settings_tools import configuration_grant
-from chemistry_agent.backends.service import BackendSettings
-from chemistry_agent.errors import AgentError
-from chemistry_agent.hosting.registry import AgentInstance
-from chemistry_agent.model_settings import ModelSettings
-from chemistry_agent.project_scope import current_project
-from chemistry_agent.runtime.shell import shell_grant
-from chemistry_agent.schemas import TokenUsage
 
 
 async def _receipt(client: httpx.AsyncClient, worker: dict, statuses: set[str]) -> dict:

@@ -5,11 +5,10 @@ import json
 from uuid import uuid4
 
 import httpx
-
+from chemistry_agent.agents.adapters.service import BackendSettings
 from chemistry_agent.api import create_app
-from chemistry_agent.automation.monitor_schedules import tick
-from chemistry_agent.backends.service import BackendSettings
-from chemistry_agent.schemas import ToolExecution
+from chemistry_agent.core.schemas import ToolExecution
+from chemistry_agent.monitoring.monitor_schedules import tick
 
 
 async def test_scheduled_and_edited_queued_turns_keep_the_group_snapshot(settings_factory):

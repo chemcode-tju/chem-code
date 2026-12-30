@@ -5,13 +5,12 @@ import json
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
-
+from chemistry_agent.agents.chatgpt import ChatGPTClient
+from chemistry_agent.agents.model_runtime import ModelScope, ProviderRouter, current_model_scope
+from chemistry_agent.agents.model_settings import ModelSettings
 from chemistry_agent.api import create_app
-from chemistry_agent.auth import create_user_account
-from chemistry_agent.chatgpt import ChatGPTClient
-from chemistry_agent.model_runtime import ModelScope, ProviderRouter, current_model_scope
-from chemistry_agent.model_settings import ModelSettings
+from chemistry_agent.core.auth import create_user_account
+from fastapi.testclient import TestClient
 
 
 def config(**overrides) -> dict:
@@ -297,8 +296,8 @@ async def test_concurrent_scopes_do_not_mutate_each_other(settings_factory):
 
 
 def test_session_budget_matches_subscription_model_and_request(settings_factory, monkeypatch):
-    from chemistry_agent.provider import AssistantMessage, Completion
-    from chemistry_agent.schemas import TokenUsage
+    from chemistry_agent.agents.provider import AssistantMessage, Completion
+    from chemistry_agent.core.schemas import TokenUsage
 
     settings = settings_factory(deepseek_api_key=None)
     app = create_app(settings)

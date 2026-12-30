@@ -273,7 +273,7 @@ esac""",
             '#!/bin/sh\n[ "$LC_ALL" = C ] && [ "$SLURM_TIME_FORMAT" = standard ] || exit 7\n' + body
         )
         script.chmod(0o700)
-    from chemistry_agent.automation.ssh_cache import program
+    from chemistry_agent.compute.ssh.ssh_cache import program
 
     helper = program(Path(probe.__file__).read_text())
     result = subprocess.run(
@@ -551,7 +551,7 @@ def test_menu_to_desktop_contract(tmp_path: Path) -> None:
     """Exercise real AppKit serializers and the desktop reader with no app or SSH launch."""
     import fcntl
 
-    from chemistry_agent.automation.continuation_snapshot import AssistantSnapshot, write_object
+    from chemistry_agent.monitoring.continuation_snapshot import AssistantSnapshot, write_object
 
     binary = tmp_path / "monitor-test"
     subprocess.run(

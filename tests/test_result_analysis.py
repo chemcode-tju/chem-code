@@ -8,12 +8,11 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from chemistry_agent.analysis import result_analysis as analysis
+from chemistry_agent.analysis.result_analysis import Analysis, analyze_files
+from chemistry_agent.analysis.result_fetch import FetchedFile, FetchResult
+from chemistry_agent.analysis.result_materials import analyze, first_metric
 from PIL import Image
-
-from chemistry_agent import result_analysis as analysis
-from chemistry_agent.automation.result_fetch import FetchedFile, FetchResult
-from chemistry_agent.automation.result_materials import analyze, first_metric
-from chemistry_agent.result_analysis import Analysis, analyze_files
 
 
 def rows(result: Analysis) -> list[dict[str, str]]:

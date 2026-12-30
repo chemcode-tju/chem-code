@@ -8,14 +8,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 import httpx
+from chemistry_agent.agents.runtime.checkpoint import current_checkpoint
+from chemistry_agent.core.config import Settings
+from chemistry_agent.projects.scope import current_project
 from test_project_lead import content, create, reply, wait_for, workspace
 from test_project_messages import _note, _worker
 from test_project_wakeup import _send, _status
 from test_project_wakeup import isolate_workbench as isolate_workbench
-
-from chemistry_agent.config import Settings
-from chemistry_agent.project_scope import current_project
-from chemistry_agent.runtime.checkpoint import current_checkpoint
 
 CRASH_CODE = 74
 

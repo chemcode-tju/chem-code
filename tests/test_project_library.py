@@ -11,25 +11,24 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from chemistry_agent.agents.adapters.approvals import current_tool_approval
+from chemistry_agent.agents.adapters.service import BackendRouter, BackendSettings
+from chemistry_agent.agents.provider import FunctionCall, ToolCall
+from chemistry_agent.agents.tools import ToolContext, ToolRegistry
+from chemistry_agent.compute.hosts.native import current_native, save_history
+from chemistry_agent.compute.plans.files import stage_dependencies
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.projects import library as project_library
+from chemistry_agent.projects.dispatch import create_worker, turn_scope
+from chemistry_agent.projects.library import LibraryRequest, library_tool
+from chemistry_agent.projects.records import add_member, initialize_lead
+from chemistry_agent.projects.scope import ProjectScope, current_project
+from chemistry_agent.storage.attachments import session_file, text_preview
+from chemistry_agent.storage.store import Store
+from chemistry_agent.storage.workspace_files import MAX_FILE_BYTES, WorkspaceFiles
 from pydantic import ValidationError
 from starlette.datastructures import State
 from test_project_lead import content, create, reply, wait_for, workspace
-
-from chemistry_agent import project_library
-from chemistry_agent.attachments import session_file, text_preview
-from chemistry_agent.automation.plan_files import stage_dependencies
-from chemistry_agent.backends.approvals import current_tool_approval
-from chemistry_agent.backends.service import BackendRouter, BackendSettings
-from chemistry_agent.errors import AgentError
-from chemistry_agent.hosting.native import current_native, save_history
-from chemistry_agent.project_dispatch import create_worker, turn_scope
-from chemistry_agent.project_library import LibraryRequest, library_tool
-from chemistry_agent.project_records import add_member, initialize_lead
-from chemistry_agent.project_scope import ProjectScope, current_project
-from chemistry_agent.provider import FunctionCall, ToolCall
-from chemistry_agent.store import Store
-from chemistry_agent.tools import ToolContext, ToolRegistry
-from chemistry_agent.workspace_files import MAX_FILE_BYTES, WorkspaceFiles
 
 
 async def test_lead_upload_worker_reads_and_reports_back(settings_factory: Callable) -> None:

@@ -4,10 +4,10 @@ from pathlib import Path
 
 import httpx
 import pytest
+from chemistry_agent.api import create_app
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from chemistry_agent.api import create_app
 from chemistry_agent.desktop import COOKIE, TOKEN_HEADER
 from chemistry_agent.shared_desktop import BROWSER_COOKIE, NATIVE, WEB_ORIGIN, SharedAccess
 

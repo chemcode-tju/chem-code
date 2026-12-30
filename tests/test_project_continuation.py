@@ -9,23 +9,22 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from chemistry_agent.agents.model_runtime import ModelScope, current_model_scope
+from chemistry_agent.agents.runtime.shell import shell_grant
+from chemistry_agent.compute.plans.authority import auto_queue
+from chemistry_agent.compute.settings_tools import configuration_grant
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.core.schemas import TokenUsage, ToolExecution
+from chemistry_agent.monitoring import continuation_index
+from chemistry_agent.monitoring.job_events import record_events
+from chemistry_agent.monitoring.wait_ledger import WaitLedger
+from chemistry_agent.monitoring.wait_models import WaitCondition, WaitRegister
+from chemistry_agent.projects.continuation import reconcile
+from chemistry_agent.projects.messages import Message, _send
+from chemistry_agent.projects.scope import current_project
 from test_project_lead import content, create, reply, wait_for, workspace
 from test_project_messages import _worker
 from test_project_wakeup import isolate_workbench as isolate_workbench
-
-from chemistry_agent.automation import continuation_index
-from chemistry_agent.automation.job_events import record_events
-from chemistry_agent.automation.plan_authority import auto_queue
-from chemistry_agent.automation.settings_tools import configuration_grant
-from chemistry_agent.automation.wait_ledger import WaitLedger
-from chemistry_agent.automation.wait_models import WaitCondition, WaitRegister
-from chemistry_agent.errors import AgentError
-from chemistry_agent.model_runtime import ModelScope, current_model_scope
-from chemistry_agent.project_continuation import reconcile
-from chemistry_agent.project_messages import Message, _send
-from chemistry_agent.project_scope import current_project
-from chemistry_agent.runtime.shell import shell_grant
-from chemistry_agent.schemas import TokenUsage, ToolExecution
 
 
 async def enable(state: Any, project: dict, instruction: str = "") -> None:
@@ -445,7 +444,7 @@ async def test_cancelled_scan_cannot_revive_and_enqueue_rollback_is_atomic(
         lead = project["lead_id"]
         a, b, c = (outcome(project, str(i)) for i in (91, 92, 93))
         with monkeypatch.context() as scoped:
-            scoped.setattr("chemistry_agent.project_continuation.append_event", interrupted)
+            scoped.setattr("chemistry_agent.projects.continuation.append_event", interrupted)
             assert {r["status"] for r in await scan(state, project, a, b, c)} == {"blocked"}
         async with store.transaction():
             for table in ("messages", "chat_requests", "project_dispatches", "chat_checkpoints"):

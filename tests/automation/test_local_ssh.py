@@ -3,14 +3,13 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from fastapi.testclient import TestClient
-
+from chemistry_agent.agents.runtime.shell import ShellInput, remote_shell_tool
+from chemistry_agent.agents.tools import ToolContext
 from chemistry_agent.api import create_app
-from chemistry_agent.automation.local_ssh import discover_aliases, enabled_aliases, save_aliases
-from chemistry_agent.automation.slurm_jobs import SlurmJobs
-from chemistry_agent.errors import AgentError
-from chemistry_agent.runtime.shell import ShellInput, remote_shell_tool
-from chemistry_agent.tools import ToolContext
+from chemistry_agent.compute.slurm.slurm_jobs import SlurmJobs
+from chemistry_agent.compute.ssh.local_ssh import discover_aliases, enabled_aliases, save_aliases
+from chemistry_agent.core.errors import AgentError
+from fastapi.testclient import TestClient
 
 
 def test_alias_discovery_includes_and_selection(tmp_path):
@@ -33,7 +32,7 @@ def test_alias_discovery_includes_and_selection(tmp_path):
 
 def test_selection_api_without_aiida(settings_factory, tmp_path, monkeypatch):
     monkeypatch.setattr(
-        "chemistry_agent.automation.ssh_routes.discover_aliases",
+        "chemistry_agent.compute.ssh.ssh_routes.discover_aliases",
         lambda: [{"alias": "cluster-b", "source": "~/.ssh/config"}],
     )
     app = create_app(settings_factory(automation_enabled=True, ssh_hosts="cluster-b"))

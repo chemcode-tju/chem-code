@@ -5,14 +5,13 @@ import json
 from unittest.mock import AsyncMock
 
 import pytest
-
-from chemistry_agent.agent import RunProgress
-from chemistry_agent.context import ContextManager
-from chemistry_agent.errors import AgentError
-from chemistry_agent.provider import AssistantMessage, Completion
-from chemistry_agent.runtime.live import LiveAnswer, current_answer
-from chemistry_agent.schemas import ContextMemory, TokenUsage
-from chemistry_agent.tokens import TokenCounter
+from chemistry_agent.agents.agent import RunProgress
+from chemistry_agent.agents.provider import AssistantMessage, Completion
+from chemistry_agent.agents.runtime.live import LiveAnswer, current_answer
+from chemistry_agent.conversations.context import ContextManager
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.core.schemas import ContextMemory, TokenUsage
+from chemistry_agent.core.tokens import TokenCounter
 
 
 def completion(content: str) -> Completion:
@@ -181,9 +180,8 @@ async def test_same_chat_receipt_resumes_after_summary_failure_without_replaying
     from uuid import uuid4
 
     import httpx
-
     from chemistry_agent.api import create_app
-    from chemistry_agent.context import SUMMARY_SYSTEM_PROMPT
+    from chemistry_agent.conversations.context import SUMMARY_SYSTEM_PROMPT
 
     tool_executions = []
     inference = 0

@@ -13,10 +13,9 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
+from chemistry_agent.projects import space_directory as directory
 from test_project_lead import create, reply, workspace
 from test_project_wakeup import isolate_workbench as isolate_workbench
-
-from chemistry_agent import project_space_directory as directory
 
 
 @pytest.fixture

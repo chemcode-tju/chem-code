@@ -3,8 +3,8 @@
 import asyncio
 from pathlib import Path
 
-from chemistry_agent.config import Settings
-from chemistry_agent.platform.runtime import PlatformRuntime
+from chemistry_agent.compute.execution.runtime import PlatformRuntime
+from chemistry_agent.core.config import Settings
 
 # Configuration
 workspace = Path(__file__).resolve().parents[1]

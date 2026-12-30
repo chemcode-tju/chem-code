@@ -5,17 +5,16 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from chemistry_agent.agents.agent import SYSTEM_PROMPT
+from chemistry_agent.agents.provider import DeepSeekClient
+from chemistry_agent.agents.tools import ToolRegistry
+from chemistry_agent.api import create_app
+from chemistry_agent.conversations.context import SUMMARY_SYSTEM_PROMPT, ContextManager
+from chemistry_agent.core.schemas import ContextMemory, TokenUsage
+from chemistry_agent.core.tokens import TokenCounter
+from chemistry_agent.storage.store import Store
 from fastapi.testclient import TestClient
 from tokenizers import Tokenizer, models, pre_tokenizers
-
-from chemistry_agent.agent import SYSTEM_PROMPT
-from chemistry_agent.api import create_app
-from chemistry_agent.context import SUMMARY_SYSTEM_PROMPT, ContextManager
-from chemistry_agent.provider import DeepSeekClient
-from chemistry_agent.schemas import ContextMemory, TokenUsage
-from chemistry_agent.store import Store
-from chemistry_agent.tokens import TokenCounter
-from chemistry_agent.tools import ToolRegistry
 
 MEMORY = "历史事实：样品为乙醇，SMILES 为 CCO，温度 298 K；结果需注明来源与单位。"
 

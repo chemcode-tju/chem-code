@@ -15,13 +15,12 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
+from chemistry_agent.analysis.result_fetch import fetch_results, observe_history
+from chemistry_agent.analysis.result_materials import analyze
+from chemistry_agent.compute.slurm import result_remote, slurm_jobs, slurm_observation, slurm_remote
+from chemistry_agent.core.errors import AgentError
 from test_result_fetch import Scheduler, _log_frame, _write_label
 from test_result_fetch import scheduler as scheduler
-
-from chemistry_agent.automation import result_remote, slurm_jobs, slurm_observation, slurm_remote
-from chemistry_agent.automation.result_fetch import fetch_results, observe_history
-from chemistry_agent.automation.result_materials import analyze
-from chemistry_agent.errors import AgentError
 
 NUMBER = "32001_2"
 TITLE = "label_set"
@@ -112,7 +111,7 @@ esac
     async def ssh(*argv: str, **options: object) -> asyncio.subprocess.Process:
         assert argv[0] == "ssh" and argv[-3:-1] == ("--", "node-test")
         command = shlex.split(argv[-1])
-        from chemistry_agent.automation.ssh_helpers import helper_source, packed_helper
+        from chemistry_agent.compute.slurm.ssh_helpers import helper_source, packed_helper
 
         action = "fetch_results" if calls else "observe_external"
         helper = helper_source(action, own_only=not calls)

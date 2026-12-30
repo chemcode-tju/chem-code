@@ -50,13 +50,13 @@ Anthropic 在 [2026-09-17 的产品公告](https://claude.com/resources/articles
 
 | 已有能力 | 可复用部分 | 需要补的边界 |
 | --- | --- | --- |
-| [项目 API](../../src/chemistry_agent/projects.py) 与 [侧栏](../../frontend/projects/projects.mjs) | 项目名、归属、会话列表，删除文件夹保留会话 | 主会话 ID 唯一且稳定。新建后直接打开，历史项目按需启用。普通成员对话保留原范围 |
-| [持久队列](../../src/chemistry_agent/chat_queue.py) 与 [存储](../../src/chemistry_agent/store.py) | 请求、检查点、同会话串行、跨重启恢复 | 子任务受理与回报分开。主会话派发后释放执行槽，不持锁等待子任务。不同模型服务的并发能力可能不同 |
-| [群聊](../../src/chemistry_agent/backends/groups.py)、[旁问](../../src/chemistry_agent/workspace_chat.py)、[步骤 Agent](../../src/chemistry_agent/platform/task_agents.py) | 群聊接力、独立旁问、方案节点事件各自已有归属 | 项目线程独立会话，可被研究者再次打开。保留步骤 Agent 的强制范围和执行授权 |
-| [消息引导](../../src/chemistry_agent/guidance.py) 与 [审批](../../src/chemistry_agent/backends/approvals.py) | 回合、问题、待办已有明确 ID | 跟进绑定具体线程和回合。无法即时纠偏时提示已排队。线程回报、文档内容和模型生成的派工文字不能产生新授权 |
-| [记忆作用域](../../src/chemistry_agent/memory/scope.py)、[检索服务](../../src/chemistry_agent/memory/service.py)、[科学证据](../../src/chemistry_agent/memory/capture.py) | 版本、项目级全文检索、源记录、电子与离子收敛字段 | 自动注入限于当前项目。项目目标和指令与科研记忆分层，旧版本、未核实结论和当前决定有明确标识 |
-| [附件](../../src/chemistry_agent/attachments.py)、[成果快照](../../src/chemistry_agent/workspace_files.py)、[研究台账](../research-log.md) | 文件 ID、来源、快照版本、作业与步骤引用 | 只检索已登记的指定范围内资料。按 ID 取内容，避免把整份轨迹、真实目录或宿主机信息加入每轮提示 |
-| [等待条件](../../src/chemistry_agent/automation/wait_ledger.py) 与 [事件投递](../../src/chemistry_agent/platform/dispatch.py) | 观察、去重、重试、按方案/节点投递 | 作业事件先到负责线程，重要结果再回主对话。首次派工完成和最终研究任务完成分开记录 |
+| [项目 API](../../backend/projects/service.py) 与 [侧栏](../../frontend/projects/projects.mjs) | 项目名、归属、会话列表，删除文件夹保留会话 | 主会话 ID 唯一且稳定。新建后直接打开，历史项目按需启用。普通成员对话保留原范围 |
+| [持久队列](../../backend/conversations/chat_queue.py) 与 [存储](../../backend/storage/store.py) | 请求、检查点、同会话串行、跨重启恢复 | 子任务受理与回报分开。主会话派发后释放执行槽，不持锁等待子任务。不同模型服务的并发能力可能不同 |
+| [群聊](../../backend/agents/adapters/groups.py)、[旁问](../../backend/conversations/workspace_chat.py)、[步骤 Agent](../../backend/compute/execution/task_agents.py) | 群聊接力、独立旁问、方案节点事件各自已有归属 | 项目线程独立会话，可被研究者再次打开。保留步骤 Agent 的强制范围和执行授权 |
+| [消息引导](../../backend/conversations/guidance.py) 与 [审批](../../backend/agents/adapters/approvals.py) | 回合、问题、待办已有明确 ID | 跟进绑定具体线程和回合。无法即时纠偏时提示已排队。线程回报、文档内容和模型生成的派工文字不能产生新授权 |
+| [记忆作用域](../../backend/knowledge/memory/scope.py)、[检索服务](../../backend/knowledge/memory/service.py)、[科学证据](../../backend/knowledge/memory/capture.py) | 版本、项目级全文检索、源记录、电子与离子收敛字段 | 自动注入限于当前项目。项目目标和指令与科研记忆分层，旧版本、未核实结论和当前决定有明确标识 |
+| [附件](../../backend/storage/attachments.py)、[成果快照](../../backend/storage/workspace_files.py)、[研究台账](../research-log.md) | 文件 ID、来源、快照版本、作业与步骤引用 | 只检索已登记的指定范围内资料。按 ID 取内容，避免把整份轨迹、真实目录或宿主机信息加入每轮提示 |
+| [等待条件](../../backend/monitoring/wait_ledger.py) 与 [事件投递](../../backend/compute/execution/dispatch.py) | 观察、去重、重试、按方案/节点投递 | 作业事件先到负责线程，重要结果再回主对话。首次派工完成和最终研究任务完成分开记录 |
 
 ### 从一句要求到下一次汇报
 

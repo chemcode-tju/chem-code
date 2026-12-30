@@ -71,7 +71,7 @@ def main() -> None:
             target = root / "plugins" / package
             if (target / "plugin.json").exists():
                 raise SystemExit(f"{package}: 根目录 plugin.json 会遮蔽已验证的 Codex 兼容清单")
-            shutil.copyfile(root / "src/chemistry_agent/research_plugins/stdio.py", target / "server.py")
+            shutil.copyfile(root / "backend/knowledge/research_plugins/stdio.py", target / "server.py")
             connection = {
                 "url": backend_url,
                 "surface": surface,

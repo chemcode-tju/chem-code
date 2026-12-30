@@ -14,6 +14,18 @@ import httpx
 import pytest
 from automation.test_slurm_jobs import LocalSlurm, draft, job, tick
 from automation.test_slurm_jobs import cluster as cluster
+from chemistry_agent.agents.tools import ToolContext
+from chemistry_agent.analysis import result_fetch, result_model, result_queue
+from chemistry_agent.analysis.result_fetch import FetchedFile, FetchResult
+from chemistry_agent.compute.slurm import result_remote
+from chemistry_agent.compute.slurm.slurm_jobs import SlurmJobs
+from chemistry_agent.compute.slurm.slurm_remote import TERMINAL_STATES
+from chemistry_agent.compute.ssh.ssh_profiles import write_private
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.monitoring import continuation_index as ledger
+from chemistry_agent.monitoring.desktop_wake import DesktopWake
+from chemistry_agent.projects.library import LibraryRequest, _files
+from chemistry_agent.projects.scope import ProjectScope, current_project
 from test_continuation_flow import ENDPOINT, JOB, launched, snapshot
 from test_desktop_continuation import allocation, configure, observe
 from test_desktop_continuation import desktop as desktop
@@ -21,18 +33,7 @@ from test_project_continuation import outcome
 from test_project_lead import content, create, reply, wait_for
 from test_project_wakeup import isolate_workbench as isolate_workbench
 
-from chemistry_agent.automation import continuation_index as ledger
-from chemistry_agent.automation import result_fetch, result_model, result_queue, result_remote
-from chemistry_agent.automation.result_fetch import FetchedFile, FetchResult
-from chemistry_agent.automation.slurm_jobs import SlurmJobs
-from chemistry_agent.automation.slurm_remote import TERMINAL_STATES
-from chemistry_agent.automation.ssh_profiles import write_private
 from chemistry_agent.desktop import DesktopSettings
-from chemistry_agent.desktop_wake import DesktopWake
-from chemistry_agent.errors import AgentError
-from chemistry_agent.project_library import LibraryRequest, _files
-from chemistry_agent.project_scope import ProjectScope, current_project
-from chemistry_agent.tools import ToolContext
 
 RAW = b"epoch,train_loss,val_loss\n1,0.4,0.51\n2,0.3,0.43\n3,0.2,0.33\n"
 CHOICE = {"backend": "antigravity", "instance_id": "local-antigravity", "model": "gemini-4-neon"}
@@ -127,8 +128,8 @@ async def test_real_wake_collect_gemini_then_lead_once(
     monkeypatch.setattr(SlurmJobs, "request", slurm)
     monkeypatch.setattr(result_model, "native_side_answer", side)
     monkeypatch.setattr(result_fetch, "fetch_results", fetch)
-    monkeypatch.setattr("chemistry_agent.automation.continuation.POLL", 0.05)
-    monkeypatch.setattr("chemistry_agent.desktop_wake.QUIET_SECONDS", 0)
+    monkeypatch.setattr("chemistry_agent.monitoring.continuation.POLL", 0.05)
+    monkeypatch.setattr("chemistry_agent.monitoring.desktop_wake.QUIET_SECONDS", 0)
     with (folder / "worker.lock").open("wb") as worker:
         fcntl.flock(worker, fcntl.LOCK_EX)
         async with launched(desktop, model) as (_, client):
@@ -231,7 +232,7 @@ def counters(monkeypatch: pytest.MonkeyPatch) -> dict:
         log["calls"].append(json.loads(request.content))
         return reply("隔离模型回复")
 
-    monkeypatch.setattr("chemistry_agent.result_analysis.chart", lambda source: None)
+    monkeypatch.setattr("chemistry_agent.analysis.result_analysis.chart", lambda source: None)
     monkeypatch.setattr(result_fetch, "fetch_results", fetch)
     monkeypatch.setattr(result_model, "native_side_answer", native)
     log["model"] = completion
@@ -456,9 +457,9 @@ async def test_plan_collects_actual_attempt_before_its_original_turn(
 
     monkeypatch.setattr(SlurmJobs, "hosts", LocalSlurm.hosts)
     monkeypatch.setattr(SlurmJobs, "request", slurm)
-    monkeypatch.setattr("chemistry_agent.automation.continuation.POLL", 0.05)
-    monkeypatch.setattr("chemistry_agent.result_analysis.chart", lambda source: None)
-    monkeypatch.setattr("chemistry_agent.automation.plans.PLAN_SWEEP_SECONDS", 3600)
+    monkeypatch.setattr("chemistry_agent.monitoring.continuation.POLL", 0.05)
+    monkeypatch.setattr("chemistry_agent.analysis.result_analysis.chart", lambda source: None)
+    monkeypatch.setattr("chemistry_agent.compute.plans.service.PLAN_SWEEP_SECONDS", 3600)
     async with launched(desktop, model) as (app, client):
         state = app.state
         project = await create(client)
@@ -588,8 +589,8 @@ async def test_no_numeric_evidence_keeps_files_without_model(
 async def test_old_attempt_deep_link_and_pins_survive_recent_window(
     desktop: DesktopSettings, counters: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("chemistry_agent.project_space.MAX_NOTES", 1)
-    monkeypatch.setattr("chemistry_agent.project_space.MAX_FILES", 1)
+    monkeypatch.setattr("chemistry_agent.projects.space.MAX_NOTES", 1)
+    monkeypatch.setattr("chemistry_agent.projects.space.MAX_FILES", 1)
     async with launched(desktop, counters["model"]) as (app, client):
         state = app.state
         await state.continuation.stop()
@@ -679,7 +680,7 @@ async def test_policy_change_unblocks_plan_while_waiting_for_receipt(
 async def test_provider_replacement_never_redirects_a_saved_or_inflight_interpretation(
     desktop: DesktopSettings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from chemistry_agent.automation.result_policy import CollectionPolicy, target
+    from chemistry_agent.analysis.result_policy import CollectionPolicy, target
 
     urls = []
 
@@ -720,7 +721,7 @@ async def test_provider_replacement_never_redirects_a_saved_or_inflight_interpre
 
 
 def test_scf_warning_identifies_evidence_until_a_newer_marker() -> None:
-    from chemistry_agent.automation.result_materials import first_metric
+    from chemistry_agent.analysis.result_materials import first_metric
 
     failed = {"source": 1, "marker": "SCF 未收敛标记", "line": 54}
     ok = {"source": 1, "marker": "SCF 收敛标记", "line": 12}

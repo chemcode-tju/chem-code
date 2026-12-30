@@ -88,8 +88,8 @@ def main():
         running = True
         ready(url)
         code = (
-            "import asyncio,json,sys; from chemistry_agent.config import Settings; "
-            "from chemistry_agent.auth import create_user_account; data=json.load(sys.stdin); "
+            "import asyncio,json,sys; from chemistry_agent.core.config import Settings; "
+            "from chemistry_agent.core.auth import create_user_account; data=json.load(sys.stdin); "
             "asyncio.run(create_user_account(Settings(),data['username'],data['password']))"
         )
         for username in ("alice", "bob"):
@@ -130,8 +130,8 @@ def main():
                 "python",
                 "-c",
                 (
-                    "import os; from chemistry_agent.config import Settings; "
-                    "from chemistry_agent.tokens import TokenCounter; "
+                    "import os; from chemistry_agent.core.config import Settings; "
+                    "from chemistry_agent.core.tokens import TokenCounter; "
                     "assert os.getuid()==10001; "
                     "assert TokenCounter(Settings().tokenizer_path).tokenizer is not None; "
                     "print('Non-root runtime and bundled tokenizer verified.')"

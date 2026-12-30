@@ -8,10 +8,9 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from chemistry_agent.core.auth import create_user_account
 from test_project_lead import create, workspace
 from test_project_wakeup import isolate_workbench as isolate_workbench
-
-from chemistry_agent.auth import create_user_account
 
 
 def no_model(request: httpx.Request) -> httpx.Response:
@@ -114,7 +113,7 @@ async def test_space_files_preserve_exact_versions_and_truncated_preview(
                 url + "/files", headers={"X-File-Name": invalid}, content=b"test"
             )
             assert result.status_code == 422
-        monkeypatch.setattr("chemistry_agent.project_space.MAX_FILE_BYTES", 5)
+        monkeypatch.setattr("chemistry_agent.projects.space.MAX_FILE_BYTES", 5)
         assert (await client.post(url + "/files", content=b"123456")).status_code == 413
         assert len(list(app.state.store.attachment_dir.iterdir())) == 2
         # A stale upload must never be served with replacement bytes of the same size.

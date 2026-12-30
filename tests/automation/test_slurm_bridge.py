@@ -10,13 +10,12 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from chemistry_agent.compute.execution.runtime import PlatformRuntime
+from chemistry_agent.compute.execution.slurm_bridge import Page, SlurmBridge, persist_page
+from chemistry_agent.monitoring.wait_ledger import WaitLedger
+from chemistry_agent.storage.store import Store, utc_now
 from test_slurm_jobs import cluster as cluster_fixture
 from test_slurm_jobs import draft, job
-
-from chemistry_agent.automation.wait_ledger import WaitLedger
-from chemistry_agent.platform.runtime import PlatformRuntime
-from chemistry_agent.platform.slurm_bridge import Page, SlurmBridge, persist_page
-from chemistry_agent.store import Store, utc_now
 
 cluster = cluster_fixture
 
@@ -209,9 +208,9 @@ from pathlib import Path
 
 import httpx
 
-from chemistry_agent.config import Settings
-from chemistry_agent.platform import slurm_bridge
-from chemistry_agent.store import Store
+from chemistry_agent.core.config import Settings
+from chemistry_agent.compute.execution import slurm_bridge
+from chemistry_agent.storage.store import Store
 
 async def main() -> None:
     config = json.loads(Path(__file__).with_suffix(".json").read_text())

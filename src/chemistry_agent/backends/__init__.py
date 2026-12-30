@@ -1,1 +1,1 @@
-"""Replaceable Agent runtimes; research records belong to the platform."""
+"""Compatibility for a previously configured native MCP command."""

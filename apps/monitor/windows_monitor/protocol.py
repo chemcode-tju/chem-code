@@ -7,7 +7,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from uuid import UUID
 
-from chemistry_agent.automation.continuation_snapshot import (
+from chemistry_agent.compute.slurm.slurm_observation import TERMINAL_STATES
+from chemistry_agent.monitoring.continuation_snapshot import (
     HOST,
     JOB,
     clean,
@@ -16,7 +17,6 @@ from chemistry_agent.automation.continuation_snapshot import (
     read_object,
     rows,
 )
-from chemistry_agent.automation.slurm_observation import TERMINAL_STATES
 
 STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d")
 EXIT = re.compile(r"\d+:\d+")

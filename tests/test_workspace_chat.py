@@ -5,10 +5,9 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from chemistry_agent.api import create_app
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
-
-from chemistry_agent.api import create_app
 
 
 async def test_late_guidance_and_side_question_have_independent_history(settings_factory):
@@ -175,7 +174,7 @@ def test_web_terminal_uses_bound_job_directory_and_checks_browser_origin(
             ) as ssh:
                 yield ssh
 
-        monkeypatch.setattr("chemistry_agent.hosting.terminal.connection", connect)
+        monkeypatch.setattr("chemistry_agent.compute.hosts.terminal.connection", connect)
         sid = client.post("/sessions", json={}).json()["id"]
         job = str(uuid4())
         directory = root / "chat" / sid / "slurm_jobs"

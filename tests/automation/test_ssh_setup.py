@@ -10,9 +10,9 @@ import pytest
 from pydantic import ValidationError
 
 asyncssh = pytest.importorskip("asyncssh")
-from chemistry_agent.automation import ssh_connection  # noqa: E402
-from chemistry_agent.automation.models import ServerCreate  # noqa: E402
-from chemistry_agent.errors import AgentError  # noqa: E402
+from chemistry_agent.compute.models import ServerCreate  # noqa: E402
+from chemistry_agent.compute.ssh import ssh_connection  # noqa: E402
+from chemistry_agent.core.errors import AgentError  # noqa: E402
 
 
 class TestEndpoint(asyncssh.SSHServer):
@@ -126,10 +126,9 @@ async def test_password_endpoint_is_local_and_not_an_agent_tool(
     tmp_path, settings_factory, monkeypatch
 ):
     import httpx
-
     from chemistry_agent.api import create_app
-    from chemistry_agent.automation import ssh_keychain
-    from chemistry_agent.automation.ssh_profiles import profile_path, write_private
+    from chemistry_agent.compute.ssh import ssh_keychain
+    from chemistry_agent.compute.ssh.ssh_profiles import profile_path, write_private
 
     app = create_app(settings_factory(automation_enabled=True))
     identifier = uuid4()

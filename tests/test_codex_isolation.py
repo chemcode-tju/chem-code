@@ -3,10 +3,9 @@ import json
 from pathlib import Path
 
 import pytest
-
-from chemistry_agent.backends.codex_home import CodexHomes
-from chemistry_agent.backends.transport import CodexTransport
-from chemistry_agent.errors import AgentError
+from chemistry_agent.agents.adapters.codex_home import CodexHomes
+from chemistry_agent.agents.adapters.transport import CodexTransport
+from chemistry_agent.core.errors import AgentError
 
 
 def legacy_rollout(source: Path, active: bool = False) -> Path:

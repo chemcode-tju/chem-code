@@ -14,21 +14,21 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from chemistry_agent.agents.adapters.codex_milestone import resumed_planner
+from chemistry_agent.agents.adapters.transport import CodexTransport
+from chemistry_agent.analysis import result_fetch
+from chemistry_agent.analysis.result_fetch import FetchedFile, FetchResult
+from chemistry_agent.compute.slurm.slurm_remote import TERMINAL_STATES
+from chemistry_agent.compute.ssh.ssh_profiles import write_private
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.monitoring.desktop_wake import DesktopWake
+from chemistry_agent.projects.dispatch import session_project
+from chemistry_agent.projects.scope import current_project, external_review
 from test_continuation_flow import ENDPOINT, HOST, SUBMITTED, launched, running_monitor
 from test_project_lead import content, create, reply, wait_for
 from test_project_wakeup import isolate_workbench as isolate_workbench
 
-from chemistry_agent.automation import result_fetch
-from chemistry_agent.automation.result_fetch import FetchedFile, FetchResult
-from chemistry_agent.automation.slurm_remote import TERMINAL_STATES
-from chemistry_agent.automation.ssh_profiles import write_private
-from chemistry_agent.backends.codex_milestone import resumed_planner
-from chemistry_agent.backends.transport import CodexTransport
 from chemistry_agent.desktop import DesktopSettings
-from chemistry_agent.desktop_wake import DesktopWake
-from chemistry_agent.errors import AgentError
-from chemistry_agent.project_dispatch import session_project
-from chemistry_agent.project_scope import current_project, external_review
 
 JOBS = ["501_1", "501_2", "502_1"]
 SCHEDULE = f"{ENDPOINT}/batches"
@@ -169,8 +169,8 @@ def cluster(settings_factory: Callable, monkeypatch: pytest.MonkeyPatch) -> Iter
     instance.observe()
     monkeypatch.setattr(result_fetch, "observe_history", instance.lookup)
     monkeypatch.setattr(result_fetch, "fetch_results", instance.fetch)
-    monkeypatch.setattr("chemistry_agent.automation.continuation.POLL", 0.04)
-    monkeypatch.setattr("chemistry_agent.desktop_wake.QUIET_SECONDS", 0)
+    monkeypatch.setattr("chemistry_agent.monitoring.continuation.POLL", 0.04)
+    monkeypatch.setattr("chemistry_agent.monitoring.desktop_wake.QUIET_SECONDS", 0)
     with running_monitor(instance.folder):
         yield instance
 
@@ -463,7 +463,7 @@ async def test_worker_waits_for_human_and_keeps_long_transfer_alive(
     assert wake
     async with launched(cluster.settings, cluster.model, wake) as (app, client):
         await wait_for(client, ENDPOINT, lambda _: bool(cluster.fetched))
-        monkeypatch.setattr("chemistry_agent.desktop_wake.VERIFY_SECONDS", 0)
+        monkeypatch.setattr("chemistry_agent.monitoring.desktop_wake.VERIFY_SECONDS", 0)
         assert (await client.get("/__desktop/monitor")).text == "busy"
         assert json.loads((cluster.folder / "wake-busy.json").read_text())["nonce"] == nonce
         assert not (cluster.folder / "wake-ack.json").exists()

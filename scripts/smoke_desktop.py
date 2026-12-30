@@ -33,13 +33,13 @@ def check_science() -> bytes:
 
 def check_project(folder: Path) -> None:
     import httpx
+    from chemistry_agent.api import create_app
+    from chemistry_agent.projects.files import _inspect
+    from chemistry_agent.projects.library import _copy, _source
     from fastapi.testclient import TestClient
 
     from chemistry_agent import __version__
-    from chemistry_agent.api import create_app
     from chemistry_agent.desktop import workspace_settings
-    from chemistry_agent.project_files import _inspect
-    from chemistry_agent.project_library import _copy, _source
 
     def offline(_: httpx.Request) -> httpx.Response:
         raise AssertionError("Unexpected provider call")

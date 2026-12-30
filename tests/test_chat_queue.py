@@ -2,7 +2,6 @@ import asyncio
 from uuid import uuid4
 
 import httpx
-
 from chemistry_agent.api import create_app
 
 
@@ -114,10 +113,10 @@ async def test_receipt_conflict_and_unknown_session(settings_factory):
 
 async def test_subscription_turns_wait_before_starting_run(settings_factory, monkeypatch):
     """Five sessions must not burn their run timeout waiting for one account's inference."""
-    from chemistry_agent.chatgpt import ChatGPTClient
-    from chemistry_agent.model_settings import ModelSettings
-    from chemistry_agent.provider import AssistantMessage, Completion
-    from chemistry_agent.schemas import TokenUsage
+    from chemistry_agent.agents.chatgpt import ChatGPTClient
+    from chemistry_agent.agents.model_settings import ModelSettings
+    from chemistry_agent.agents.provider import AssistantMessage, Completion
+    from chemistry_agent.core.schemas import TokenUsage
 
     started, release = asyncio.Event(), asyncio.Event()
     calls = []

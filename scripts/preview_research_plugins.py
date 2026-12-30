@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "src"))
-from chemistry_agent.research_plugins.stdio import Relay
+from chemistry_agent.knowledge.research_plugins.stdio import Relay
 
 
 class PreviewHandler(BaseHTTPRequestHandler):

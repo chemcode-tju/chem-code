@@ -8,14 +8,13 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-
-from chemistry_agent.automation.continuation_snapshot import (
+from chemistry_agent.compute.ssh.ssh_profiles import write_private
+from chemistry_agent.monitoring.continuation_snapshot import (
     read_object,
     windows_lease,
     worker_locked,
     write_object,
 )
-from chemistry_agent.automation.ssh_profiles import write_private
 from chemistry_agent.windows_monitor import probe, service
 from chemistry_agent.windows_monitor.ledger import WakeLedger
 from chemistry_agent.windows_monitor.protocol import confirmed, manifest, observed

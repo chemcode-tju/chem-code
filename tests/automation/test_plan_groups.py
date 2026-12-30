@@ -5,11 +5,10 @@ import json
 from pathlib import Path
 
 import pytest
+from chemistry_agent.compute.plans.groups import display_nodes
+from chemistry_agent.compute.plans.models import PlanDraft, PlanNode
+from chemistry_agent.compute.plans.plan_writer import PlanWriter
 from pydantic import ValidationError
-
-from chemistry_agent.automation.plan_groups import display_nodes
-from chemistry_agent.automation.plan_models import PlanDraft, PlanNode
-from chemistry_agent.automation.plan_writer import PlanWriter
 
 
 def _operation(key: str, parents: tuple[str, ...] = (), **fields: object) -> dict:

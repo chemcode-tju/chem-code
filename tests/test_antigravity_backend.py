@@ -4,12 +4,11 @@ import asyncio
 import json
 
 import pytest
-from fastapi.testclient import TestClient
-
+from chemistry_agent.agents.adapters.antigravity import AntigravityBackend, model_catalog
+from chemistry_agent.agents.adapters.mcp_bridge import PlatformMCPBridge
 from chemistry_agent.api import create_app
-from chemistry_agent.backends.antigravity import AntigravityBackend, model_catalog
-from chemistry_agent.backends.mcp_bridge import PlatformMCPBridge
-from chemistry_agent.errors import AgentError
+from chemistry_agent.core.errors import AgentError
+from fastapi.testclient import TestClient
 
 OPTIONS = [
     {
@@ -176,7 +175,7 @@ def test_acp_platform_tools_continuity_and_settings(settings_factory, fake_acp):
 def test_capacity_errors_never_publish_a_model_report(settings_factory, fake_acp, monkeypatch):
     from uuid import uuid4
 
-    from chemistry_agent.backends.antigravity import capacity_failure
+    from chemistry_agent.agents.adapters.antigravity import capacity_failure
 
     symptom = "UNAVAILABLE (code 503): No capacity available for model gemini-test on the server"
     attempts = "".join(f"\n⚠ API error (attempt {n}): {symptom}\n" for n in range(1, 9))
@@ -237,11 +236,11 @@ def test_capacity_errors_never_publish_a_model_report(settings_factory, fake_acp
 
 @pytest.mark.asyncio
 async def test_acp_uncertain_delivery_does_not_replay(settings_factory, fake_acp, tmp_path):
-    from chemistry_agent.agent import RunProgress
-    from chemistry_agent.backends.service import BackendRouter, BackendSettings
-    from chemistry_agent.runtime.checkpoint import Checkpoint, current_checkpoint
-    from chemistry_agent.store import Store
-    from chemistry_agent.tools import ToolRegistry
+    from chemistry_agent.agents.adapters.service import BackendRouter, BackendSettings
+    from chemistry_agent.agents.agent import RunProgress
+    from chemistry_agent.agents.runtime.checkpoint import Checkpoint, current_checkpoint
+    from chemistry_agent.agents.tools import ToolRegistry
+    from chemistry_agent.storage.store import Store
 
     store = await Store.open(settings_factory().database_path)
     try:
@@ -307,7 +306,7 @@ async def test_native_permission_is_answered_once(approved, expected):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
 
-    from chemistry_agent.agent import RunProgress
+    from chemistry_agent.agents.agent import RunProgress
 
     requests = []
 

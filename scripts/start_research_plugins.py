@@ -17,7 +17,7 @@ import uvicorn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from chemistry_agent.research_plugins.daemon import create_app
+from chemistry_agent.knowledge.research_plugins.daemon import create_app
 
 
 def main() -> None:

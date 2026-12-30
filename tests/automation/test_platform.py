@@ -6,19 +6,18 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from chemistry_agent.api import create_app
+from chemistry_agent.compute.execution.contracts import Delivery, DeliveryResult, OperationContext
+from chemistry_agent.compute.execution.lease import RuntimeLease
+from chemistry_agent.compute.plans.models import PlanDraft
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.core.schemas import ContextUsage, TokenUsage
+from chemistry_agent.monitoring.wait_ledger import WaitLedger
+from chemistry_agent.storage.store import Store
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from test_slurm_jobs import cluster as cluster_fixture
 from test_slurm_jobs import job, tick
-
-from chemistry_agent.api import create_app
-from chemistry_agent.automation.plan_models import PlanDraft
-from chemistry_agent.automation.wait_ledger import WaitLedger
-from chemistry_agent.errors import AgentError
-from chemistry_agent.platform.contracts import Delivery, DeliveryResult, OperationContext
-from chemistry_agent.platform.lease import RuntimeLease
-from chemistry_agent.schemas import ContextUsage, TokenUsage
-from chemistry_agent.store import Store
 
 cluster = cluster_fixture
 
@@ -348,9 +347,9 @@ def test_platform_api_without_model_and_writer_lease(settings_factory):
 async def test_job_completion_wakes_selected_backend_once(cluster, monkeypatch, backend):
     from types import SimpleNamespace
 
-    from chemistry_agent.backends.service import BackendRouter, BackendSettings
-    from chemistry_agent.platform.adapters.chat import ChatAgentAdapter
-    from chemistry_agent.tools import ToolRegistry
+    from chemistry_agent.agents.adapters.service import BackendRouter, BackendSettings
+    from chemistry_agent.agents.tools import ToolRegistry
+    from chemistry_agent.compute.execution.adapters.chat import ChatAgentAdapter
 
     plans, context, tmp = cluster
     store = await Store.open(tmp / 'external-event.sqlite3')

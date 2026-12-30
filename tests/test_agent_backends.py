@@ -6,13 +6,12 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
-
-from chemistry_agent.agent import RunProgress
+from chemistry_agent.agents.adapters.codex import CodexBackend
+from chemistry_agent.agents.agent import RunProgress
+from chemistry_agent.agents.runtime.live import LiveAnswer
 from chemistry_agent.api import create_app
-from chemistry_agent.backends.codex import CodexBackend
-from chemistry_agent.errors import AgentError
-from chemistry_agent.runtime.live import LiveAnswer
+from chemistry_agent.core.errors import AgentError
+from fastapi.testclient import TestClient
 
 
 class FakeCodex:
@@ -101,10 +100,10 @@ def no_provider(request):
 
 
 async def test_follow_review_denies_commands_tools_and_keeps_normal_turns_unchanged(tmp_path):
-    from chemistry_agent.backends.service import BackendSettings
-    from chemistry_agent.project_scope import external_review
-    from chemistry_agent.provider import ToolCall
-    from chemistry_agent.tools import ToolRegistry
+    from chemistry_agent.agents.adapters.service import BackendSettings
+    from chemistry_agent.agents.provider import ToolCall
+    from chemistry_agent.agents.tools import ToolRegistry
+    from chemistry_agent.projects.scope import external_review
 
     registry = ToolRegistry()
     backend = CodexBackend(None, registry, "")
@@ -199,11 +198,11 @@ def test_local_codex_tools_resume_and_settings(settings_factory, fake_codex):
 
 @pytest.mark.asyncio
 async def test_delivery_receipt_replay_and_uncertain(settings_factory, fake_codex):
-    from chemistry_agent.agent import RunProgress
-    from chemistry_agent.backends.service import BackendRouter, BackendSettings
-    from chemistry_agent.runtime.checkpoint import Checkpoint, current_checkpoint
-    from chemistry_agent.store import Store
-    from chemistry_agent.tools import ToolRegistry
+    from chemistry_agent.agents.adapters.service import BackendRouter, BackendSettings
+    from chemistry_agent.agents.agent import RunProgress
+    from chemistry_agent.agents.runtime.checkpoint import Checkpoint, current_checkpoint
+    from chemistry_agent.agents.tools import ToolRegistry
+    from chemistry_agent.storage.store import Store
 
     settings = settings_factory()
     store = await Store.open(settings.database_path)
@@ -304,8 +303,8 @@ def test_session_choice_reaches_codex_and_survives_reload(
 
 @pytest.mark.asyncio
 async def test_approval_is_run_bound_single_use_and_expires(settings_factory):
-    from chemistry_agent.backends.approvals import ApprovalBroker
-    from chemistry_agent.store import Store
+    from chemistry_agent.agents.adapters.approvals import ApprovalBroker
+    from chemistry_agent.storage.store import Store
 
     store = await Store.open(settings_factory().database_path)
     broker = ApprovalBroker(store)
@@ -343,10 +342,10 @@ async def test_approval_is_run_bound_single_use_and_expires(settings_factory):
 
 @pytest.mark.asyncio
 async def test_choice_cannot_change_active_run(settings_factory, fake_codex):
-    from chemistry_agent.backends.service import BackendRouter, SessionSelection
-    from chemistry_agent.model_runtime import ModelScope, ProviderRouter, current_model_scope
-    from chemistry_agent.store import Store
-    from chemistry_agent.tools import ToolRegistry
+    from chemistry_agent.agents.adapters.service import BackendRouter, SessionSelection
+    from chemistry_agent.agents.model_runtime import ModelScope, ProviderRouter, current_model_scope
+    from chemistry_agent.agents.tools import ToolRegistry
+    from chemistry_agent.storage.store import Store
 
     settings = settings_factory()
     store = await Store.open(settings.database_path)
@@ -369,10 +368,10 @@ async def test_choice_cannot_change_active_run(settings_factory, fake_codex):
 
 @pytest.mark.asyncio
 async def test_native_approval_roundtrip(settings_factory, fake_codex):
-    from chemistry_agent.agent import RunProgress
-    from chemistry_agent.backends.service import BackendRouter
-    from chemistry_agent.store import Store
-    from chemistry_agent.tools import ToolRegistry
+    from chemistry_agent.agents.adapters.service import BackendRouter
+    from chemistry_agent.agents.agent import RunProgress
+    from chemistry_agent.agents.tools import ToolRegistry
+    from chemistry_agent.storage.store import Store
 
     settings = settings_factory()
     store = await Store.open(settings.database_path)
@@ -428,12 +427,11 @@ async def test_native_approval_roundtrip(settings_factory, fake_codex):
 
 @pytest.mark.asyncio
 async def test_chem_tool_approval_prevents_denied_effect(settings_factory):
+    from chemistry_agent.agents.adapters.approvals import ApprovalBroker, current_tool_approval
+    from chemistry_agent.agents.provider import ToolCall
+    from chemistry_agent.agents.tools import Tool, ToolContext, ToolRegistry
+    from chemistry_agent.storage.store import Store
     from sample_tools import SampleInput
-
-    from chemistry_agent.backends.approvals import ApprovalBroker, current_tool_approval
-    from chemistry_agent.provider import ToolCall
-    from chemistry_agent.store import Store
-    from chemistry_agent.tools import Tool, ToolContext, ToolRegistry
 
     store = await Store.open(settings_factory().database_path)
     broker = ApprovalBroker(store)
@@ -482,11 +480,11 @@ async def test_chem_tool_approval_prevents_denied_effect(settings_factory):
 async def test_preflight_failure_retries_original_delivery_without_replaying_sent_turn(
     settings_factory, fake_codex, monkeypatch
 ):
-    from chemistry_agent.agent import RunProgress
-    from chemistry_agent.backends.service import BackendRouter, BackendSettings
-    from chemistry_agent.runtime.checkpoint import Checkpoint, current_checkpoint
-    from chemistry_agent.store import Store
-    from chemistry_agent.tools import ToolRegistry
+    from chemistry_agent.agents.adapters.service import BackendRouter, BackendSettings
+    from chemistry_agent.agents.agent import RunProgress
+    from chemistry_agent.agents.runtime.checkpoint import Checkpoint, current_checkpoint
+    from chemistry_agent.agents.tools import ToolRegistry
+    from chemistry_agent.storage.store import Store
 
     settings = settings_factory()
     store = await Store.open(settings.database_path)

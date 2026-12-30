@@ -4,15 +4,14 @@ import asyncio
 import json
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
-
-from chemistry_agent.agent import SYSTEM_PROMPT
+from chemistry_agent.agents.agent import SYSTEM_PROMPT
+from chemistry_agent.agents.tools import ToolRegistry
 from chemistry_agent.api import create_app
-from chemistry_agent.config import PROJECT_ROOT, Settings
-from chemistry_agent.schemas import TokenUsage
-from chemistry_agent.store import Store
-from chemistry_agent.tokens import TokenCounter
-from chemistry_agent.tools import ToolRegistry
+from chemistry_agent.core.config import PROJECT_ROOT, Settings
+from chemistry_agent.core.schemas import TokenUsage
+from chemistry_agent.core.tokens import TokenCounter
+from chemistry_agent.storage.store import Store
+from fastapi.testclient import TestClient
 
 
 async def seed(settings: Settings):

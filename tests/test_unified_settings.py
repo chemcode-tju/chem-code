@@ -2,27 +2,28 @@
 
 import asyncio
 import json
+import os
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-
+from chemistry_agent.agents.adapters.service import BackendRouter, BackendSettings, BackendUpdate
+from chemistry_agent.agents.runtime.shell import ShellInput, remote_shell_tool
+from chemistry_agent.agents.tools import ToolContext, ToolRegistry
 from chemistry_agent.api import create_app
-from chemistry_agent.automation.local_ssh import save_aliases
-from chemistry_agent.backends.service import BackendRouter, BackendSettings, BackendUpdate
-from chemistry_agent.config import Settings
-from chemistry_agent.environments.registry import Environment, Environments
-from chemistry_agent.errors import AgentError
-from chemistry_agent.runtime.shell import ShellInput, remote_shell_tool
-from chemistry_agent.store import Store
-from chemistry_agent.tools import ToolContext, ToolRegistry
+from chemistry_agent.compute.environments.registry import Environment, Environments
+from chemistry_agent.compute.ssh.local_ssh import save_aliases
+from chemistry_agent.core.config import Settings
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.storage.store import Store
+from fastapi.testclient import TestClient
 
 
 @pytest.fixture
 def ssh_aliases(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "chemistry_agent.environments.registry.discover_aliases",
+        "chemistry_agent.compute.environments.registry.discover_aliases",
         lambda: [{"alias": "cluster-a", "hostname": "cpu.example"}],
     )
 
@@ -59,14 +60,14 @@ async def test_ssh_node_routes_alias_but_returns_stable_identity(
     environments = Environments(tmp_path)
     environments.save(Environment(id="cpu", name="CPU", transport="ssh", ssh_alias="cluster-a"))
     monkeypatch.setattr(
-        "chemistry_agent.runtime.shell.shell_profiles", lambda root: {"cluster-a": "fixture"}
+        "chemistry_agent.agents.runtime.shell.shell_profiles", lambda root: {"cluster-a": "fixture"}
     )
 
     async def execute(root: Path, identifier: str, host: str, command: str) -> dict:
         assert (identifier, host, command) == ("fixture", "cluster-a", "hostname")
         return {"host": host, "ok": True, "stdout": "cpu.example"}
 
-    monkeypatch.setattr("chemistry_agent.runtime.shell.profiled_command", execute)
+    monkeypatch.setattr("chemistry_agent.agents.runtime.shell.profiled_command", execute)
     tool = remote_shell_tool((), tmp_path)
     args, context = ShellInput(host="cpu", command="hostname"), ToolContext("test", "test")
     assert (await tool.handler(args, context))["host"] == "cpu"
@@ -137,6 +138,7 @@ async def test_concurrent_agent_cards_preserve_other_settings_and_existing_chat(
 
 def test_card_api_failure_is_atomic_and_mcp_project_config_is_usable(
     settings_factory: Callable[..., Settings],
+    tmp_path: Path,
 ) -> None:
     with TestClient(
         create_app(settings_factory()),
@@ -155,9 +157,13 @@ def test_card_api_failure_is_atomic_and_mcp_project_config_is_usable(
         metadata = client.get("/api/knowledge/connection").json()
         assert metadata["platform_origin"] == "http://127.0.0.1:8857"
         assert Path(metadata["stdio_command"]).is_file()
-        assert (
-            Path(metadata["stdio_env"]["PYTHONPATH"]) / "chemistry_agent/knowledge/mcp.py"
-        ).is_file()
+        assert metadata["stdio_args"] == ["-m", "chemistry_agent.knowledge.mcp"]
+        # Test the actual advertised stdio command outside the repository. EOF exits
+        # without sending a request or requiring a running toolkit.
+        command = [metadata["stdio_command"], *metadata["stdio_args"]]
+        environment = {**os.environ, **metadata["stdio_env"]}
+        environment.pop("CHEM_KNOWLEDGE_TOKEN_FILE", None)
+        subprocess.run(command, input=b"", cwd=tmp_path, env=environment, check=True, timeout=60)
         assert (
             client.get(
                 "/api/knowledge/connection", headers={"Origin": "https://unrelated.test"}

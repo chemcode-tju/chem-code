@@ -6,13 +6,12 @@ from uuid import uuid4
 
 import httpx
 import pytest
-
 from chemistry_agent.api import create_app
-from chemistry_agent.automation.chat import CalculationChat
-from chemistry_agent.automation.service import AutomationService
-from chemistry_agent.automation.task_files import relative_path
-from chemistry_agent.config import Settings
-from chemistry_agent.errors import AgentError
+from chemistry_agent.compute.plans.task_files import relative_path
+from chemistry_agent.compute.service import AutomationService
+from chemistry_agent.conversations.calculations import CalculationChat
+from chemistry_agent.core.config import Settings
+from chemistry_agent.core.errors import AgentError
 
 
 def test_platform_path_preserves_legacy_environment_and_new_precedence(tmp_path, monkeypatch):
@@ -102,7 +101,7 @@ def test_package_no_longer_registers_workflow_engine_plugins():
 
 
 def test_plan_schema_advertises_only_current_execution_kinds():
-    from chemistry_agent.automation.plan_models import PlanNode
+    from chemistry_agent.compute.plans.models import PlanNode
 
     kinds = PlanNode.model_json_schema()["properties"]["kind"]["enum"]
     assert set(kinds) == {"task", "job", "model", "analysis"}

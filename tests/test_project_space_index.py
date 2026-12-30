@@ -9,17 +9,16 @@ from threading import Event
 from uuid import uuid4
 
 import pytest
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.core.schemas import ContextUsage, TokenUsage
+from chemistry_agent.monitoring import continuation_index
+from chemistry_agent.projects import space_index as space
+from chemistry_agent.projects.records import add_member
 from starlette.datastructures import State
 from test_project_lead import create, reply, workspace
 from test_project_library import _attach, _project
 from test_project_library import library as library
 from test_project_wakeup import isolate_workbench as isolate_workbench
-
-from chemistry_agent import project_space_index as space
-from chemistry_agent.automation import continuation_index
-from chemistry_agent.errors import AgentError
-from chemistry_agent.project_records import add_member
-from chemistry_agent.schemas import ContextUsage, TokenUsage
 
 
 @pytest.mark.parametrize(

@@ -6,10 +6,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from chemistry_agent.backends import executables
-from chemistry_agent.backends.codex import CodexBackend
-from chemistry_agent.hosting import remote_helper
+from chemistry_agent.agents.adapters import executables
+from chemistry_agent.agents.adapters.codex import CodexBackend
+from chemistry_agent.compute.hosts import remote_helper
 
 
 def _make_fake_cli(path: Path, version_output: str) -> Path:

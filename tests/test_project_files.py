@@ -14,19 +14,18 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from chemistry_agent.agents.adapters.approvals import current_tool_approval
+from chemistry_agent.agents.provider import FunctionCall, ToolCall
+from chemistry_agent.agents.tools import ToolContext, ToolRegistry
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.projects import files as project_files
+from chemistry_agent.projects.files import ProjectFiles, project_files_tool
+from chemistry_agent.projects.records import add_member
+from chemistry_agent.projects.scope import ProjectScope, current_project
 from pydantic import ValidationError
 from starlette.datastructures import State
 from test_project_lead import reply, workspace
 from test_project_library import _project
-
-from chemistry_agent import project_files
-from chemistry_agent.backends.approvals import current_tool_approval
-from chemistry_agent.errors import AgentError
-from chemistry_agent.project_files import ProjectFiles, project_files_tool
-from chemistry_agent.project_records import add_member
-from chemistry_agent.project_scope import ProjectScope, current_project
-from chemistry_agent.provider import FunctionCall, ToolCall
-from chemistry_agent.tools import ToolContext, ToolRegistry
 
 
 @pytest.fixture

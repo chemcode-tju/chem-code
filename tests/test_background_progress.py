@@ -1,11 +1,11 @@
 import json
 from uuid import uuid4
 
-from chemistry_agent.automation.wait_ledger import EventCheckpoint
-from chemistry_agent.provider import ToolCall
-from chemistry_agent.runtime.shell import ShellInput
-from chemistry_agent.store import Store
-from chemistry_agent.tools import Tool, ToolRegistry
+from chemistry_agent.agents.provider import ToolCall
+from chemistry_agent.agents.runtime.shell import ShellInput
+from chemistry_agent.agents.tools import Tool, ToolRegistry
+from chemistry_agent.monitoring.wait_ledger import EventCheckpoint
+from chemistry_agent.storage.store import Store
 
 
 async def test_multiline_tool_argument_preserves_code():

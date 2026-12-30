@@ -6,12 +6,11 @@ import numpy as np
 import pytest
 from ase import Atoms
 from ase.io import read, write
-from fastapi.testclient import TestClient
-
 from chemistry_agent.api import create_app
-from chemistry_agent.config import Settings
-from chemistry_agent.errors import AgentError
-from chemistry_agent.structures import convert_structure
+from chemistry_agent.compute.structures import convert_structure
+from chemistry_agent.core.config import Settings
+from chemistry_agent.core.errors import AgentError
+from fastapi.testclient import TestClient
 
 
 def dump_frame(coordinates: str = "x y z", values: str = "6 7 8", step: int = 0) -> str:
@@ -163,7 +162,7 @@ def test_structure_routes_and_limits(
             client.post("/structures/convert?filename=x&format=pickle", content=b"x").status_code
             == 422
         )
-        monkeypatch.setattr("chemistry_agent.structures.MAX_UPLOAD_BYTES", 4)
+        monkeypatch.setattr("chemistry_agent.compute.structures.MAX_UPLOAD_BYTES", 4)
         assert (
             client.post("/structures/convert?filename=x.xyz", content=b"12345").status_code == 413
         )

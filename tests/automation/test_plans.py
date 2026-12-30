@@ -7,13 +7,12 @@ from uuid import uuid4
 import pytest
 from ase.build import bulk
 from ase.io import read, write
+from chemistry_agent.agents.tools import ToolContext
+from chemistry_agent.compute.models import StructureInput
+from chemistry_agent.compute.plans.models import PlanDraft
+from chemistry_agent.conversations.calculations import CalculationChat, ImportInput
+from chemistry_agent.core.errors import AgentError
 from pydantic import ValidationError
-
-from chemistry_agent.automation.chat import CalculationChat, ImportInput
-from chemistry_agent.automation.models import StructureInput
-from chemistry_agent.automation.plan_models import PlanDraft
-from chemistry_agent.errors import AgentError
-from chemistry_agent.tools import ToolContext
 
 
 def structure_text(lattice=3.6):
@@ -190,9 +189,8 @@ def test_graph_validation_and_auto_dependencies():
 
 def test_agent_can_create_and_revise_executable_plan_through_conversation(settings_factory):
     import httpx
-    from fastapi.testclient import TestClient
-
     from chemistry_agent.api import create_app
+    from fastapi.testclient import TestClient
 
     settings = settings_factory(automation_enabled=True)
     engine = Engine(settings)
@@ -269,7 +267,7 @@ def test_agent_can_create_and_revise_executable_plan_through_conversation(settin
 
 
 def test_analysis_download_manifest_excludes_inputs_and_links(tmp_path):
-    from chemistry_agent.automation.plans import generated_files
+    from chemistry_agent.compute.plans.service import generated_files
 
     (tmp_path / "inputs.json").write_text("{}")
     (tmp_path / "model.py").write_text("pass")
@@ -305,7 +303,7 @@ async def test_model_can_use_structure_as_input_alias(graph, monkeypatch):
         write(directory / "structure.vasp", atoms, format="vasp")
         return (directory / "structure.vasp").read_text()
 
-    monkeypatch.setattr("chemistry_agent.automation.plans.execute_model", execute)
+    monkeypatch.setattr("chemistry_agent.compute.plans.service.execute_model", execute)
     await chat.plans.confirm(context.session_id, plan["id"], 1)
     await chat.plans.tick_plan(context.session_id, plan["id"])
     result = chat.load(context.session_id, "plans", plan["id"])
@@ -321,9 +319,9 @@ async def test_model_can_use_structure_as_input_alias(graph, monkeypatch):
 async def test_failed_auto_node_wakes_model_with_tools_and_hides_wake_prompt(graph, tmp_path):
     from types import SimpleNamespace
 
-    from chemistry_agent.automation.plan_authority import auto_queue
-    from chemistry_agent.automation.plan_models import NodeRepair
-    from chemistry_agent.store import Store
+    from chemistry_agent.compute.plans.authority import auto_queue
+    from chemistry_agent.compute.plans.models import NodeRepair
+    from chemistry_agent.storage.store import Store
 
     chat, _, engine, _ = graph
     plans = chat.plans
@@ -400,7 +398,7 @@ def test_vasp_accepts_chemistry_named_structure_port():
 
 @pytest.fixture
 async def summary_event_store(tmp_path):
-    from chemistry_agent.store import Store
+    from chemistry_agent.storage.store import Store
 
     store = await Store.open(tmp_path / "summary-events.sqlite3")
     store.research_memory_enabled = False
@@ -409,7 +407,7 @@ async def summary_event_store(tmp_path):
 
 
 def test_step_summary_expired_claim_recovers_without_duplicate_event(tmp_path, monkeypatch):
-    from chemistry_agent.automation.progress import ProgressStore
+    from chemistry_agent.compute.progress import ProgressStore
 
     path = tmp_path / "events.sqlite3"
     store = ProgressStore(path)
@@ -421,7 +419,7 @@ def test_step_summary_expired_claim_recovers_without_duplicate_event(tmp_path, m
     reopened = ProgressStore(path)
     assert reopened.claim_summary() is None
     monkeypatch.setattr(
-        "chemistry_agent.automation.progress.time.time", lambda: claim["lease_until"] + 1
+        "chemistry_agent.compute.progress.time.time", lambda: claim["lease_until"] + 1
     )
     reclaimed = reopened.claim_summary()
     store.finish_summary(claim, "completed", "stale answer")
@@ -434,7 +432,7 @@ def test_step_summary_expired_claim_recovers_without_duplicate_event(tmp_path, m
 
 
 async def test_group_paths_survive_draft_revision_and_match_single_node_query(graph):
-    from chemistry_agent.automation.plan_models import PlanQuery
+    from chemistry_agent.compute.plans.models import PlanQuery
 
     chat, context, engine, _ = graph
     seed = {"kind": "model", "id": "opaque", "title": "Seed", "code": "pass"}

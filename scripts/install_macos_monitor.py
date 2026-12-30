@@ -80,7 +80,7 @@ def build(app: Path, *, icon: Path | None = None) -> None:
     )
     # A signed copy of the same wire program used by Windows. The installed
     # native helper needs neither a local Python interpreter nor source paths.
-    cache = runpy.run_path(str(ROOT / "src/chemistry_agent/automation/ssh_cache.py"))
+    cache = runpy.run_path(str(ROOT / "backend/compute/ssh/ssh_cache.py"))
     probe = cache["program"]((SOURCE.parent / "queue_probe.py").read_text(encoding="utf-8"))
     (resources / "queue_probe.json").write_text(json.dumps({
         "command": probe.command,

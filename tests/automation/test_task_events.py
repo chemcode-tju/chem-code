@@ -4,10 +4,10 @@ import json
 from types import SimpleNamespace
 from uuid import uuid4
 
-from chemistry_agent.automation.events import EventStore, task_state
-from chemistry_agent.errors import AgentError
-from chemistry_agent.provider import AssistantMessage, Completion
-from chemistry_agent.schemas import TokenUsage
+from chemistry_agent.agents.provider import AssistantMessage, Completion
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.core.schemas import TokenUsage
+from chemistry_agent.monitoring.events import EventStore, task_state
 
 
 def test_status_convergence_and_child_failure():
@@ -117,9 +117,8 @@ def test_event_and_agent_wakeup_survive_restart_together(tmp_path):
 
 
 def test_notification_routes_respect_local_boundary(settings_factory, tmp_path):
-    from fastapi.testclient import TestClient
-
     from chemistry_agent.api import create_app
+    from fastapi.testclient import TestClient
 
     app = create_app(settings_factory(automation_enabled=True))
     with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 5000)) as client:
@@ -157,8 +156,8 @@ def test_notification_routes_respect_local_boundary(settings_factory, tmp_path):
 async def test_report_is_an_assistant_message_once_without_prompt_or_interleaving(tmp_path):
     from types import SimpleNamespace
 
-    from chemistry_agent.automation.reporting import RESULT_PROMPT, deliver_pending
-    from chemistry_agent.store import Store
+    from chemistry_agent.analysis.reporting import RESULT_PROMPT, deliver_pending
+    from chemistry_agent.storage.store import Store
 
     session_store = await Store.open(tmp_path / "chat.sqlite3")
     try:
@@ -211,8 +210,8 @@ async def test_report_is_an_assistant_message_once_without_prompt_or_interleavin
 
 
 async def test_legacy_children_and_retry_are_progress_until_root_ends(tmp_path):
-    from chemistry_agent.automation.reporting import deliver_pending
-    from chemistry_agent.store import Store
+    from chemistry_agent.analysis.reporting import deliver_pending
+    from chemistry_agent.storage.store import Store
 
     db = tmp_path / "monitor.db"
     events = EventStore(db)
@@ -271,7 +270,7 @@ async def test_legacy_children_and_retry_are_progress_until_root_ends(tmp_path):
 
 
 async def test_upgrade_routes_pending_reviewed_plan_report_to_node(tmp_path):
-    from chemistry_agent.automation.reporting import deliver_pending
+    from chemistry_agent.analysis.reporting import deliver_pending
 
     events = EventStore(tmp_path / "monitor.sqlite3")
     job = {"id": "job", "pk": 10, "process_state": "finished", "finished_ok": False}

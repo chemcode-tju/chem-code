@@ -10,15 +10,14 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from chemistry_agent.backends.acp_transport import ACPTransport
-from chemistry_agent.backends.antigravity import AntigravityBackend
-from chemistry_agent.backends.antigravity_home import AntigravityHomes
-from chemistry_agent.backends.codex import CodexBackend
-from chemistry_agent.backends.runtime import NativeSessions, SessionLease
-from chemistry_agent.backends.service import BackendSettings
-from chemistry_agent.backends.transport import CodexTransport
-from chemistry_agent.errors import AgentError
+from chemistry_agent.agents.adapters.acp_transport import ACPTransport
+from chemistry_agent.agents.adapters.antigravity import AntigravityBackend
+from chemistry_agent.agents.adapters.antigravity_home import AntigravityHomes
+from chemistry_agent.agents.adapters.codex import CodexBackend
+from chemistry_agent.agents.adapters.runtime import NativeSessions, SessionLease
+from chemistry_agent.agents.adapters.service import BackendSettings
+from chemistry_agent.agents.adapters.transport import CodexTransport
+from chemistry_agent.core.errors import AgentError
 
 
 @pytest.mark.parametrize("transport_type", [CodexTransport, ACPTransport])
@@ -67,7 +66,7 @@ def test_lock_survives_owner_death_until_native_child_exits(tmp_path):
     code = f"""
 import os, subprocess, sys
 from pathlib import Path
-from chemistry_agent.backends.runtime import SessionLease
+from chemistry_agent.agents.adapters.runtime import SessionLease
 lease = SessionLease(Path({str(home)!r}), "test")
 lease.acquire()
 child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],

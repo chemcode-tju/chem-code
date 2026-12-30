@@ -5,18 +5,17 @@ from pathlib import Path
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
-
 from chemistry_agent.api import create_app
-from chemistry_agent.errors import AgentError
+from chemistry_agent.core.errors import AgentError
 from chemistry_agent.knowledge.config import KnowledgeConfig, KnowledgeQuery, KnowledgeUpdate
+from chemistry_agent.knowledge.memory.models import MemoryDocument
+from chemistry_agent.knowledge.memory.scope import MemoryScope
+from chemistry_agent.knowledge.memory.service import ResearchMemory
 from chemistry_agent.knowledge.openviking import OpenViking
 from chemistry_agent.knowledge.plugins import PluginInstall, SkillPlugins, SkillRead
 from chemistry_agent.knowledge.service import Knowledge
-from chemistry_agent.memory.models import MemoryDocument
-from chemistry_agent.memory.scope import MemoryScope
-from chemistry_agent.memory.service import ResearchMemory
-from chemistry_agent.store import Store
+from chemistry_agent.storage.store import Store
+from fastapi.testclient import TestClient
 
 
 def make_skill(root: Path, name: str = "research-skill") -> Path:

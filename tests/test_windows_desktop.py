@@ -5,14 +5,14 @@ import sysconfig
 from pathlib import Path, PurePosixPath
 
 import pytest
+from chemistry_agent.agents.adapters.executables import resolve_codex_executable
+from chemistry_agent.agents.adapters.mcp_bridge import PlatformMCPBridge
+from chemistry_agent.compute.hosts.registry import validate_directory
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.projects.locations import clean_directory
+from chemistry_agent.storage.file_browser import LocalFilesystem
 
-from chemistry_agent.backends.executables import resolve_codex_executable
-from chemistry_agent.backends.mcp_bridge import PlatformMCPBridge
 from chemistry_agent.desktop import workspace_settings
-from chemistry_agent.errors import AgentError
-from chemistry_agent.file_browser import LocalFilesystem
-from chemistry_agent.hosting.registry import validate_directory
-from chemistry_agent.project_locations import clean_directory
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="uses the native Windows filesystem")
 

@@ -42,7 +42,7 @@
 | 文件 | 合并原则 |
 | --- | --- |
 | `README.md` | 保留新 UI 操作说明，加入 AiiDA 自动化说明 |
-| `src/chemistry_agent/api.py` | 同时注册项目、结构、模型和 AiiDA 路由，保留双方生命周期初始化 |
+| `backend/api/app.py` | 同时注册项目、结构、模型和 AiiDA 路由，保留双方生命周期初始化 |
 | `frontend/app.mjs` | 保留项目导航、账户入口和 UI 状态管理，接入 AiiDA 计算事件及历史恢复 |
 | `frontend/index.html` | 保留新布局，在紧凑导航/可折叠面板加入自动化入口和计算记录 |
 | `frontend/settings/settings.css` | 使用本分支的共享主题和设置样式 |

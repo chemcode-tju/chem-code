@@ -17,12 +17,12 @@ from starlette.requests import cookie_parser
 from starlette.responses import PlainTextResponse, RedirectResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from chemistry_agent.agents.adapters.service import BackendRouter
+from chemistry_agent.agents.model_runtime import ModelScope, ProviderRouter, current_model_scope
 from chemistry_agent.api import create_app
-from chemistry_agent.backends.service import BackendRouter
-from chemistry_agent.config import Settings
-from chemistry_agent.desktop_wake import DesktopWake
-from chemistry_agent.errors import AgentError
-from chemistry_agent.model_runtime import ModelScope, ProviderRouter, current_model_scope
+from chemistry_agent.core.config import Settings
+from chemistry_agent.core.errors import AgentError
+from chemistry_agent.monitoring.desktop_wake import DesktopWake
 
 HOST = "127.0.0.1"
 COOKIE = "chem_code_desktop"
@@ -215,7 +215,7 @@ def main() -> None:
     if background and not wake:
         return
 
-    from chemistry_agent.automation.continuation_snapshot import windows_lease
+    from chemistry_agent.monitoring.continuation_snapshot import windows_lease
 
     lease = windows_lease(root / "desktop.lock") if os.name == "nt" else nullcontext(True)
     with lease as acquired, socket.create_server((HOST, port)) as server_socket:

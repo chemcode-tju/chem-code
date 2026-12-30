@@ -9,8 +9,8 @@ from functools import cache
 from pathlib import Path
 from threading import Lock, Timer
 
-from chemistry_agent.automation.continuation_snapshot import HOST, JOB, epoch
-from chemistry_agent.automation.ssh_cache import Program, program, send_request
+from chemistry_agent.compute.ssh.ssh_cache import Program, program, send_request
+from chemistry_agent.monitoring.continuation_snapshot import HOST, JOB, epoch
 
 _active: set[subprocess.Popen] = set()
 _guard = Lock()

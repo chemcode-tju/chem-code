@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from uuid import uuid4
 
-from chemistry_agent.automation.continuation_snapshot import epoch, read_object, write_object
+from chemistry_agent.monitoring.continuation_snapshot import epoch, read_object, write_object
 from chemistry_agent.windows_monitor.protocol import valid_id
 
 

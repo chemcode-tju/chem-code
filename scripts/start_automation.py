@@ -4,9 +4,8 @@
 port = 8766
 
 import uvicorn
-
 from chemistry_agent.api import create_app
-from chemistry_agent.config import Settings
+from chemistry_agent.core.config import Settings
 
 
 def main() -> None:
