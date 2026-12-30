@@ -107,7 +107,7 @@ python3 -m venv .venv
 
 ## 详细文档
 
-- [macOS 桌面版说明与构建](desktop/macos/README.md) · [Windows 桌面版说明与构建](desktop/windows/README.md) · [通用计算平台与 Slurm](docs/AUTOMATION.md)
+- [macOS 桌面版说明与构建](apps/macos/README.md) · [Windows 桌面版说明与构建](apps/windows/README.md) · [通用计算平台与 Slurm](docs/AUTOMATION.md)
 - [三维结构查看器](docs/structure-viewer.md) · [科研记忆](docs/RESEARCH_MEMORY.md) · [多服务器与共享知识](docs/RESEARCH_ENVIRONMENTS.md)
 - [模型登录与配置](docs/MODEL_LOGIN.md) · [统一界面设计规范](docs/design/ui-spec.md)
 

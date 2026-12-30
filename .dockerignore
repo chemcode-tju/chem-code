@@ -7,6 +7,10 @@
 !LICENSE
 !src/
 !src/**
+!apps/
+!apps/monitor/
+!apps/monitor/windows_monitor/
+!apps/monitor/windows_monitor/**
 !scripts/
 !scripts/setup_tokenizer.py
 **/__pycache__/

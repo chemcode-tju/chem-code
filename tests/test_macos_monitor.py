@@ -26,7 +26,7 @@ def load(path: str) -> ModuleType:
     return module
 
 
-probe = load("desktop/macos/monitor/queue_probe.py")
+probe = load("apps/monitor/queue_probe.py")
 installer = load("scripts/install_macos_monitor.py")
 
 
@@ -567,7 +567,7 @@ def test_menu_to_desktop_contract(tmp_path: Path) -> None:
             "-O2",
             "-framework",
             "AppKit",
-            ROOT / "desktop/macos/monitor/MonitorState.m",
+            ROOT / "apps/monitor/macos/MonitorState.m",
             ROOT / "tests/macos/monitor.m",
             "-o",
             binary,

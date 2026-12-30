@@ -1,6 +1,6 @@
 // Exercise real AppKit menu actions on a temporary profile, without SSH or launchd.
 #define main ChemMonitorAppMain
-#import "../../desktop/macos/monitor/ChemCodeMonitor.m"
+#import "../../apps/monitor/macos/ChemCodeMonitor.m"
 #undef main
 
 static NSDictionary *job(NSString *jobID, NSString *state, NSString *submitted) {

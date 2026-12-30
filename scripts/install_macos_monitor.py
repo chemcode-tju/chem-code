@@ -20,7 +20,7 @@ initial_interval_seconds = 60
 login_at_install = True
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "desktop/macos/monitor"
+SOURCE = ROOT / "apps/monitor/macos"
 LABEL = "org.chemcode.monitor"
 NAME = "Chem Code Monitor.app"
 PROGRAM = "Contents/MacOS/ChemCodeMonitor"
@@ -81,7 +81,7 @@ def build(app: Path, *, icon: Path | None = None) -> None:
     # A signed copy of the same wire program used by Windows. The installed
     # native helper needs neither a local Python interpreter nor source paths.
     cache = runpy.run_path(str(ROOT / "src/chemistry_agent/automation/ssh_cache.py"))
-    probe = cache["program"]((SOURCE / "queue_probe.py").read_text(encoding="utf-8"))
+    probe = cache["program"]((SOURCE.parent / "queue_probe.py").read_text(encoding="utf-8"))
     (resources / "queue_probe.json").write_text(json.dumps({
         "command": probe.command,
         "loader": base64.b64encode(probe.loader).decode(),

@@ -49,7 +49,7 @@
 ```sh
 mkdir -p output/menu-monitor
 xcrun clang -fobjc-arc -fmodules -O2 -Wall -Werror -arch "$(uname -m)" \
-  -mmacosx-version-min=14.0 -framework AppKit desktop/macos/monitor/MonitorState.m \
+  -mmacosx-version-min=14.0 -framework AppKit apps/monitor/macos/MonitorState.m \
   tests/macos/monitor.m -o output/menu-monitor/monitor-tests
 output/menu-monitor/monitor-tests
 ```

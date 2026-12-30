@@ -31,8 +31,15 @@ dev = ["pytest>=8.3,<10", "pytest-asyncio>=1,<2", "ruff>=0.11,<1"]
 [project.scripts]
 chemistry-agent = "chemistry_agent.__main__:main"
 
+[tool.hatch.build]
+dev-mode-dirs = ["src"]
+
 [tool.hatch.build.targets.wheel]
-packages = ["src/chemistry_agent"]
+only-include = ["src/chemistry_agent", "apps/monitor/windows_monitor"]
+
+[tool.hatch.build.targets.wheel.sources]
+"src/chemistry_agent" = "chemistry_agent"
+"apps/monitor/windows_monitor" = "chemistry_agent/windows_monitor"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

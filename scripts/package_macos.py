@@ -77,7 +77,7 @@ def compile_launcher(executable: Path) -> None:
         "AppKit",
         "-framework",
         "WebKit",
-        ROOT / "desktop/macos/ChemCode.m",
+        ROOT / "apps/macos/ChemCode.m",
         "-o",
         executable,
     )

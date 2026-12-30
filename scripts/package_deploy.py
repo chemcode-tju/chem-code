@@ -1,6 +1,7 @@
 """Package an allowlisted source deployment bundle, without credentials or runtime data."""
 
 import argparse
+import os
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -23,13 +24,17 @@ FILES = (
 )
 
 
-def package(output: Path):
+def package(output: Path) -> int:
     sources = [ROOT / name for name in FILES]
-    sources.extend(
-        path
-        for path in (ROOT / "src").rglob("*")
-        if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc"
-    )
+    for tree in ("src", "apps/monitor/windows_monitor"):
+        for directory, folders, files in os.walk(ROOT / tree):
+            folders[:] = [
+                name for name in folders if name.casefold() not in {"__pycache__", "archive"}
+            ]
+            for name in files:
+                path = Path(directory) / name
+                if not path.is_symlink() and path.suffix != ".pyc" and not name.startswith("."):
+                    sources.append(path)
     for source in sources:
         if not source.is_file():
             raise ValueError(f"Missing deployment source: {source.relative_to(ROOT)}")

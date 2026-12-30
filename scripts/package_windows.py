@@ -146,7 +146,7 @@ def build_bundle(destination: Path, build: Path, version: str) -> None:
     (resources / "default_app.asar").unlink()
     shell = resources / "app"
     shell.mkdir()
-    shell_source = ROOT / "desktop/windows"
+    shell_source = ROOT / "apps/windows"
     shutil.copy2(shell_source / "main.cjs", shell)
     manifest = json.loads((shell_source / "package.json").read_text(encoding="utf-8"))
     manifest["version"] = version
@@ -155,7 +155,7 @@ def build_bundle(destination: Path, build: Path, version: str) -> None:
     shutil.copy2(shell_source / "README.md", app / "使用说明 README.md")
 
     install_python(resources, build)
-    shutil.copy2(ROOT / "desktop/macos/monitor/queue_probe.py", resources)
+    shutil.copy2(ROOT / "apps/monitor/queue_probe.py", resources)
     runtime = resources / "Python"
     shutil.copy2(runtime / "pythonw.exe", runtime / "Chem Code Monitor.exe")
     executables = audit(app, build)
