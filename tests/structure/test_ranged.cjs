@@ -4,10 +4,10 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
-const source=fs.readFileSync(path.join(__dirname,'../../src/chemistry_agent/web/structure/browser-trajectory.js'),'utf8');
-global.StructureParser=require('../../src/chemistry_agent/web/structure/parser.js');
-const StructureTrajectory=require('../../src/chemistry_agent/web/structure/trajectory-store.js');
-const query=require('../../src/chemistry_agent/web/structure/structure-query.js');
+const source=fs.readFileSync(path.join(__dirname,'../../frontend/viewers/structure/browser-trajectory.js'),'utf8');
+global.StructureParser=require('../../frontend/viewers/structure/parser.js');
+const StructureTrajectory=require('../../frontend/viewers/structure/trajectory-store.js');
+const query=require('../../frontend/viewers/structure/structure-query.js');
 
 function remote(name,fetch,signal) {
   const context=vm.createContext({URL,Blob,Promise,AbortSignal,location:{origin:'http://localhost'},fetch,StructureTrajectory});
@@ -135,7 +135,7 @@ test('cancelling a source download aborts that request without invalidating the 
   },controller.signal);
   const opened=await file.initialize();
   const context=vm.createContext({Blob,AbortController,TextEncoder,originalPick:file});
-  vm.runInContext(fs.readFileSync(path.join(__dirname,'../../src/chemistry_agent/web/structure/structure-downloads.js'),'utf8'),context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../../frontend/viewers/structure/structure-downloads.js'),'utf8'),context);
   const saving=context.StructureDownloads.saveOriginal();
   context.StructureDownloads.cancel();
   try{

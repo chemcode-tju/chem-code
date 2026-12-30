@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {activity, activitySteps, answerBox, answerFooter, capacityNotice, liveAnswerFooter, progressMarkdown, visibleReference} from '../src/chemistry_agent/web/answer-ui.mjs';
+import {activity, activitySteps, answerBox, answerFooter, capacityNotice, liveAnswerFooter, progressMarkdown, visibleReference} from '../frontend/chat/answer-ui.mjs';
 
 test('only pure model capacity diagnostics fold, preserving every retry',()=>{
   const error='UNAVAILABLE (code 503): No capacity available for model gemini-test on the server';

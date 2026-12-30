@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const C=require('../../src/chemistry_agent/web/structure/controls.js');
+const C=require('../../frontend/viewers/structure/controls.js');
 assert.deepEqual(C.atomIndices('1, 3, 5-8，3',10),[0,2,4,5,6,7]);
 for(const value of ['', '0','2-1','11','1.5','1-10000000'])assert.throws(()=>C.atomIndices(value,10));
 for(const count of [1,2,20,800,38143,1000000])for(const width of [30,80,150,300,700]){

@@ -8,13 +8,13 @@ import {gzipSync} from 'node:zlib';
 const require=createRequire(import.meta.url);
 const {chromium}=require('playwright');
 const url='http://viewer.test/structures';
-const web=new URL('../../src/chemistry_agent/web/',import.meta.url);
+const web=new URL('../../frontend/',import.meta.url);
 
 async function serve(route){
  const target=new URL(route.request().url());
  if(target.origin!==new URL(url).origin)return route.abort();
  if(target.pathname==='/')return route.fulfill({contentType:'text/html',body:'<iframe style="width:100%;height:92vh" src="/structures?embed=1"></iframe>'});
- const asset=target.pathname==='/structures'?'structure/index.html':target.pathname.replace('/assets/','');
+ const asset=target.pathname==='/structures'?'viewers/structure/index.html':target.pathname.replace('/assets/','');
  if(!/^[a-zA-Z0-9_/.-]+$/.test(asset)||asset.includes('..')||asset.toLowerCase().split('/').includes('archive'))return route.abort();
  const file=new URL(asset,web);
  if(!file.href.startsWith(web.href)||!fs.existsSync(file))return route.abort();
@@ -370,8 +370,8 @@ async function jobMonitor(page) {
  const html=fs.readFileSync(new URL('index.html',web),'utf8');
  const queue=html.match(/<main [^>]*id="queue-page"[^>]*>[\s\S]*?<\/main>/)[0].replace(' hidden>','>');
  const dialog=html.match(/<dialog id="monitor-preferences"[\s\S]*?<\/dialog>/)[0];
- const styles=['theme','styles','solid-glass','job-monitor'].map(name=>'<link rel="stylesheet" href="/assets/'+name+'.css">').join('');
- const module='<script type="module">import {initJobMonitor} from "/assets/job-monitor.mjs";initJobMonitor(()=>null).show(true);</script>';
+ const styles=['design/theme','design/styles','design/solid-glass','workspace/compute/job-monitor'].map(name=>'<link rel="stylesheet" href="/assets/'+name+'.css">').join('');
+ const module='<script type="module">import {initJobMonitor} from "/assets/workspace/compute/job-monitor.mjs";initJobMonitor(()=>null).show(true);</script>';
  await page.route('**/monitor',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="zh-CN"><head>'+styles+'</head><body class="workspace-shell sidebar-collapsed">'+queue+dialog+module+'</body></html>'}));
  await page.route('**/api/job-monitor/hosts',route=>route.fulfill({json:{hosts:[{id:'test-host',name:'Synthetic host'}]}}));
  await page.route('**/api/job-monitor/test-host/jobs?*',route=>route.fulfill({json:{jobs:[{

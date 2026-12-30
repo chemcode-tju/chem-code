@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
-global.StructureParser=require('../../src/chemistry_agent/web/structure/parser.js');
-global.ASETrajectory=require('../../src/chemistry_agent/web/structure/ase-traj.js');
-const {local,host,FrameStore}=require('../../src/chemistry_agent/web/structure/trajectory-store.js');
+global.StructureParser=require('../../frontend/viewers/structure/parser.js');
+global.ASETrajectory=require('../../frontend/viewers/structure/ase-traj.js');
+const {local,host,FrameStore}=require('../../frontend/viewers/structure/trajectory-store.js');
 const frame=i=>`1\r\n中文 ${i}\r\nH ${i} 0 0\r\n`;
 async function main(){
   const blob=new Blob(Array.from({length:120},(_,i)=>frame(i)));

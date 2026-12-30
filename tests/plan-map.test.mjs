@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {buildGraph, CARD, clearDrop, edgePath, edgeRoute, layoutGraph, overviewFolds, reachableVertices, taskLabel} from '../src/chemistry_agent/web/plan-layout.mjs';
-import {graphLayers} from '../src/chemistry_agent/web/general-plan.mjs';
+import {buildGraph, CARD, clearDrop, edgePath, edgeRoute, layoutGraph, overviewFolds, reachableVertices, taskLabel} from '../frontend/workspace/compute/plan-layout.mjs';
+import {graphLayers} from '../frontend/workspace/compute/general-plan.mjs';
 
 const node=(id,parents=[],auxiliary=false)=>({id,title:id,parents,auxiliary});
 

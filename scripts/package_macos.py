@@ -38,7 +38,7 @@ def run(*command: str | Path, **options: object) -> subprocess.CompletedProcess[
 def make_icon(resources: Path, build: Path) -> None:
     from PIL import Image, ImageDraw, ImageOps
 
-    mark = (ROOT / "src/chemistry_agent/web/favicon.svg").read_text()
+    mark = (ROOT / "frontend/design/favicon.svg").read_text()
     mark = re.sub(r"<style>.*?</style>", "", mark).replace("currentColor", "#000000")
     source = build / "mark.svg"
     source.write_text(mark)
@@ -204,14 +204,14 @@ def sign_and_check(app: Path, executable: Path) -> None:
             "import asyncssh, ase, keyring, matplotlib, scipy, websockets; "
             "assert (WEB_DIRECTORY / 'index.html').is_file(); "
             "assert all((WEB_DIRECTORY / asset).is_file() for asset in ("
-            "'desktop-chrome.mjs', 'project-dialog.mjs', 'project-mail.mjs', "
-            "'continuation.mjs', 'continuation-view.mjs', 'continuation-batch.mjs', "
-            "'continuation.css', "
-            "'project-space.mjs', 'project-space-data.mjs', 'project-space-view.mjs', "
-            "'project-space.css', 'project-materials.mjs', 'project-materials.css', "
-            "'material-table.mjs', 'material-table.css', "
-            "'structure/materials.glsl', 'structure/vendor/xtc-decoder.js', "
-            "'structure/analysis.js', 'structure/workbench.css'))"
+            "'workspace/desktop-chrome.mjs', 'projects/project-dialog.mjs', 'projects/project-mail.mjs', "
+            "'projects/continuation.mjs', 'projects/continuation-view.mjs', 'projects/continuation-batch.mjs', "
+            "'projects/continuation.css', "
+            "'projects/project-space.mjs', 'projects/project-space-data.mjs', 'projects/project-space-view.mjs', "
+            "'projects/project-space.css', 'projects/project-materials.mjs', 'projects/project-materials.css', "
+            "'viewers/material-table.mjs', 'viewers/material-table.css', "
+            "'viewers/structure/materials.glsl', 'viewers/structure/vendor/xtc-decoder.js', "
+            "'viewers/structure/analysis.js', 'viewers/structure/workbench.css'))"
         ),
     )
 

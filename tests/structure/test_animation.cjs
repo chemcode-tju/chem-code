@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const {inflateSync}=require('node:zlib');
-const {Animation}=require('../../src/chemistry_agent/web/structure/animation.js');
-const {crc32}=require('../../src/chemistry_agent/web/structure/snapshot.js');
+const {Animation}=require('../../frontend/viewers/structure/animation.js');
+const {crc32}=require('../../frontend/viewers/structure/snapshot.js');
 const settings={start:0,end:5,stride:2,fps:25,speed:.5};
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=','base64');
 

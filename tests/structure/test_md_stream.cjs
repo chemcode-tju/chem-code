@@ -1,8 +1,8 @@
 const assert=require('node:assert/strict');
-global.StructureParser=require('../../src/chemistry_agent/web/structure/parser.js');
-global.StructureTrajectory=require('../../src/chemistry_agent/web/structure/trajectory-store.js');
-global.StructureLammps=require('../../src/chemistry_agent/web/structure/lammps-metadata.js');
-const md=require('../../src/chemistry_agent/web/structure/md-stream.js');
+global.StructureParser=require('../../frontend/viewers/structure/parser.js');
+global.StructureTrajectory=require('../../frontend/viewers/structure/trajectory-store.js');
+global.StructureLammps=require('../../frontend/viewers/structure/lammps-metadata.js');
+const md=require('../../frontend/viewers/structure/md-stream.js');
 const metadata=text=>StructureLammps.resolve([{name:'input',text}],['1','2']);
 const dump=(step=0,columns='id type xs ys zs',rows='2 2 .5 .5 .5\n1 1 0 0 0',box='pp ff pp\n-2 8\n-3 17\n4 34')=>`ITEM: TIMESTEP\n${step}\nITEM: NUMBER OF ATOMS\n2\nITEM: BOX BOUNDS ${box}\nITEM: ATOMS ${columns}\n${rows}\n`;
 const parsed=text=>new StructureParser.StructureDocument('x.extxyz',text).frame(0);

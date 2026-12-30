@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mcpConfiguration} from '../src/chemistry_agent/web/mcp-settings.mjs';
+import {mcpConfiguration} from '../frontend/settings/mcp-settings.mjs';
 
 test('HTTP uses the browser tunnel while stdio uses the actual platform host port', () => {
   const connection={http_path:'/api/knowledge/mcp',stdio_command:'/opt/chem/bin/python',

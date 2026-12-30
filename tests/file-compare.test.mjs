@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compareFiles,previewLines,changeWindow,maxCompareBytes,maxCompareLines} from '../src/chemistry_agent/web/file-difference.mjs';
-import {quoteDifference} from '../src/chemistry_agent/web/file-compare.mjs';
-import {fileCategory,relativeEntry,sizeLabel,sortEntries,fileMetadata} from '../src/chemistry_agent/web/file-browser-tools.mjs';
+import {compareFiles,previewLines,changeWindow,maxCompareBytes,maxCompareLines} from '../frontend/viewers/file-difference.mjs';
+import {quoteDifference} from '../frontend/viewers/file-compare.mjs';
+import {fileCategory,relativeEntry,sizeLabel,sortEntries,fileMetadata} from '../frontend/workspace/files/file-browser-tools.mjs';
 
 const preview=(text,truncated=false)=>({kind:'text',text,truncated});
 const compare=(a,b,ignoreWhitespace=false)=>compareFiles(preview(a),preview(b),ignoreWhitespace);

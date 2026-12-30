@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
-global.StructureSelection=require('../../src/chemistry_agent/web/structure/selection.js');
-global.StructureGeometry=require('../../src/chemistry_agent/web/structure/geometry.js');
-const Scene=require('../../src/chemistry_agent/web/structure/scene.js');
+global.StructureSelection=require('../../frontend/viewers/structure/selection.js');
+global.StructureGeometry=require('../../frontend/viewers/structure/geometry.js');
+const Scene=require('../../frontend/viewers/structure/scene.js');
 const reference={atoms:[{elem:'H',id:1,x:1,y:0,z:0},{elem:'O',id:2,x:5,y:0,z:0}],cell:[[10,0,0],[0,10,0],[0,0,10]],pbc:[true,true,true]};
 const next={...reference,atoms:[{...reference.atoms[1],x:16},{...reference.atoms[0],x:3}]};
 const display=new StructureSelection.DisplayState();display.apply(reference,[0],{style:'stick',color:'#ff0000',palette:'custom'});

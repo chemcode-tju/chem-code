@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createRequire} from 'node:module';
-import {createMarkdownRenderer} from '../src/chemistry_agent/web/core.mjs';
-import {documentBody, resultCard, memoryScope} from '../src/chemistry_agent/web/memory-view.mjs';
+import {createMarkdownRenderer} from '../frontend/components/core.mjs';
+import {documentBody, resultCard, memoryScope} from '../frontend/workspace/memory-view.mjs';
 
 const require=createRequire(import.meta.url);
-const markdown=createMarkdownRenderer(require('../src/chemistry_agent/web/vendor/markdown-it.min.js'));
+const markdown=createMarkdownRenderer(require('../frontend/vendor/markdown-it.min.js'));
 const item={title:'BRMIX', kind:'lesson', version:1, session_id:'source', updated_at:'2026-11-11T00:00:00Z',
   evidence:{level:'converged', electronic_converged:true, ionic_converged:null, scientifically_validated:false},
   parameters:{incar:{AMIX:0.02}}, content:JSON.stringify({original_error:'XML overflow', proposed_reason:'Mixing hypothesis',

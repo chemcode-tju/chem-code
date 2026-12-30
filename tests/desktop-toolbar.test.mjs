@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {installDesktopToolbar,toolbarScope} from '../src/chemistry_agent/web/desktop-chrome.mjs';
+import {installDesktopToolbar,toolbarScope} from '../frontend/workspace/desktop-chrome.mjs';
 
 test('the scope menu carries labels and opaque identifiers separately',()=>{
   const select={disabled:false,labels:[{textContent:'按对话筛选'}],options:[

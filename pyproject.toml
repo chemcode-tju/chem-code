@@ -35,10 +35,11 @@ chemistry-agent = "chemistry_agent.__main__:main"
 dev-mode-dirs = ["src"]
 
 [tool.hatch.build.targets.wheel]
-only-include = ["src/chemistry_agent", "apps/monitor/windows_monitor"]
+only-include = ["src/chemistry_agent", "frontend", "apps/monitor/windows_monitor"]
 
 [tool.hatch.build.targets.wheel.sources]
 "src/chemistry_agent" = "chemistry_agent"
+"frontend" = "chemistry_agent/frontend"
 "apps/monitor/windows_monitor" = "chemistry_agent/windows_monitor"
 
 [tool.pytest.ini_options]

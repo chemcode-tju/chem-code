@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {kanbanState,planKanban} from '../src/chemistry_agent/web/plan-kanban.mjs';
-import {renderGeneralPlan} from '../src/chemistry_agent/web/general-plan.mjs';
+import {kanbanState,planKanban} from '../frontend/workspace/compute/plan-kanban.mjs';
+import {renderGeneralPlan} from '../frontend/workspace/compute/general-plan.mjs';
 
 test('board separates waiting, running, failures, completion and stopped steps',()=>{
   for(const state of ['pending','draft','idle']) assert.equal(kanbanState(state),'todo');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {convergenceData,linearScale,plotScale,formatTick,zoomRange,lineSegments} from '../src/chemistry_agent/web/convergence-model.mjs';
+import {convergenceData,linearScale,plotScale,formatTick,zoomRange,lineSegments} from '../frontend/viewers/convergence-model.mjs';
 
 test('ionic differences ignore gaps, partial/missing force and non-finite values',()=>{
   const d=convergenceData({points:[[1,-10],[2,-11],[4,-12],[5,NaN]],monitor:{force_points:[[2,.3],[3,.9],[4,0]]}});
@@ -37,7 +37,7 @@ test('zoom is bounded; missing values split paths instead of implying sampled va
 });
 
 test('trajectory target uses the chosen ionic step, not its array offset or always frame one',async()=>{
-  const {selectedIonicPoint}=await import('../src/chemistry_agent/web/convergence-model.mjs');
+  const {selectedIonicPoint}=await import('../frontend/viewers/convergence-model.mjs');
   const points=[{step:83},{step:87},{step:98},{step:119}];
   assert.equal(selectedIonicPoint(points,[1,2]).step,98);
   assert.equal(selectedIonicPoint(points,[1,2],87).step,87);

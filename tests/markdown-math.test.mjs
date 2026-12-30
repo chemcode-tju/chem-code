@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import test from 'node:test';
-import {createMarkdownRenderer} from '../src/chemistry_agent/web/core.mjs';
-import {linkedWorkspaceFile} from '../src/chemistry_agent/web/workspace-files.mjs';
+import {createMarkdownRenderer} from '../frontend/components/core.mjs';
+import {linkedWorkspaceFile} from '../frontend/workspace/files/workspace-files.mjs';
 
 const require=createRequire(import.meta.url);
-const markdown=createMarkdownRenderer(require('../src/chemistry_agent/web/vendor/markdown-it.min.js'), {
-  katex:require('../src/chemistry_agent/web/vendor/katex/katex.min.js'),
-  texmath:require('../src/chemistry_agent/web/vendor/texmath/texmath.js'),
+const markdown=createMarkdownRenderer(require('../frontend/vendor/markdown-it.min.js'), {
+  katex:require('../frontend/vendor/katex/katex.min.js'),
+  texmath:require('../frontend/vendor/texmath/texmath.js'),
 });
 
 test('actual Antigravity reply renders formula, local file label and inline code',()=>{

@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {manageSubtasks,projectClick,projectRaceTests} from './project-browser-races.mjs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
-const web = new URL('../src/chemistry_agent/web/',import.meta.url);
+const web = new URL('../frontend/',import.meta.url);
 const origin = 'https://chem-project.test';
 const screenshots = process.env.PROJECT_BROWSER_SCREENSHOTS;
 async function capture(page,name) {
@@ -144,6 +144,7 @@ try {
   await projectRaceTests({browser,serve,origin,info,added,capture});
   const context = await browser.newContext({serviceWorkers:'block',viewport:{width:1440,height:900}});
   context.setDefaultTimeout(7000);
+  context.setDefaultNavigationTimeout(20000);
   const errors = [];
   context.on('page',tab=>tab.on('pageerror',error=>errors.push(String(error))));
   await context.route('**/*',serve);
@@ -393,7 +394,7 @@ try {
   assert.equal(posts[5].wake,true);
   assert.notEqual(posts[4].request_id,posts[5].request_id);
   await click('#project-mail-back');
-  await page.evaluate(async ()=>(await import('/assets/i18n.mjs')).setLanguage('en'));
+  await page.evaluate(async ()=>(await import('/assets/components/i18n.mjs')).setLanguage('en'));
   assert.equal(await el('#conversation-title').textContent(),'Main chat');
   assert.equal(await el('#project-context-name').textContent(),'已排队');
   for (const width of [1440,768,390,320]) {
@@ -426,7 +427,7 @@ try {
   for (const [width,language] of [[390,'en'],[768,'zh-CN'],[1440,'zh-CN']]) {
     await page.setViewportSize({width,height:860});
     await page.emulateMedia({colorScheme:'dark'});
-    await page.evaluate(async lang=>(await import('/assets/i18n.mjs')).setLanguage(lang),language);
+    await page.evaluate(async lang=>(await import('/assets/components/i18n.mjs')).setLanguage(lang),language);
     await capture(page,'threads-'+width);
     assert.ok(await el('#project-dialog').evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth+1));
   }

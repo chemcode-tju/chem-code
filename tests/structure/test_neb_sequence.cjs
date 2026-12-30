@@ -1,8 +1,8 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-global.StructureParser=require('../../src/chemistry_agent/web/structure/parser.js');
-global.StructureTrajectory=require('../../src/chemistry_agent/web/structure/trajectory-store.js');
-const {open}=require('../../src/chemistry_agent/web/structure/import.js');
+global.StructureParser=require('../../frontend/viewers/structure/parser.js');
+global.StructureTrajectory=require('../../frontend/viewers/structure/trajectory-store.js');
+const {open}=require('../../frontend/viewers/structure/import.js');
 const poscar=(x,element='Cu')=>`image\n1\n3 0 0\n0 3 0\n0 0 8\n${element}\n1\nSelective dynamics\nDirect\n${x} 0 0 F F F\n`;
 
 test('explicit NEB sequence preserves order, cells, constraints and frame source',async()=>{

@@ -133,8 +133,8 @@ def test_structure_routes_and_limits(
         assert client.get("/structures").status_code == 200
         assert 'data-src="/structures?embed=1"' in client.get("/").text
         for name in ("app.js", "import.js", "trajectory-store.js", "vendor/3Dmol-min.js"):
-            assert client.get(f"/assets/structure/{name}").status_code == 200
-        renderer = client.get("/assets/structure/vendor/3Dmol-min.js")
+            assert client.get(f"/assets/viewers/structure/{name}").status_code == 200
+        renderer = client.get("/assets/viewers/structure/vendor/3Dmol-min.js")
         assert renderer.is_success
         # Both atom shaders and all three front-facing mesh shaders use the
         # adjustable lighting. WebGL2 draws periodic copies without extra atoms.

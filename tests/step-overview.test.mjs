@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { overviewContent, resultPresentation, stepOverview } from '../src/chemistry_agent/web/step-overview.mjs';
+import { overviewContent, resultPresentation, stepOverview } from '../frontend/workspace/compute/step-overview.mjs';
 
 test('a presentation can only reference the same result and cannot inject markup or status', () => {
   const result = {

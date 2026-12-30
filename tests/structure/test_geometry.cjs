@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
-const G=require('../../src/chemistry_agent/web/structure/geometry.js');
-const {StructureDocument}=require('../../src/chemistry_agent/web/structure/parser.js');
+const G=require('../../frontend/viewers/structure/geometry.js');
+const {StructureDocument}=require('../../frontend/viewers/structure/parser.js');
 const atom=(elem,x,y=0,z=0)=>({elem,x,y,z});
 const frame={cell:[[10,0,0],[3,8,0],[1,2,9]],pbc:[true,true,false],atoms:[atom('O',-1,9,12)]};
 const before=JSON.stringify(frame),wrapped=G.wrap(frame),fractional=G.basis(frame.cell).fractional([wrapped.atoms[0].x,wrapped.atoms[0].y,wrapped.atoms[0].z]);
@@ -20,7 +20,7 @@ assert.equal(G.followAtom({...f,atoms:f.atoms.slice().reverse()},{id:'9',element
 assert.throws(()=>G.followAtom(f,{index:1,element:'O',signature:'O,H'}),/无法对应/);
 console.log('Periodic wrap, skewed MIC, hydrogen bond geometry, and ID following passed.');
 
-const {removeDrift,centerOfMass}=require('../../src/chemistry_agent/web/structure/geometry.js');
+const {removeDrift,centerOfMass}=require('../../frontend/viewers/structure/geometry.js');
 const reference={atoms:[{elem:'H',mass:1,x:0,y:0,z:0},{elem:'O',mass:3,x:4,y:0,z:0}],cell:[[10,0,0],[0,10,0],[0,0,10]]};
 const shifted={...reference,atoms:reference.atoms.map(a=>({...a,x:a.x+7,y:a.y-2,z:a.z+3}))};
 const driftBefore=JSON.stringify(shifted),corrected=removeDrift(shifted,reference,[0,1],[0,1]);

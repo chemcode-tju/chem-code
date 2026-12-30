@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {verifyBatchNotices,verifyBatchReports} from './continuation-report-checks.mjs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
-const web = new URL('../src/chemistry_agent/web/',import.meta.url);
+const web = new URL('../frontend/',import.meta.url);
 const origin = 'https://chem-continuation.test';
 const screenshots = process.env.CONTINUATION_BROWSER_SCREENSHOTS;
 const api = '/api/job-monitor/continuation';
@@ -319,7 +319,7 @@ try {
     assert.equal(policy.instruction,'仅核对输出，保留 0.046 eV/Å。');
     await capture('phone');
     await page.emulateMedia({colorScheme:'dark'});
-    await page.evaluate(async()=>{ (await import('/assets/i18n.mjs')).setLanguage('en'); });
+    await page.evaluate(async()=>{ (await import('/assets/components/i18n.mjs')).setLanguage('en'); });
     await visible('#continuation-check:enabled');
     await capture('phone-en');
     await page.setViewportSize({width:768,height:945});
@@ -387,7 +387,7 @@ try {
     await page.setViewportSize({width:390,height:844});
     await capture('chat-phone-en');
     // A model can be configured while follow-up is off. The preset must never enable it.
-    await page.evaluate(async()=>{(await import('/assets/i18n.mjs')).setLanguage('zh-CN');});
+    await page.evaluate(async()=>{(await import('/assets/components/i18n.mjs')).setLanguage('zh-CN');});
     await page.setViewportSize({width:1440,height:900});
     policy.collection={enabled:false,mode:'lead',choice:null,patterns:[],focus:''};
     policy.enabled=false;
@@ -514,12 +514,12 @@ try {
     snapshot.events[1].collection.has_materials=true;
     await refresh();
     await stopped.locator('[data-cont-action="results"]').waitFor();
-    await page.evaluate(async()=>{ (await import('/assets/i18n.mjs')).setLanguage('en'); });
+    await page.evaluate(async()=>{ (await import('/assets/components/i18n.mjs')).setLanguage('en'); });
     await page.setViewportSize({width:768,height:950});
     await el('#monitor-tasks-scroll').evaluate(node=>node.scrollTop=0);
     await capture('collection-en');
     // After setup the empty state should open the relevant list without enrolling anyone.
-    await page.evaluate(async()=>{ (await import('/assets/i18n.mjs')).setLanguage('zh-CN'); });
+    await page.evaluate(async()=>{ (await import('/assets/components/i18n.mjs')).setLanguage('zh-CN'); });
     const savedWrites=writes.length;
     library.items=[];
     snapshot.jobs=snapshot.jobs.filter(row=>row.project_id!==project);

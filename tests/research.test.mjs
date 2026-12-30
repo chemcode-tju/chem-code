@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {comparisonRows, recordKey, researchCSV, scientificFacts, stepLabel} from '../src/chemistry_agent/web/research-data.mjs';
-import {createProgressFeed} from '../src/chemistry_agent/web/progress-feed.mjs';
-import {setLanguage} from '../src/chemistry_agent/web/i18n.mjs';
+import {comparisonRows, recordKey, researchCSV, scientificFacts, stepLabel} from '../frontend/workspace/research-data.mjs';
+import {createProgressFeed} from '../frontend/workspace/compute/progress-feed.mjs';
+import {setLanguage} from '../frontend/components/i18n.mjs';
 
 const attempt = {
   project:'Cu', session:'session', plan:'plan', node:'path', job_id:'job', revision:1,

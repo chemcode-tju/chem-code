@@ -78,7 +78,7 @@ def test_workspace_preserves_attachments_structures_models_and_routes(settings_f
         assert (
             old_agent_link.headers["location"] == "/settings?session=fixture&host=cluster-b#agent"
         )
-        assert client.get("/assets/calculations.mjs").headers["cache-control"] == "no-cache"
+        assert client.get("/assets/workspace/compute/calculations.mjs").headers["cache-control"] == "no-cache"
         for identifier in (
             "project-list",
             "agent-picker",

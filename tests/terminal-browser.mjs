@@ -5,11 +5,11 @@ import {randomUUID} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
-import {terminalURL} from '../src/chemistry_agent/web/terminal-link.mjs';
+import {terminalURL} from '../frontend/workspace/terminal/terminal-link.mjs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 const origin = 'https://chem-terminal.test';
-const web = new URL('../src/chemistry_agent/web/',import.meta.url);
+const web = new URL('../frontend/',import.meta.url);
 const screenshots = process.env.TERMINAL_BROWSER_SCREENSHOTS;
 if (screenshots) mkdirSync(screenshots,{recursive:true});
 const contentTypes = {css:'text/css',mjs:'application/javascript',js:'application/javascript',html:'text/html',svg:'image/svg+xml',woff2:'font/woff2'};
@@ -175,9 +175,9 @@ async function verify(width,lang,theme) {
     await page.waitForFunction(()=>document.querySelector('#font-reset').textContent==='18 px');
     await click('#font-reset');
     await page.waitForFunction(()=>document.querySelector('#font-reset').textContent==='14 px');
-    await page.evaluate(async lang => (await import('/assets/i18n.mjs')).setLanguage(lang==='en'?'zh-CN':'en'), lang);
+    await page.evaluate(async lang => (await import('/assets/components/i18n.mjs')).setLanguage(lang==='en'?'zh-CN':'en'), lang);
     assert.equal(await el('#connection').textContent(),lang==='en'?'已连接':'Connected');
-    await page.evaluate(async lang => (await import('/assets/i18n.mjs')).setLanguage(lang),lang);
+    await page.evaluate(async lang => (await import('/assets/components/i18n.mjs')).setLanguage(lang),lang);
     await click('#new-terminal');
     await el('#terminal-directories button[aria-pressed=true]').press('ArrowDown');
     assert.equal(await el('#terminal-directories button[aria-pressed=true] code').textContent(),job.directory);

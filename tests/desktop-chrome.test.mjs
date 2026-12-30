@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
-const themeSource = readFileSync(new URL("../src/chemistry_agent/web/theme.js", import.meta.url), "utf8");
-const glassCss = readFileSync(new URL("../src/chemistry_agent/web/solid-glass.css", import.meta.url), "utf8");
-const chatWorkspaceCss = readFileSync(new URL("../src/chemistry_agent/web/chat-workspace.css", import.meta.url), "utf8");
+const themeSource = readFileSync(new URL("../frontend/design/theme.js", import.meta.url), "utf8");
+const glassCss = readFileSync(new URL("../frontend/design/solid-glass.css", import.meta.url), "utf8");
+const chatWorkspaceCss = readFileSync(new URL("../frontend/chat/chat-workspace.css", import.meta.url), "utf8");
 
 function runThemeScript({ desktop = true, initialStorage = {} } = {}) {
   const posted = [];

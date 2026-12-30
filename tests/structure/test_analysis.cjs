@@ -1,9 +1,9 @@
 'use strict';
 const assert=require('node:assert/strict');
-const spatial=require('../../src/chemistry_agent/web/structure/spatial.js');
-const geometry=require('../../src/chemistry_agent/web/structure/geometry.js');
-const metrics=require('../../src/chemistry_agent/web/structure/metrics.js');
-const context=require('../../src/chemistry_agent/web/structure/context.js');
+const spatial=require('../../frontend/viewers/structure/spatial.js');
+const geometry=require('../../frontend/viewers/structure/geometry.js');
+const metrics=require('../../frontend/viewers/structure/metrics.js');
+const context=require('../../frontend/viewers/structure/context.js');
 const near=(a,b,tol=1e-9)=>assert.ok(Math.abs(a-b)<tol,a+' differs from '+b);
 const atom=(x,y=0,z=0,props={})=>({x,y,z,elem:'Cu',...props});
 const all=[true,true,true],slab=[true,true,false];

@@ -1,12 +1,12 @@
 'use strict';
 const assert=require('node:assert/strict');
 global.window=global;global.self=global;global.document={};
-global.$3Dmol=require('../../src/chemistry_agent/web/structure/vendor/3Dmol-min.js');
+global.$3Dmol=require('../../frontend/viewers/structure/vendor/3Dmol-min.js');
 for(const [name,file] of Object.entries({Trajectory:'trajectory-store',Protein:'protein',Appearance:'appearance',
   Geometry:'geometry',Context:'context',Selection:'selection',Topology:'topology'}))
-  global['Structure'+name]=require('../../src/chemistry_agent/web/structure/'+file+'.js');
-const bonds=require('../../src/chemistry_agent/web/structure/protein-bonds.js');
-const scene=require('../../src/chemistry_agent/web/structure/scene.js');
+  global['Structure'+name]=require('../../frontend/viewers/structure/'+file+'.js');
+const bonds=require('../../frontend/viewers/structure/protein-bonds.js');
+const scene=require('../../frontend/viewers/structure/scene.js');
 
 async function read(text,ext='pdb'){
   const {store}=await StructureProtein.open(new File([text],'sample.'+ext),ext);
@@ -140,7 +140,7 @@ const records=loop('struct_conn','conn_type_id ptnr1_auth_asym_id ptnr1_auth_com
     'CONECT 4400 4401 4402','END'
   ].join('\n'));
   assert.deepEqual(heme.atoms.map(a=>a.bonds),[[1,2],[0],[0]]);
-  const {StructureViews}=require('../../src/chemistry_agent/web/structure/viewport.js');
+  const {StructureViews}=require('../../frontend/viewers/structure/viewport.js');
   const small=StructureViews.prototype.prepareModel.call({},heme,{scale:1},
     heme.atoms.map(()=>({visible:true,style:'stick',palette:'jmol'})));
   assert.deepEqual(small.atoms.map(a=>a.bonds),[[1,2],[0],[0]]);

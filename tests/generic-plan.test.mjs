@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {generalRows, nodeStatus, renderGeneralPlan} from '../src/chemistry_agent/web/general-plan.mjs';
-import {kindName} from '../src/chemistry_agent/web/plan-layout.mjs';
+import {generalRows, nodeStatus, renderGeneralPlan} from '../frontend/workspace/compute/general-plan.mjs';
+import {kindName} from '../frontend/workspace/compute/plan-layout.mjs';
 
 test('generic jobs are primary calculation cards with script resources and file dependencies', () => {
   const node = {id:'md', title:'LAMMPS', kind:'job', inputs:{}, depends_on:[],
@@ -37,7 +37,7 @@ test('research completion is separate from a retained failed attempt', () => {
 });
 
 test('canvas groups explicitly owned jobs and projects their external dependencies without mutating the plan', async()=>{
-  const {workflowView,childJobSummary}=await import('../src/chemistry_agent/web/plan-presentation.mjs');
+  const {workflowView,childJobSummary}=await import('../frontend/workspace/compute/plan-presentation.mjs');
   const nodes=[{id:'prepare',kind:'model',depends_on:[]},
     {id:'relax',kind:'task',depends_on:['prepare']},
     {id:'a',kind:'job',title:'attempt <1>',parent_task:'relax',depends_on:['prepare']},
@@ -63,8 +63,8 @@ test('canvas groups explicitly owned jobs and projects their external dependenci
 });
 
 test('interleaved ownership never introduces a dependency cycle into the canvas',async()=>{
-  const {workflowView}=await import('../src/chemistry_agent/web/plan-presentation.mjs');
-  const {graphLayers}=await import('../src/chemistry_agent/web/general-plan.mjs');
+  const {workflowView}=await import('../frontend/workspace/compute/plan-presentation.mjs');
+  const {graphLayers}=await import('../frontend/workspace/compute/general-plan.mjs');
   const nodes=[{id:'a',kind:'task',depends_on:[]},{id:'b',kind:'task',depends_on:['a']},
     {id:'job',kind:'job',parent_task:'a',depends_on:['b']}];
   const view=workflowView({nodes,runtime:{}});

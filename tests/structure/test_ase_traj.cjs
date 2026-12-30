@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const ASE=require('../../src/chemistry_agent/web/structure/ase-traj.js');
+const ASE=require('../../frontend/viewers/structure/ase-traj.js');
 function int64(n){const b=Buffer.alloc(8);b.writeBigInt64LE(BigInt(n));return b;}
 async function main(){
   const header=Buffer.concat([Buffer.from('- of UlmASE-Trajectory  '),int64(3),int64(2),int64(48)]);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {setLanguage, t} from '../src/chemistry_agent/web/i18n.mjs';
+import {setLanguage, t} from '../frontend/components/i18n.mjs';
 
 test('plan runtime labels translate without changing progress values or units', () => {
   setLanguage('en');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { externalContextView as view } from '../src/chemistry_agent/web/external-context.mjs';
+import { externalContextView as view } from '../frontend/chat/external-context.mjs';
 
 test('missing telemetry has no placeholders or empty meter', () => {
   assert.deepEqual(view({managed_by:'antigravity'}).rows, []);

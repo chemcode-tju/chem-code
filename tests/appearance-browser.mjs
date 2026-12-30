@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const origin = "https://chem-appearance.test";
-const web = new URL("../src/chemistry_agent/web/", import.meta.url);
+const web = new URL("../frontend/", import.meta.url);
 const types = { html:"text/html", css:"text/css", js:"text/javascript", mjs:"text/javascript",
   svg:"image/svg+xml", woff2:"font/woff2", json:"application/json" };
 const agent = { id:"local-builtin", instance_id:"local-builtin", name:"Chem Agent", backend:"builtin",
@@ -80,7 +80,7 @@ async function sidebar(page, {width,native,touch}) {
     assert.equal(await page.locator("#sidebar-content").isVisible(), open);
     assert.equal(await page.locator("#research-entry").isVisible(), open);
     assert.equal(await toggle.getAttribute("title"), await toggle.getAttribute("aria-label"));
-    assert.equal(await toggle.locator("use").getAttribute("href"),"/assets/ui-icons.svg#i-panel-left-"+(open?"close":"open"));
+    assert.equal(await toggle.locator("use").getAttribute("href"),"/assets/design/ui-icons.svg#i-panel-left-"+(open?"close":"open"));
     if (native) {
       assert.equal(await toggle.isVisible(),false);
       const actions = await page.evaluate(() => window.bridgeCalls.filter(value=>value.action==="toolbar").at(-1).actions);

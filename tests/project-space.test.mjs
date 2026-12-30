@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {setLanguage} from '../src/chemistry_agent/web/i18n.mjs';
+import {setLanguage} from '../frontend/components/i18n.mjs';
 import {editable, excerpt, fileSize, itemSummary, resource, spaceIndex, statusLabel, thumbnail,
-  versionKey} from '../src/chemistry_agent/web/project-space-data.mjs';
-import {spaceContent} from '../src/chemistry_agent/web/project-space-view.mjs';
+  versionKey} from '../frontend/projects/project-space-data.mjs';
+import {spaceContent} from '../frontend/projects/project-space-view.mjs';
 
 const recent={id:'output:new',title:'scan.csv',path:'fit/scan.csv',kind:'data',source:'output',
   session_id:'first',version:2,versions:2,group:'a',at:'2026-12-01T10:00:00Z',size:100};

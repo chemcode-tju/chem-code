@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import {afterEach, test} from 'node:test';
-import {buildTurns, TOOL_LABELS} from '../src/chemistry_agent/web/core.mjs';
-import {setLanguage, t} from '../src/chemistry_agent/web/i18n.mjs';
-import {projectLocations} from '../src/chemistry_agent/web/project-location.mjs';
-import {messagePage} from '../src/chemistry_agent/web/project-mail.mjs';
+import {buildTurns, TOOL_LABELS} from '../frontend/components/core.mjs';
+import {setLanguage, t} from '../frontend/components/i18n.mjs';
+import {projectLocations} from '../frontend/projects/project-location.mjs';
+import {messagePage} from '../frontend/projects/project-mail.mjs';
 import {
   executionLabel, isProjectEvent, messageBody, messageRow, projectActivity, projectChats, projectContacts,
   projectEventThread, threadReportBody, threadReportLink, threadRow,
-} from '../src/chemistry_agent/web/project-view.mjs';
+} from '../frontend/projects/project-view.mjs';
 
 const lead = '10000000-0000-4000-9000-000000000000';
 const child = '20000000-0000-4000-9000-000000000000';

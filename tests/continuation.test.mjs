@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {setLanguage,t} from '../src/chemistry_agent/web/i18n.mjs';
-import {toolbarScope} from '../src/chemistry_agent/web/desktop-chrome.mjs';
-import {batchEligible,batchRequest} from '../src/chemistry_agent/web/continuation-batch.mjs';
-import {parseBatchIds,reportIssue,reportRequest,reportRow} from '../src/chemistry_agent/web/continuation-reports.mjs';
-import {batchEvents,batchSlot} from '../src/chemistry_agent/web/continuation-notices.mjs';
-import {collectionDraft,collectionError,collectionIssue,collectionPolicy,localAnalysts} from '../src/chemistry_agent/web/continuation-collection.mjs';
-import {assistantState,assistantView,collectionGuide,projectRows,projectSummary,renderItem,statusMark,timeText} from '../src/chemistry_agent/web/continuation-view.mjs';
+import {setLanguage,t} from '../frontend/components/i18n.mjs';
+import {toolbarScope} from '../frontend/workspace/desktop-chrome.mjs';
+import {batchEligible,batchRequest} from '../frontend/projects/continuation-batch.mjs';
+import {parseBatchIds,reportIssue,reportRequest,reportRow} from '../frontend/projects/continuation-reports.mjs';
+import {batchEvents,batchSlot} from '../frontend/projects/continuation-notices.mjs';
+import {collectionDraft,collectionError,collectionIssue,collectionPolicy,localAnalysts} from '../frontend/projects/continuation-collection.mjs';
+import {assistantState,assistantView,collectionGuide,projectRows,projectSummary,renderItem,statusMark,timeText} from '../frontend/projects/continuation-view.mjs';
 
 const project = {id:'a',name:'Ni · 1.25 eV',status:'waiting',instruction:'private',reason:'等待作业或方案条件'};
 const job = {key:'one',project_id:'a',host:'nd2',job_id:'121',source:'plan',session_id:'chat1',

@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-CN" class="workbench">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设置 · Chem Code</title>
+  <link rel="icon" href="/assets/design/favicon.svg?v=cat-02" type="image/svg+xml">
+  <script src="/assets/design/theme.js"></script>
+  <script src="/assets/settings/settings-boot.js"></script>
+  <script type="module" src="/assets/components/i18n.mjs"></script>
+  <link rel="stylesheet" href="/assets/design/theme.css">
+  <link rel="stylesheet" href="/assets/settings/settings.css">
+  <link rel="stylesheet" href="/assets/settings/compute-settings.css">
+  <link rel="stylesheet" href="/assets/settings/knowledge-settings.css">
+  <link rel="stylesheet" href="/assets/settings/hosting-settings.css">
+  <script type="module" src="/assets/settings/settings.mjs"></script>
+  <link rel="stylesheet" href="/assets/components/choices.css">
+  <script type="module" src="/assets/components/choices.mjs"></script>
+  <link rel="stylesheet" href="/assets/chat/agent-controls.css">
+  <link rel="stylesheet" href="/assets/design/solid-glass.css">
+</head>
+<body>
+  <div id="settings-loading" role="status"><span id="settings-loading-label"></span><button class="secondary" id="settings-retry" type="button" hidden>重新加载</button></div>
+  <dialog id="font-catalog" aria-labelledby="font-catalog-title">
+    <header><h2 id="font-catalog-title">选择字体</h2><button type="button" class="icon-button toolbar-button" data-close-font aria-label="关闭" title="关闭"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-close"/></svg></button></header>
+    <div class="font-query">
+      <input id="font-query" type="search" autocomplete="off" maxlength="96" aria-label="搜索或输入字体名称" placeholder="搜索或输入字体名称">
+      <p class="hint" id="font-advice" role="status"></p>
+    </div>
+    <div id="font-sample" aria-hidden="true">
+      <span>结构优化与能量分析</span> <span data-no-i18n>Cu(111) · H₂O</span>
+      <code data-no-i18n>atoms.get_potential_energy()</code>
+    </div>
+    <div id="font-choices" role="group" aria-labelledby="font-catalog-title"></div>
+    <footer><button type="button" data-close-font class="quiet-button">取消</button><button class="primary" type="button" id="font-apply">应用字体</button></footer>
+  </dialog>
+  <div class="settings-sheet">
+  <header class="settings-header"><h1>设置</h1><a class="close-settings icon-button toolbar-button" href="/" aria-label="关闭设置" title="关闭设置"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-close"/></svg></a></header>
+  <aside class="settings-sidebar"><nav role="tablist" aria-label="设置分类" aria-orientation="vertical">
+    <button id="tab-appearance" role="tab" aria-controls="appearance" aria-selected="true" data-tab="appearance" title="外观与语言" aria-label="外观与语言"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-appearance"/></svg><span>外观与语言</span><span class="settings-short" aria-hidden="true">主题</span></button>
+    <button id="tab-agent" role="tab" aria-controls="agent-settings" aria-selected="false" tabindex="-1" data-tab="agent" title="Agent 与模型" aria-label="Agent 与模型"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-model"/></svg><span>Agent 与模型</span><span class="settings-short" aria-hidden="true">模型</span></button>
+    <button id="tab-knowledge" role="tab" aria-controls="knowledge" aria-selected="false" tabindex="-1" data-tab="knowledge" title="知识与技能" aria-label="知识与技能"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-memory"/></svg><span>知识与技能</span><span class="settings-short" aria-hidden="true">知识</span></button>
+    <button id="tab-automation" role="tab" aria-controls="automation" aria-selected="false" tabindex="-1" data-tab="automation" title="运行概览" aria-label="运行概览"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-automation"/></svg><span>运行概览</span><span class="settings-short" aria-hidden="true">状态</span></button>
+    <button id="tab-servers" role="tab" aria-controls="servers" aria-selected="false" tabindex="-1" data-tab="servers" title="服务器与环境" aria-label="服务器与环境"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-servers"/></svg><span>服务器与环境</span><span class="settings-short" aria-hidden="true">主机</span></button>
+  </nav></aside>
+  <main>
+    <section class="settings-panel" id="appearance" data-panel="appearance" role="tabpanel" aria-labelledby="tab-appearance">
+      <header class="settings-panel-heading">
+        <h2>外观与语言</h2>
+        <div class="settings-language">
+          <label class="sr-only" for="language">语言</label>
+          <select id="language"><option value="zh-CN">简体中文</option><option value="en">English</option></select>
+        </div>
+      </header>
+      <div class="settings-panel-body">
+        <div id="settings-account" class="settings-section" hidden><h3>账户</h3><div class="account-row settings-card"><span class="account-avatar" id="settings-avatar">C</span><div><strong id="settings-username">正在读取…</strong></div><button class="secondary" id="settings-logout" type="button" hidden>退出登录</button></div></div>
+        <section class="settings-card settings-card-body">
+          <h3 id="mode-label" class="settings-card-title">显示模式</h3>
+          <div class="theme-options" role="group" aria-labelledby="mode-label">
+            <button type="button" data-mode="system" aria-pressed="false">
+              <span class="theme-mini theme-system" aria-hidden="true"><i></i><b></b></span>
+              <span class="mode-name"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-monitor"/></svg>跟随系统</span>
+            </button>
+            <button type="button" data-mode="light" aria-pressed="false">
+              <span class="theme-mini theme-light" aria-hidden="true"><i></i><b></b></span>
+              <span class="mode-name"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-sun"/></svg>浅色</span>
+            </button>
+            <button type="button" data-mode="dark" aria-pressed="false">
+              <span class="theme-mini theme-dark" aria-hidden="true"><i></i><b></b></span>
+              <span class="mode-name"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-moon"/></svg>深色</span>
+            </button>
+          </div>
+        </section>
+        <section class="settings-card settings-card-body">
+          <div class="palette-heading">
+            <h3 id="palette-label" class="settings-card-title">主题配色</h3>
+            <span id="active-palette" aria-hidden="true"></span>
+            <button class="icon-button toolbar-button" type="button" id="palette-reset" aria-label="恢复默认配色" title="恢复默认配色">
+              <svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-rotate-ccw"/></svg>
+            </button>
+          </div>
+          <div id="palette-options" role="group" aria-labelledby="palette-label"></div>
+          <div id="custom-palette" hidden>
+            <label for="custom-color">自定义颜色</label>
+            <input type="color" id="custom-color">
+            <input type="text" id="color-hex" spellcheck="false" autocomplete="off" maxlength="7" placeholder="#5476CD"
+              pattern="#?[0-9a-fA-F]{6}" aria-label="十六进制色值" aria-describedby="color-error">
+            <p id="color-error" class="hint" role="alert"></p>
+          </div>
+        </section>
+        <section class="settings-card settings-card-body" id="font-settings">
+          <div class="palette-heading">
+            <h3 class="settings-card-title">字体与字号</h3>
+            <button type="button" class="icon-button toolbar-button" id="font-reset" aria-label="恢复默认字体" title="恢复默认字体">
+              <svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-rotate-ccw"/></svg>
+            </button>
+          </div>
+          <div class="font-row">
+            <span id="ui-font-label">界面字体</span>
+            <button type="button" id="ui-font" class="font-open" aria-haspopup="dialog" aria-labelledby="ui-font-label ui-font-value" data-font="uiFont"><span id="ui-font-value">系统默认</span><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-chevron"/></svg></button>
+          </div>
+          <div class="font-row">
+            <span id="chat-font-label">对话正文</span>
+            <button type="button" id="chat-font" class="font-open" aria-haspopup="dialog" aria-labelledby="chat-font-label chat-font-value" data-font="chatFont"><span id="chat-font-value">跟随界面</span><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-chevron"/></svg></button>
+            <label for="chat-font-size" class="sr-only">对话字号</label>
+            <select id="chat-font-size"><option value="13">13 px</option><option value="14">14 px</option><option value="15">15 px</option><option value="16">16 px</option><option value="17">17 px</option><option value="18">18 px</option><option value="19">19 px</option><option value="20">20 px</option><option value="21">21 px</option><option value="22">22 px</option></select>
+          </div>
+          <div class="font-row">
+            <span id="code-font-label">代码与终端</span>
+            <button type="button" id="code-font" class="font-open" aria-haspopup="dialog" aria-labelledby="code-font-label code-font-value" data-font="codeFont"><span id="code-font-value">等宽默认</span><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-chevron"/></svg></button>
+            <label for="terminal-font-size" class="sr-only">代码与终端字号</label>
+            <select id="terminal-font-size"></select>
+          </div>
+          <p class="reading-preview"><span>结构优化与能量分析</span> <span data-no-i18n>Cu(111) · H₂O</span><code data-no-i18n>atoms.get_potential_energy()</code></p>
+        </section>
+        <p id="appearance-notice" class="hint" role="status"></p>
+      </div>
+    </section>
+    <section id="agent-settings" class="settings-panel" data-panel="agent" role="tabpanel" aria-labelledby="tab-agent" hidden>
+      <header class="settings-panel-heading">
+        <h2>Agent 与模型</h2>
+        <button type="button" id="host-add-agent" class="icon-button toolbar-button" aria-label="添加 Agent" title="添加 Agent" data-local-agent-settings disabled><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-plus"/></svg></button>
+      </header>
+      <div class="settings-panel-body agent-settings-content">
+      <section class="agent-instance-section" aria-labelledby="agent-instances-heading">
+      <h3 class="sr-only" id="agent-instances-heading">Agent 实例</h3>
+      <div class="settings-panel-body">
+        <div class="hosting-toolbar" data-local-agent-settings>
+          <div class="hosting-host"><label for="agent-host">运行主机</label><select id="agent-host" data-no-i18n></select></div>
+          <div class="hosting-actions">
+            <button type="button" id="host-discover" class="icon-button toolbar-button" title="检测并添加 Agent" aria-label="检测并添加 Agent" disabled><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-radar"/></svg></button>
+            <a class="icon-button toolbar-button" id="agent-server-settings" href="#servers" title="服务器设置" aria-label="服务器设置"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-servers"/></svg></a>
+          </div>
+        </div>
+      <p id="hosting-notice" class="settings-status" role="status" aria-live="polite"></p>
+      <form id="instance-form" class="settings-form hosting-form" hidden>
+        <h3 id="instance-title">添加 Agent</h3>
+        <label for="instance-name">名称</label><input id="instance-name" required maxlength="160">
+        <label for="instance-backend">Agent 类型</label><select id="instance-backend"><option value="codex">Codex</option><option value="antigravity">Antigravity</option></select>
+        <label for="instance-executable">程序路径</label><input id="instance-executable" required value="codex" spellcheck="false">
+        <label for="instance-model">默认模型</label><input id="instance-model" list="instance-models" placeholder="跟随 Agent"><datalist id="instance-models"></datalist>
+        <label for="instance-effort">推理强度</label><input id="instance-effort" list="instance-efforts" placeholder="跟随模型"><datalist id="instance-efforts"></datalist>
+        <label class="checkbox"><input id="instance-enabled" type="checkbox" checked>启用 Agent</label>
+        <div class="actions"><button id="instance-cancel" type="button" class="quiet-button">取消</button><button id="instance-probe" type="button" class="secondary">保存并读取模型</button><button class="primary" type="submit">保存</button></div>
+      </form>
+      <div class="agent-service-list settings-card" id="local-agent-services">
+      <details class="agent-row" id="chem-agent-settings">
+        <summary><svg class="icon agent-logo" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-flask"/></svg><span class="agent-identity"><strong>Chem Agent</strong><span class="agent-model" data-model-for="builtin">正在读取…</span></span><svg class="icon disclosure" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-chevron"/></svg></summary>
+        <form id="model-form" class="settings-form">
+          <label for="provider">模型来源</label>
+          <select id="provider">
+            <option value="chatgpt">ChatGPT</option>
+            <option value="deepseek">DeepSeek API Key</option>
+            <option value="openai-compatible">OpenAI 兼容 API / 本地模型</option>
+          </select>
+          <section id="chatgpt-panel" class="settings-subform">
+            <label for="chatgpt-account" hidden>ChatGPT 账号</label>
+            <select id="chatgpt-account" hidden></select>
+            <div class="connection-summary">
+              <p id="chatgpt-status" role="status">正在检查登录状态…</p>
+              <button id="browser-login" class="secondary" type="button" hidden>使用 ChatGPT 登录</button>
+              <button id="cancel-login" type="button" class="secondary" hidden>取消登录</button>
+            </div>
+            <div id="authorization" hidden>
+              <a id="authorization-link" target="_blank" rel="noopener noreferrer" hidden>打开授权页</a>
+              <p id="device-code-row" hidden>设备码：<strong id="device-code"></strong></p>
+            </div>
+            <details id="provider-connections" class="config-editor">
+              <summary>连接选项</summary>
+              <div class="actions">
+                <button id="device-login" class="secondary" type="button" hidden>使用设备码登录</button>
+                <button id="add-account" class="secondary" type="button" hidden>添加 ChatGPT 账号</button>
+                <button id="chatgpt-logout" class="quiet-button" type="button" hidden>退出 ChatGPT</button>
+                <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">管理 ChatGPT 用量</a>
+              </div>
+            </details>
+          </section>
+          <section id="api-panel" class="settings-subform" hidden>
+            <label for="base-url">服务地址</label>
+            <input id="base-url" type="url" placeholder="https://…/v1" maxlength="2048" autocomplete="off">
+            <label for="api-key">API Key</label>
+            <input id="api-key" type="password" maxlength="8192" autocomplete="new-password" placeholder="输入 API Key" spellcheck="false">
+            <button id="clear-key" class="quiet-button" type="button" hidden>删除已保存的 API Key</button>
+            <label id="thinking-label" class="checkbox"><input id="thinking" type="checkbox">启用 DeepSeek 思考模式</label>
+          </section>
+          <label for="model-choice">默认模型</label>
+          <div class="model-choice-row">
+            <select id="model-choice"><option value="">自动选择</option></select>
+            <button id="refresh-models" class="icon-button toolbar-button" type="button" title="刷新模型" aria-label="刷新模型">
+              <svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-refresh"/></svg>
+            </button>
+          </div>
+          <p id="catalog-status" class="hint" role="status"></p>
+          <div id="model-advanced" class="settings-subform" hidden>
+            <label for="model">模型 ID <span id="model-optional">（可选）</span></label>
+            <input id="model" type="text" maxlength="160" autocomplete="off" placeholder="留空自动选择可用模型">
+          </div>
+          <div class="actions footer">
+            <span class="unsaved-state" data-dirty-for="builtin" role="status" hidden>未保存</span>
+            <button id="test-model" type="button" class="secondary">保存并测试连接</button>
+            <button id="builtin-save" class="primary" type="submit">保存</button>
+          </div>
+          <p class="settings-status" id="model-notice" role="status"></p>
+        </form>
+      </details>
+      <details class="agent-row" id="codex-settings" data-local-agent-settings>
+        <summary><svg class="icon agent-logo" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-gpt"/></svg><span class="agent-identity"><strong>Codex</strong><span class="agent-model" data-model-for="codex">正在读取…</span></span><svg class="icon disclosure" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-chevron"/></svg></summary>
+        <div class="settings-form">
+          <label for="codex-executable">程序路径</label><input id="codex-executable" list="codex-executable-options" value="codex" autocomplete="off" spellcheck="false"><datalist id="codex-executable-options"></datalist>
+          <label for="codex-model">默认模型</label><select id="codex-model"><option value="">跟随 Codex</option></select>
+          <label for="codex-effort">推理强度</label><select id="codex-effort"><option value="">跟随模型</option></select>
+          <div class="actions">
+            <span class="agent-connection-state" data-connection-for="codex" role="status">尚未检测</span>
+            <span class="unsaved-state" data-dirty-for="codex" role="status" hidden>未保存</span>
+            <button id="codex-probe" type="button" class="secondary">检测连接</button>
+            <button id="codex-save" class="primary" type="button">保存</button>
+          </div>
+        </div>
+      </details>
+      <details class="agent-row" id="antigravity-settings" data-local-agent-settings>
+        <summary><img class="agent-logo" src="/assets/design/antigravity.svg" alt=""><span class="agent-identity"><strong>Antigravity</strong><span class="agent-model" data-model-for="antigravity">正在读取…</span></span><svg class="icon disclosure" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-chevron"/></svg></summary>
+        <div class="settings-form">
+          <label for="antigravity-executable">程序路径</label><input id="antigravity-executable" value="agy" autocomplete="off" spellcheck="false">
+          <label for="antigravity-model">默认模型</label><select id="antigravity-model"><option value="">跟随 Antigravity</option></select>
+          <label for="antigravity-effort">推理强度</label><select id="antigravity-effort"><option value="">跟随模型</option></select>
+          <div class="actions">
+            <span class="agent-connection-state" data-connection-for="antigravity" role="status">尚未检测</span>
+            <span class="unsaved-state" data-dirty-for="antigravity" role="status" hidden>未保存</span>
+            <button id="antigravity-probe" type="button" class="secondary">检测连接</button>
+            <button id="antigravity-save" class="primary" type="button">保存</button>
+          </div>
+        </div>
+      </details>
+      </div>
+      <div id="host-agent-list" class="agent-service-list settings-card" data-local-agent-settings></div>
+      <p id="agent-notice" role="status" aria-live="polite"></p>
+      </div>
+      </section>
+      <section id="task-agent-settings" data-local-agent-settings aria-labelledby="task-presets-heading">
+        <header class="settings-panel-heading"><h3 id="task-presets-heading">执行预设</h3><button type="button" class="icon-button toolbar-button" data-add-preset aria-label="添加预设" title="添加预设"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-plus"/></svg></button></header>
+        <div class="settings-card task-preset-card">
+        <div data-presets></div>
+        <form class="settings-form" hidden>
+          <label for="preset-name">名称</label><input id="preset-name" name="name" required maxlength="80">
+          <label for="preset-instance">Agent</label><select id="preset-instance" name="instance" required></select>
+          <label for="preset-model">模型</label><select id="preset-model" name="model" required></select>
+          <label for="preset-effort">推理强度</label><select id="preset-effort" name="effort"></select>
+          <label for="preset-instructions">任务指令</label><textarea id="preset-instructions" name="instructions" rows="3" maxlength="4000"></textarea>
+          <div class="actions"><button type="button" class="quiet-button" data-cancel-preset>取消</button><button type="submit" class="primary">保存</button></div>
+        </form>
+        <p role="status" aria-live="polite"></p>
+        </div>
+      </section>
+      </div>
+    </section>
+    <section class="settings-panel compute-panel" id="automation" data-panel="automation" role="tabpanel" aria-labelledby="tab-automation" hidden>
+      <header class="settings-panel-heading"><h2>运行概览</h2></header>
+      <div class="settings-panel-body">
+        <article class="runtime-summary settings-card settings-card-body">
+          <div class="runtime-location"><span>运行主机</span><strong id="runtime-host" data-no-i18n></strong></div>
+          <p id="runtime-monitor" role="status"></p>
+          <details><summary>退出后会怎样？</summary><p>退出桌面端后，运行中的监控助手可按规则唤醒对话。运行主机离线时，自动唤醒暂停。已提交的集群作业不受影响。</p></details>
+        </article>
+        <ol id="compute-steps" class="setup-list settings-card"></ol>
+      <aside class="agent-setup"><a class="quiet-button" href="/?setup=compute" target="_top">在对话中配置<svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-chevron"/></svg></a></aside>
+      </div>
+    </section>
+    <section class="settings-panel compute-panel" id="servers" data-panel="servers" role="tabpanel" aria-labelledby="tab-servers" hidden>
+      <header class="settings-panel-heading"><h2>服务器与环境</h2><button id="node-new" class="icon-button toolbar-button" type="button" title="添加节点" aria-label="添加节点"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-plus"/></svg></button></header>
+      <div class="settings-panel-body">
+        <p id="node-notice" class="settings-status" role="status" aria-live="polite"></p>
+      <div id="node-editor-home"><form id="node-form" class="settings-form node-editor" hidden>
+        <h3 id="node-editor-title">添加节点</h3>
+        <label for="node-transport">连接方式</label><select id="node-transport"><option value="ssh">SSH 主机</option><option value="local">本机直连</option><option value="runner">HTTP Runner</option></select>
+        <div id="node-ssh-fields" class="settings-subform"><label for="node-ssh-alias">SSH 配置</label><div class="model-choice-row"><select id="node-ssh-alias" data-no-i18n></select><button id="node-refresh" class="icon-button toolbar-button" type="button" title="重新读取" aria-label="重新读取"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-refresh"/></svg></button></div>
+          <details class="manual-ssh"><summary>SSH 配置示例</summary><p>在平台主机的 ~/.ssh/config 中添加 Host 配置，然后重新读取。</p><pre data-no-i18n>Host cluster-b
+  HostName server.example.org
+  User your_username</pre></details>
+        </div>
+        <label for="node-id">节点标识</label><input id="node-id" required pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" placeholder="cluster-b" autocomplete="off">
+        <label for="node-name">名称</label><input id="node-name" required autocomplete="off">
+        <div id="node-runner-fields" class="settings-subform"><label for="node-endpoint">Runner 地址</label><input id="node-endpoint" type="url" value="http://127.0.0.1:8767" autocomplete="off"><label for="node-token">连接令牌</label><input id="node-token" type="password" autocomplete="new-password"></div>
+        <label for="node-capabilities">资源标签</label><input id="node-capabilities" placeholder="CPU, GPU, Slurm" autocomplete="off">
+        <label class="checkbox"><input id="node-enabled" type="checkbox" checked>启用节点</label>
+        <div class="actions"><button id="node-cancel" class="quiet-button" type="button">取消</button><button id="node-save" class="primary" type="submit">保存</button></div>
+      </form></div>
+      <div id="node-list" class="server-cards settings-card"></div>
+      </div>
+    </section>
+    <section class="settings-panel knowledge-panel" id="knowledge" data-panel="knowledge" role="tabpanel" aria-labelledby="tab-knowledge" hidden>
+      <header class="settings-panel-heading"><h2>知识与技能</h2></header>
+      <div class="settings-panel-body">
+        <details class="agent-row settings-card">
+        <summary><svg class="icon agent-logo" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-memory"/></svg><span class="agent-identity"><strong>OpenViking</strong><span id="ov-state" class="agent-model"></span></span><svg class="icon disclosure" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-chevron"/></svg></summary>
+        <form id="ov-form" class="settings-form">
+          <label class="checkbox"><input id="ov-enabled" type="checkbox">启用科研知识同步</label>
+          <label for="ov-endpoint">服务地址</label><input id="ov-endpoint" type="url" required value="http://127.0.0.1:1933" autocomplete="off">
+          <label for="ov-key">API Key</label><input id="ov-key" type="password" autocomplete="new-password">
+          <details class="config-editor"><summary>连接详情</summary><label for="ov-root">知识命名空间</label><input id="ov-root" required value="viking://~/resources/chem-code" autocomplete="off"><button id="ov-clear-key" class="secondary" type="button">删除已保存的 API Key</button></details>
+          <div class="actions"><button id="ov-sync" class="quiet-button" type="button">同步科研记忆</button><button id="ov-probe" class="secondary" type="button">检测连接</button><button id="ov-save" class="primary" type="submit">保存连接</button></div>
+        </form>
+      </details>
+      <section class="settings-section" aria-labelledby="skills-heading">
+        <h3 id="skills-heading">共享 Skill 插件</h3>
+        <div id="skill-packages" class="agent-service-list settings-card" hidden></div><p id="skills-empty" class="server-empty">尚未安装插件</p>
+        <details class="config-editor"><summary>添加插件</summary>
+          <form id="plugin-form" class="settings-form">
+            <label for="plugin-source">仓库地址或本地目录</label><input id="plugin-source" list="official-skill-sources" required value="https://github.com/anthropics/skills" autocomplete="off"><datalist id="official-skill-sources"><option value="https://github.com/anthropics/skills">Anthropic Skills</option><option value="https://github.com/openai/skills">OpenAI Skills</option></datalist>
+            <label for="plugin-name">插件名称（可选）</label><input id="plugin-name" placeholder="document-skills" autocomplete="off">
+            <label for="plugin-ref">版本或提交</label><input id="plugin-ref" value="HEAD" autocomplete="off">
+            <div class="actions"><button id="plugin-install" class="primary" type="submit">安装插件</button></div>
+          </form>
+        </details>
+      </section>
+      <section class="settings-section" aria-labelledby="mcp-heading">
+        <h3 id="mcp-heading">外部 Agent 接入</h3>
+        <details id="mcp-access" class="config-editor"><summary>MCP 配置</summary>
+          <div class="mcp-fields"><label for="mcp-project">知识范围</label><select id="mcp-project"><option value="">个人知识</option></select>
+          <label for="mcp-url">HTTP MCP 地址</label><div class="copy-field"><input id="mcp-url" readonly data-no-i18n><button type="button" class="icon-button toolbar-button" data-copy-mcp="url" aria-label="复制 MCP 地址" title="复制 MCP 地址"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-copy"/></svg></button></div>
+          <div class="copy-heading"><strong>stdio 配置（在平台主机运行）</strong><button type="button" class="icon-button toolbar-button" data-copy-mcp="config" aria-label="复制 stdio 配置" title="复制 stdio 配置"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-copy"/></svg></button></div><pre id="mcp-config" data-no-i18n></pre><p id="mcp-notice" role="status"></p></div>
+        </details>
+      </section>
+      <p id="knowledge-notice" class="settings-status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+    <p id="notice" role="status" aria-live="polite"></p>
+  </main>
+  </div>
+</body>
+</html>

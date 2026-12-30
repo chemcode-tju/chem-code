@@ -2,13 +2,13 @@
 const assert=require('node:assert/strict');
 // Use the bundled reader, without a network request, graphics context or ASE.
 global.window=global;global.self=global;global.document={};
-global.$3Dmol=require('../../src/chemistry_agent/web/structure/vendor/3Dmol-min.js');
-global.StructureTrajectory=require('../../src/chemistry_agent/web/structure/trajectory-store.js');
-global.StructureAppearance=require('../../src/chemistry_agent/web/structure/appearance.js');
-global.StructureSelection=require('../../src/chemistry_agent/web/structure/selection.js');
-global.StructureProtein=require('../../src/chemistry_agent/web/structure/protein.js');
-const Scene=require('../../src/chemistry_agent/web/structure/scene.js');
-const {open}=require('../../src/chemistry_agent/web/structure/import.js');
+global.$3Dmol=require('../../frontend/viewers/structure/vendor/3Dmol-min.js');
+global.StructureTrajectory=require('../../frontend/viewers/structure/trajectory-store.js');
+global.StructureAppearance=require('../../frontend/viewers/structure/appearance.js');
+global.StructureSelection=require('../../frontend/viewers/structure/selection.js');
+global.StructureProtein=require('../../frontend/viewers/structure/protein.js');
+const Scene=require('../../frontend/viewers/structure/scene.js');
+const {open}=require('../../frontend/viewers/structure/import.js');
 
 const pdb=[
   'ATOM      1  N   GLY A   1       0.000   0.000   0.000  1.00  5.00           N  ',

@@ -61,7 +61,7 @@ def test_settings_persist_without_exposing_keys_and_changes_apply(settings_facto
         assert str(requests[-1].url) == "https://model.test/v1/chat/completions"
         assert requests[-1].headers["authorization"] == "Bearer private-test-key"
         assert client.get("/settings").status_code == 200
-        for name in ("settings.css", "settings.mjs"):
+        for name in ("settings/settings.css", "settings/settings.mjs"):
             assert client.get(f"/assets/{name}").status_code == 200
         assert (
             client.put("/api/model/settings", json=api_configuration(api_key="")).status_code == 200

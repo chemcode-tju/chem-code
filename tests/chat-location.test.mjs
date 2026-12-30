@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {folderLabel,selectHost} from '../src/chemistry_agent/web/chat-location.mjs';
+import {folderLabel,selectHost} from '../frontend/chat/chat-location.mjs';
 
 test('changing server resets its folder but preserves independently selected monitoring',()=>{
   const current={host_id:'local',backend:'codex',instance_id:'local-codex',directory:'/Users/me/work',monitor_host:'cluster-b',permission:'user'};

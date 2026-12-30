@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {createRequire} from "node:module";
-import {buildTurns} from "../src/chemistry_agent/web/core.mjs";
-import {withDraft,canMark} from "../src/chemistry_agent/web/chat-tools.mjs";
-import {asHTML,asMarkdown,exportableTurns} from "../src/chemistry_agent/web/chat-export.mjs";
-import {fields,fillPrompt} from "../src/chemistry_agent/web/chat-prompts.mjs";
-import {quotation} from "../src/chemistry_agent/web/chat-marks.mjs";
-import {matchText} from "../src/chemistry_agent/web/chat-search.mjs";
+import {buildTurns} from "../frontend/components/core.mjs";
+import {withDraft,canMark} from "../frontend/chat/chat-tools.mjs";
+import {asHTML,asMarkdown,exportableTurns} from "../frontend/chat/chat-export.mjs";
+import {fields,fillPrompt} from "../frontend/chat/chat-prompts.mjs";
+import {quotation} from "../frontend/chat/chat-marks.mjs";
+import {matchText} from "../frontend/chat/chat-search.mjs";
 
 const require=createRequire(import.meta.url);
-globalThis.markdownit=require("../src/chemistry_agent/web/vendor/markdown-it.min.js");
-globalThis.katex=require("../src/chemistry_agent/web/vendor/katex/katex.min.js");
-globalThis.texmath=require("../src/chemistry_agent/web/vendor/texmath/texmath.js");
+globalThis.markdownit=require("../frontend/vendor/markdown-it.min.js");
+globalThis.katex=require("../frontend/vendor/katex/katex.min.js");
+globalThis.texmath=require("../frontend/vendor/texmath/texmath.js");
 
 test("highlight literal query terms without replacing or interpreting user markup",()=>{
   assert.equal(matchText("Cu[1] <img> 0.1 + x", "cu[1] +"),"<mark>Cu[1]</mark> &lt;img&gt; 0.1 <mark>+</mark> x");

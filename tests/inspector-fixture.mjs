@@ -1,6 +1,6 @@
 import {existsSync,readFileSync} from 'node:fs';
 
-const web=new URL('../src/chemistry_agent/web/',import.meta.url);
+const web=new URL('../frontend/',import.meta.url);
 const site='https://inspector.test';
 const types={mjs:'text/javascript',js:'text/javascript',css:'text/css',svg:'image/svg+xml',html:'text/html',woff2:'font/woff2'};
 
@@ -24,7 +24,7 @@ export async function inspectorPage(browser,{width,height,panel,theme,touch,spli
     return route.fulfill({body,contentType:types[asset.split('.').at(-1)] || 'application/octet-stream'});
   });
   await page.goto(site,{timeout:20000});
-  await page.addScriptTag({url:site+'/assets/theme.js'});
+  await page.addScriptTag({url:site+'/assets/design/theme.js'});
   await page.evaluate(async ({panel,theme,split})=>{
     window.chemistryTheme.apply({mode:theme,palette:theme==='dark'?'jade':'iris'});
     const $=selector=>document.querySelector(selector);
@@ -33,7 +33,7 @@ export async function inspectorPage(browser,{width,height,panel,theme,touch,spli
     document.body.classList.add('sidebar-collapsed');
     if(!split) document.body.style.cssText='display:flex;justify-content:flex-end;--inspector:'+panel+'px';
     if(!split) $('#inspector').style.cssText='display:flex;flex-direction:column;position:static;visibility:visible;width:'+panel+'px;min-width:0;height:100dvh;transform:none;';
-    await import('/assets/choices.mjs');
+    await import('/assets/components/choices.mjs');
   },{panel,theme,split});
   return page;
 }

@@ -1,9 +1,9 @@
 'use strict';
 const assert=require('node:assert/strict');
-const repeat=require('../../src/chemistry_agent/web/structure/repeat');
-const {StructureViews}=require('../../src/chemistry_agent/web/structure/viewport');
-const scene=require('../../src/chemistry_agent/web/structure/scene');
-global.StructureSelection=require('../../src/chemistry_agent/web/structure/selection');
+const repeat=require('../../frontend/viewers/structure/repeat');
+const {StructureViews}=require('../../frontend/viewers/structure/viewport');
+const scene=require('../../frontend/viewers/structure/scene');
+global.StructureSelection=require('../../frontend/viewers/structure/selection');
 
 const frame={atoms:[{elem:'Cu',x:1,y:2,z:3}],cell:[[6,0,0],[-2,4,0],[1,-1,8]],pbc:[true,true,false]};
 const base={min:[0,0,0],max:[6,5,8],fullScene:true};

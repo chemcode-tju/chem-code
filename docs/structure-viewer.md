@@ -73,7 +73,7 @@ LAMMPS/
 
 ## 来源与验证
 
-2026-12-26 从本机 `liyang-tju/extxyz-extension` 的 Atom Lens 0.13.7 工作树同步，基于 `16af037a431c261b1059883b13373fe1ae9ff9fd`。宿主专用的未提交代码与许可边界见[来源记录](../src/chemistry_agent/web/structure/ORIGIN.md)。
+2026-12-26 从本机 `liyang-tju/extxyz-extension` 的 Atom Lens 0.13.7 工作树同步，基于 `16af037a431c261b1059883b13373fe1ae9ff9fd`。宿主专用的未提交代码与许可边界见[来源记录](../frontend/viewers/structure/ORIGIN.md)。
 
 本轮回归使用合成结构、确定性 XTC 夹具和隔离的本地 Chrome。验证内容包括属性曲线、晶胞重复、双视图与四视图、GROMACS 配对、体数据、导出、嵌入式 NEB 路径、重启后离子步、MD 步、隐藏与恢复播放、模拟分段读取和认证错误。作业监控测试还覆盖子目录拓扑确认、作业身份参数和压缩轨迹的配套信息。故障用例覆盖旧帧的迟到错误、转换中切换文件、分段响应过短、读取边界改变、未完成尾帧、取消下载和关闭标签。没有连接真实集群或启动计算。
 

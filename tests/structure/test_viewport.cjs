@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
-const {projectToView, viewQuaternions} = require('../../src/chemistry_agent/web/structure/viewport.js');
-const {radius, palette, vesta} = require('../../src/chemistry_agent/web/structure/appearance.js');
+const {projectToView, viewQuaternions} = require('../../frontend/viewers/structure/viewport.js');
+const {radius, palette, vesta} = require('../../frontend/viewers/structure/appearance.js');
 function close(actual, expected) { actual.forEach((n,i) => assert.ok(Math.abs(n-expected[i]) < 1e-10)); }
 close(projectToView([1,0,0], viewQuaternions.xz), [1,0,0]);
 close(projectToView([0,0,1], viewQuaternions.xz), [0,1,0]);
@@ -8,7 +8,7 @@ close(projectToView([0,1,0], viewQuaternions.yz), [-1,0,0]);
 close(projectToView([0,0,1], viewQuaternions.yz), [0,1,0]);
 // The viewing axis points towards the camera (+screen Z). Keep world Z
 // upright in side views and world Y upright in top/bottom views.
-const {axisShortcut}=require('../../src/chemistry_agent/web/structure/viewport.js');
+const {axisShortcut}=require('../../frontend/viewers/structure/viewport.js');
 for(const [i,key] of ['KeyX','KeyY','KeyZ'].entries())for(const reverse of [false,true]){
   const preset=axisShortcut({code:key,altKey:reverse,key:reverse?'≈':key.slice(-1)});
   const eye=[0,0,0];eye[i]=reverse?-1:1;
@@ -28,9 +28,9 @@ assert.deepEqual(palette('rasmol', {Jmol:{H:1,Cu:2,Og:3}, rasmol:{H:4}}), {H:4,C
 console.log('View geometry: XZ/YZ axes and tall-cell projection; OVITO display radii and palette fallback passed.');
 
 // Selection must preserve the existing model/camera; mock only the renderer boundary.
-const {StructureViews}=require('../../src/chemistry_agent/web/structure/viewport.js');
-global.StructureSelection=require('../../src/chemistry_agent/web/structure/selection.js');
-global.StructureAppearance=require('../../src/chemistry_agent/web/structure/appearance.js');
+const {StructureViews}=require('../../frontend/viewers/structure/viewport.js');
+global.StructureSelection=require('../../frontend/viewers/structure/selection.js');
+global.StructureAppearance=require('../../frontend/viewers/structure/appearance.js');
 const model={},camera=[1,2,3,4,0,0,0,1],removed=[];
 const viewer={getView:()=>camera.slice(),removeShape:s=>removed.push(s.shapePosition),addLine:s=>({...s,shapePosition:9}),render:()=>{},model};
 const pane={element:{hidden:false},viewer,markerShapes:[{shapePosition:3}],measureShapes:[{shapePosition:2}]};
@@ -144,7 +144,7 @@ console.log('Selection updates preserve the atom model and camera, including cle
 }
 
 {
- const {labelScreenScale}=require('../../src/chemistry_agent/web/structure/viewport.js');
+ const {labelScreenScale}=require('../../frontend/viewers/structure/viewport.js');
  assert.equal(labelScreenScale(100,14,8),1); // normal close-up capped at 14px
  assert.equal(labelScreenScale(1000,14,8),1);
  const far=labelScreenScale(4,14,8);

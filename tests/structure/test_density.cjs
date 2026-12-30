@@ -1,9 +1,9 @@
 'use strict';
 const assert=require('node:assert/strict');
-const density=global.StructureDensity=require('../../src/chemistry_agent/web/structure/density.js');
-const surface=require('../../src/chemistry_agent/web/structure/isosurface.js');
-const geometry=require('../../src/chemistry_agent/web/structure/geometry.js');
-const {open}=require('../../src/chemistry_agent/web/structure/import.js');
+const density=global.StructureDensity=require('../../frontend/viewers/structure/density.js');
+const surface=require('../../frontend/viewers/structure/isosurface.js');
+const geometry=require('../../frontend/viewers/structure/geometry.js');
+const {open}=require('../../frontend/viewers/structure/import.js');
 const near=(x,y,tolerance=1e-8)=>assert.ok(Math.abs(x-y)<tolerance,x+' != '+y);
 const header=['tilted test','1','2 0 0','1 2 0','0 0 3','Cu','1','Selective dynamics','Direct','.25 .5 .75 T T F',''].join('\n')+'\n';
 const raw='2 2 2\n0 12 24 36 48\n6.0D+1 72 84\n';

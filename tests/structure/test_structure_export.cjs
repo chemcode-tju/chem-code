@@ -1,8 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {capture,serialize,blocks,hasVolume,filename,suggestedStem}=require('../../src/chemistry_agent/web/structure/structure-export.js');
-const parser=global.StructureParser=require('../../src/chemistry_agent/web/structure/parser.js');
-const geometry=require('../../src/chemistry_agent/web/structure/geometry.js');
+const {capture,serialize,blocks,hasVolume,filename,suggestedStem}=require('../../frontend/viewers/structure/structure-export.js');
+const parser=global.StructureParser=require('../../frontend/viewers/structure/parser.js');
+const geometry=require('../../frontend/viewers/structure/geometry.js');
 const read=(text,name='frame.extxyz')=>new parser.StructureDocument(name,text).frame(0);
 
 // Reordered fields, mixed types, a missing float and nonorthogonal slab.
@@ -119,9 +119,9 @@ assert.equal(partial.atoms[0].id,undefined);
 
 // Match the LAMMPS decoder's convention for a shifted cell. XYZ is absolute,
 // extxyz retains the cell offset, and VASP starts at the lattice origin.
-global.StructureTrajectory=require('../../src/chemistry_agent/web/structure/trajectory-store.js');
-global.StructureLammps=require('../../src/chemistry_agent/web/structure/lammps-metadata.js');
-const md=require('../../src/chemistry_agent/web/structure/md-stream.js');
+global.StructureTrajectory=require('../../frontend/viewers/structure/trajectory-store.js');
+global.StructureLammps=require('../../frontend/viewers/structure/lammps-metadata.js');
+const md=require('../../frontend/viewers/structure/md-stream.js');
 const meta=StructureLammps.resolve([{name:'input',text:'units real\ndump_modify v element Cu O sort id'}],['1','2']);
 const dump='ITEM: TIMESTEP\n750\nITEM: NUMBER OF ATOMS\n2\nITEM: BOX BOUNDS pp ff pp\n-2 8\n-3 17\n4 34\nITEM: ATOMS id type x y z fx fy fz\n2 2 6 8 10 1 2 3\n1 1 -1 -3 4 0 0 0\n';
 const mdFrame=read(md.parseDump(dump,meta)),mdSelection=capture(mdFrame,{selected:[1]});

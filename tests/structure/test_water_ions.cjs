@@ -1,11 +1,11 @@
 'use strict';
 const assert=require('node:assert/strict'), fs=require('node:fs');
-global.StructureParser=require('../../src/chemistry_agent/web/structure/parser.js');
-global.StructureLammps=require('../../src/chemistry_agent/web/structure/lammps-metadata.js');
-global.StructureSelection=require('../../src/chemistry_agent/web/structure/selection.js');
-global.StructureGeometry=require('../../src/chemistry_agent/web/structure/geometry.js');
-global.StructureWaterIons=require('../../src/chemistry_agent/web/structure/water-ions.js');
-const scene=require('../../src/chemistry_agent/web/structure/scene.js');
+global.StructureParser=require('../../frontend/viewers/structure/parser.js');
+global.StructureLammps=require('../../frontend/viewers/structure/lammps-metadata.js');
+global.StructureSelection=require('../../frontend/viewers/structure/selection.js');
+global.StructureGeometry=require('../../frontend/viewers/structure/geometry.js');
+global.StructureWaterIons=require('../../frontend/viewers/structure/water-ions.js');
+const scene=require('../../frontend/viewers/structure/scene.js');
 const {analyze,colors}=StructureWaterIons;
 const demo=new StructureParser.StructureDocument('proton-transfer.extxyz',
   fs.readFileSync(__dirname+'/fixtures/proton-transfer.extxyz','utf8'));

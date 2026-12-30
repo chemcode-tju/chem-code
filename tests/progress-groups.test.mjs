@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {latestStepProgress,currentStepProgress,createProgressFeed,progressStatus} from '../src/chemistry_agent/web/progress-feed.mjs';
+import {latestStepProgress,currentStepProgress,createProgressFeed,progressStatus} from '../frontend/workspace/compute/progress-feed.mjs';
 
 test('a successful retry replaces the obsolete failure in the current step groups',()=>{
   const failed={seq:2,kind:'step',plan_id:'a',node_id:'neb',status:'failed'};

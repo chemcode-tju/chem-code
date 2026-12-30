@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const source=fs.readFileSync('src/chemistry_agent/web/structure/app.js','utf8');
+const source=fs.readFileSync('frontend/viewers/structure/app.js','utf8');
 const elements=new Map(),windowEvents=new Map(),scheduled=new Map();
 let sequence=0,playing=false,releaseSeek,clock=0;
 const element=id=>{
@@ -13,7 +13,7 @@ const element=id=>{
   return elements.get(id);
 };
 const doc={count:100,setPlayback(){},prefetch(){}};
-const context=vm.createContext({StructureControls:require('../../src/chemistry_agent/web/structure/controls.js'),$:element,doc,frameIndex:2,timer:null,readGeneration:1,
+const context=vm.createContext({StructureControls:require('../../frontend/viewers/structure/controls.js'),$:element,doc,frameIndex:2,timer:null,readGeneration:1,
   playbackGeneration:0,timelineSeek:null,resumeWhenVisible:false,viewVisible:true,streamComplete:true,views:null,
   playback:{fps:60,speed:1,step:1,loop:true},performance:{now:()=>clock},
   document:{addEventListener(){}},framePress:null,
@@ -90,8 +90,8 @@ const event=name=>element('timeline').events.get(name);
   let repaints=0;
   context.status=()=>{};context.scheduleRender=context.render=()=>{repaints++;};
   context.openPanel=panel=>{panel.open=true;};context.updateSelection=()=>{};
-  context.StructureSelection=require('../../src/chemistry_agent/web/structure/selection.js');
-  context.StructureGeometry=require('../../src/chemistry_agent/web/structure/geometry.js');
+  context.StructureSelection=require('../../frontend/viewers/structure/selection.js');
+  context.StructureGeometry=require('../../frontend/viewers/structure/geometry.js');
   context.displayState=new context.StructureSelection.DisplayState();
   context.frameData={atoms:[{elem:'O',x:0,y:0,z:0},{elem:'H',x:1,y:0,z:0}]};
   context.selection=[0];

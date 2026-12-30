@@ -16,14 +16,14 @@ def test_frontend_assets_and_api_are_served_together(settings_factory):
         assert 'id="chat-form"' in response.text
         assert "test-only-key" not in response.text
         for asset in (
-            "styles.css",
+            "design/styles.css",
             "app.mjs",
-            "core.mjs",
-            "choices.css",
-            "choices.mjs",
-            "inspector-tabs.mjs",
-            "ui-icons.svg",
-            "favicon.svg",
+            "components/core.mjs",
+            "components/choices.css",
+            "components/choices.mjs",
+            "workspace/inspector-tabs.mjs",
+            "design/ui-icons.svg",
+            "design/favicon.svg",
             "vendor/markdown-it.min.js",
         ):
             response = client.get("/assets/" + asset)

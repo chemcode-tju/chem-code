@@ -1,13 +1,13 @@
 const assert=require('node:assert/strict');
 const references=require('./fixtures/xtc-reference.json').fixtures;
-global.StructureParser=require('../../src/chemistry_agent/web/structure/parser.js');
-global.StructureTrajectory=require('../../src/chemistry_agent/web/structure/trajectory-store.js');
-global.StructureLammps=require('../../src/chemistry_agent/web/structure/lammps-metadata.js');
-global.StructureMD=require('../../src/chemistry_agent/web/structure/md-stream.js');
-global.StructureXtcDecoder=require('../../src/chemistry_agent/web/structure/vendor/xtc-decoder.js');
-global.StructureXtc=require('../../src/chemistry_agent/web/structure/xtc.js');
-global.StructurePaired=require('../../src/chemistry_agent/web/structure/paired.js');
-const {open}=require('../../src/chemistry_agent/web/structure/import.js');
+global.StructureParser=require('../../frontend/viewers/structure/parser.js');
+global.StructureTrajectory=require('../../frontend/viewers/structure/trajectory-store.js');
+global.StructureLammps=require('../../frontend/viewers/structure/lammps-metadata.js');
+global.StructureMD=require('../../frontend/viewers/structure/md-stream.js');
+global.StructureXtcDecoder=require('../../frontend/viewers/structure/vendor/xtc-decoder.js');
+global.StructureXtc=require('../../frontend/viewers/structure/xtc.js');
+global.StructurePaired=require('../../frontend/viewers/structure/paired.js');
+const {open}=require('../../frontend/viewers/structure/import.js');
 const bytes=frame=>Buffer.from(frame.data,'base64');
 const near=(a,b)=>assert.ok(Math.abs(a-b)<4e-5,`${a} != ${b}`);
 

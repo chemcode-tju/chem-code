@@ -43,12 +43,12 @@
 | --- | --- |
 | `README.md` | 保留新 UI 操作说明，加入 AiiDA 自动化说明 |
 | `src/chemistry_agent/api.py` | 同时注册项目、结构、模型和 AiiDA 路由，保留双方生命周期初始化 |
-| `src/chemistry_agent/web/app.mjs` | 保留项目导航、账户入口和 UI 状态管理，接入 AiiDA 计算事件及历史恢复 |
-| `src/chemistry_agent/web/index.html` | 保留新布局，在紧凑导航/可折叠面板加入自动化入口和计算记录 |
-| `src/chemistry_agent/web/settings.css` | 使用本分支的共享主题和设置样式 |
-| `src/chemistry_agent/web/settings.html` | 保留账户/外观设置，逐项核对 AiiDA 分支新增的模型文案或字段 |
-| `src/chemistry_agent/web/settings.mjs` | 保留原登录流程和新增外观功能，核对双方设置行为差异 |
-| `src/chemistry_agent/web/styles.css` | 保留中性主题，将计算卡片样式改为共享颜色变量，避免重新引入绿色底色 |
+| `frontend/app.mjs` | 保留项目导航、账户入口和 UI 状态管理，接入 AiiDA 计算事件及历史恢复 |
+| `frontend/index.html` | 保留新布局，在紧凑导航/可折叠面板加入自动化入口和计算记录 |
+| `frontend/settings/settings.css` | 使用本分支的共享主题和设置样式 |
+| `frontend/settings.html` | 保留账户/外观设置，逐项核对 AiiDA 分支新增的模型文案或字段 |
+| `frontend/settings/settings.mjs` | 保留原登录流程和新增外观功能，核对双方设置行为差异 |
+| `frontend/design/styles.css` | 保留中性主题，将计算卡片样式改为共享颜色变量，避免重新引入绿色底色 |
 
 建议先将此分支合入目标集成分支（已包含结构查看器与 provider-login），再合入 AiiDA
 分支并解决上述冲突；也可在 AiiDA 集成分支合并本分支，但须按同样原则处理。

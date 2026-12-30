@@ -4,8 +4,8 @@ const test=require('node:test');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
-const source=fs.readFileSync(path.join(__dirname,'../../src/chemistry_agent/web/structure/i18n.js'),'utf8');
-const catalog=require('../../src/chemistry_agent/web/structure/locales.json');
+const source=fs.readFileSync(path.join(__dirname,'../../frontend/viewers/structure/i18n.js'),'utf8');
+const catalog=require('../../frontend/viewers/structure/locales.json');
 
 function viewer(language='zh-CN'){
   class Element {
@@ -95,7 +95,7 @@ test('browser and Node catalogues match and shared preference overrides the view
 
 test('live inspector cell labels and frame redraws translate while scientific values and type names stay intact',()=>{
   const v=viewer('en');
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../src/chemistry_agent/web/structure/inspector.js'),'utf8'),v.context);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../frontend/viewers/structure/inspector.js'),'utf8'),v.context);
   const panel=Object.create(v.context.StructureInspector.Panel.prototype);
   panel.tab='cell';
   const table=panel.table(['属性','X / a','Y / b','Z / c'],[

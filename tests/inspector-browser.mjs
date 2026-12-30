@@ -15,11 +15,11 @@ async function fixture(width,height,panel,theme,touch,split) {
   const page=await inspectorPage(browser,{width,height,panel,theme,touch,split,testPdf,errors});
   await page.evaluate(async ()=>{
     const $=selector=>document.querySelector(selector);
-    const {drawPlanAttention}=await import('/assets/plan-attention.mjs');
-    const {renderGeneralPlan}=await import('/assets/general-plan.mjs');
-    const {mountMaps,captureMaps}=await import('/assets/plan-map.mjs');
-    const {createStepDetail}=await import('/assets/step-detail.mjs');
-    const {createFileBrowser}=await import('/assets/file-browser.mjs');
+    const {drawPlanAttention}=await import('/assets/workspace/compute/plan-attention.mjs');
+    const {renderGeneralPlan}=await import('/assets/workspace/compute/general-plan.mjs');
+    const {mountMaps,captureMaps}=await import('/assets/workspace/compute/plan-map.mjs');
+    const {createStepDetail}=await import('/assets/workspace/compute/step-detail.mjs');
+    const {createFileBrowser}=await import('/assets/workspace/files/file-browser.mjs');
     const tasks=[
       ['clean','Cu(111) 洁净表面优化','completed'],
       ['slab','水分子与铜表面吸附构型优化','running','clean'],
@@ -163,9 +163,9 @@ async function scenario(width,height,panel,theme,touch=false,split=false) {
   await visible('.conv-modes [data-mode="energy"]');
   await capture('step');
   if(panel===300) {
-    await page.evaluate(async()=>{(await import('/assets/i18n.mjs')).setLanguage('en');});
+    await page.evaluate(async()=>{(await import('/assets/components/i18n.mjs')).setLanguage('en');});
     await capture('step-en');
-    await page.evaluate(async()=>{(await import('/assets/i18n.mjs')).setLanguage('zh-CN');});
+    await page.evaluate(async()=>{(await import('/assets/components/i18n.mjs')).setLanguage('zh-CN');});
   }
   const checkPlot=async selector=>{
     const colors=await page.evaluate(async ({selector,theme})=>{
@@ -206,9 +206,9 @@ async function scenario(width,height,panel,theme,touch=false,split=false) {
   await page.evaluate(()=>window.redraw('draft'));
   await capture('draft');
   if(panel===300) {
-    await page.evaluate(async()=>{(await import('/assets/i18n.mjs')).setLanguage('en');});
+    await page.evaluate(async()=>{(await import('/assets/components/i18n.mjs')).setLanguage('en');});
     await capture('english');
-    await page.evaluate(async()=>{(await import('/assets/i18n.mjs')).setLanguage('zh-CN');});
+    await page.evaluate(async()=>{(await import('/assets/components/i18n.mjs')).setLanguage('zh-CN');});
   }
   await click('#inspector-tab-file');
   await visible('[data-entry="INCAR"]');

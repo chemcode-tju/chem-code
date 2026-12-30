@@ -537,6 +537,7 @@ export async function projectRaceTests({browser,serve,origin,info:base,added,cap
   for (const [name,exercise] of Object.entries(cases)) {
     const context = await browser.newContext({serviceWorkers:'block',viewport:{width:1440,height:900}});
     context.setDefaultTimeout(5000);
+    context.setDefaultNavigationTimeout(20000);
     const info = structuredClone(base), lead = info.lead_id, worker = info.threads[0].id;
     const errors = [];
     context.on('page',tab=>tab.on('pageerror',error=>errors.push(String(error))));

@@ -34,7 +34,7 @@ try {
     const action=el('.answer-menu').getByRole('menuitem',{name:/从这里分支|Branch from here/});
     await (icon?action.locator('.icon').first():action).click();
   }
-  const lang=language=>page.evaluate(async value=>(await import('/assets/i18n.mjs')).setLanguage(value),language);
+  const lang=language=>page.evaluate(async value=>(await import('/assets/components/i18n.mjs')).setLanguage(value),language);
   const first=()=>page.evaluate(()=>localStorage.getItem('chemistry.session'));
   const draft='原对话草稿，保留该行';
   try {

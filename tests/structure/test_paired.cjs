@@ -1,10 +1,10 @@
 const assert=require('node:assert/strict');
-global.StructureParser=require('../../src/chemistry_agent/web/structure/parser.js');
-global.StructureTrajectory=require('../../src/chemistry_agent/web/structure/trajectory-store.js');
-global.StructureLammps=require('../../src/chemistry_agent/web/structure/lammps-metadata.js');
-global.StructureMD=require('../../src/chemistry_agent/web/structure/md-stream.js');
-global.StructurePaired=require('../../src/chemistry_agent/web/structure/paired.js');
-const {open}=require('../../src/chemistry_agent/web/structure/import.js');
+global.StructureParser=require('../../frontend/viewers/structure/parser.js');
+global.StructureTrajectory=require('../../frontend/viewers/structure/trajectory-store.js');
+global.StructureLammps=require('../../frontend/viewers/structure/lammps-metadata.js');
+global.StructureMD=require('../../frontend/viewers/structure/md-stream.js');
+global.StructurePaired=require('../../frontend/viewers/structure/paired.js');
+const {open}=require('../../frontend/viewers/structure/import.js');
 
 function trrFrame(step,width,{coords=true,n=1}={}){
   const data=Buffer.alloc(76+2*width+(9+(coords?3*n:0))*width);

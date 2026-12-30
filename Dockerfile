@@ -24,6 +24,7 @@ COPY pyproject.toml constraints.txt ./
 RUN python -c "import subprocess,sys,tomllib; project=tomllib.load(open('pyproject.toml','rb')); subprocess.check_call([sys.executable,'-m','pip','install','--no-cache-dir','-c','constraints.txt',*project['project']['dependencies']])"
 COPY README.md LICENSE ./
 COPY src ./src
+COPY frontend ./frontend
 COPY apps/monitor/windows_monitor ./apps/monitor/windows_monitor
 RUN python -m pip install --no-cache-dir --no-deps .
 COPY scripts/setup_tokenizer.py ./scripts/setup_tokenizer.py

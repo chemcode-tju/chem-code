@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
-const {localName, open} = require('../../src/chemistry_agent/web/structure/import.js');
-global.StructureParser = require('../../src/chemistry_agent/web/structure/parser.js');
-global.StructureTrajectory = require('../../src/chemistry_agent/web/structure/trajectory-store.js');
-global.StructureLammps = require('../../src/chemistry_agent/web/structure/lammps-metadata.js');
-global.StructureMD = require('../../src/chemistry_agent/web/structure/md-stream.js');
+const {localName, open} = require('../../frontend/viewers/structure/import.js');
+global.StructureParser = require('../../frontend/viewers/structure/parser.js');
+global.StructureTrajectory = require('../../frontend/viewers/structure/trajectory-store.js');
+global.StructureLammps = require('../../frontend/viewers/structure/lammps-metadata.js');
+global.StructureMD = require('../../frontend/viewers/structure/md-stream.js');
 
 (async () => {
   for (const name of ['POSCAR', 'CONTCAR', 'poscar.relaxed', 'sample.vasp', 'sample.poscar']) assert.equal(localName(name), 'POSCAR');

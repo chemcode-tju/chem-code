@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
-global.StructureParser=require('../../src/chemistry_agent/web/structure/parser.js');
-const {resolve}=require('../../src/chemistry_agent/web/structure/lammps-metadata.js');
+global.StructureParser=require('../../frontend/viewers/structure/parser.js');
+const {resolve}=require('../../frontend/viewers/structure/lammps-metadata.js');
 const file=text=>({name:'system.data',text});
 const data='LAMMPS data file, units = metal\n\n2 atom types\n\nMasses\n\n1 63.546\n2 15.999\n\nAtoms # atomic\n';
 let result=resolve([file(data)],['1','2']);

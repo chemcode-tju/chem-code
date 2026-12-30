@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const S=require('../../src/chemistry_agent/web/structure/snapshot.js');
+const S=require('../../frontend/viewers/structure/snapshot.js');
 const test=require('node:test');
 test('a failed GPU read cannot turn into a blank encoded snapshot',async()=>{
   for(const lost of [false,true]){

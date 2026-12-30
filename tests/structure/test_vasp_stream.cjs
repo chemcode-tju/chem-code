@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
-const {ProgressiveVASPDocument,StructureDocument}=require('../../src/chemistry_agent/web/structure/parser.js');
-const VASP=require('../../src/chemistry_agent/web/structure/vasp-stream.js');
+const {ProgressiveVASPDocument,StructureDocument}=require('../../frontend/viewers/structure/parser.js');
+const VASP=require('../../frontend/viewers/structure/vasp-stream.js');
 const header='Cu O\n2\n5 0 0\n0 5 0\n0 0 10\nCu O\n1 1\n';
 async function main(){
  const frame='Direct configuration= 1\n0 0 0\n.5 .5 .25\n';

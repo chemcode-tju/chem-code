@@ -15,7 +15,7 @@ from starlette.background import BackgroundTask
 listen_host = "127.0.0.1"
 listen_port = 8772
 backend_url = "http://127.0.0.1:8768"
-web_directory = Path(__file__).resolve().parents[1] / "src" / "chemistry_agent" / "web"
+web_directory = Path(__file__).resolve().parents[1] / "frontend"
 
 
 @asynccontextmanager
@@ -56,10 +56,10 @@ async def page(request: Request) -> FileResponse:
     filename = {
         "/": "index.html",
         "/settings": "settings.html",
-        "/memory": "memory.html",
+        "/memory": "index.html",
         "/research": "index.html",
-        "/structure": "structure/index.html",
-        "/structures": "structure/index.html",
+        "/structure": "viewers/structure/index.html",
+        "/structures": "viewers/structure/index.html",
     }[request.url.path]
     return FileResponse(web_directory / filename, headers={"Cache-Control": "no-cache"})
 

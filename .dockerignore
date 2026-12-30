@@ -7,6 +7,8 @@
 !LICENSE
 !src/
 !src/**
+!frontend/
+!frontend/**
 !apps/
 !apps/monitor/
 !apps/monitor/windows_monitor/

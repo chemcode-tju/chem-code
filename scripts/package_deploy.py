@@ -26,7 +26,7 @@ FILES = (
 
 def package(output: Path) -> int:
     sources = [ROOT / name for name in FILES]
-    for tree in ("src", "apps/monitor/windows_monitor"):
+    for tree in ("src", "frontend", "apps/monitor/windows_monitor"):
         for directory, folders, files in os.walk(ROOT / tree):
             folders[:] = [
                 name for name in folders if name.casefold() not in {"__pycache__", "archive"}

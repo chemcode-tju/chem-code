@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { StructureDocument } = require("../../src/chemistry_agent/web/structure/parser.js");
+const { StructureDocument } = require("../../frontend/viewers/structure/parser.js");
 const xyz = '2\nProperties=REF_forces:R:3:species:S:1:pos:R:3 Lattice="2 0 0 0.3 3 0 0 0 4" pbc="T T F" REF_energy=-4.2\n0.1 0.2 0.3 C 0 1 2\n0.4 0.5 0.6 O 1 2 3\n1\nplain\nH 0 0 0\n';
 let doc = new StructureDocument("test.extxyz", xyz);
 assert.equal(doc.count, 2);
@@ -29,7 +29,7 @@ assert.equal(new StructureDocument("sample.xdatcar", xdatcar).count, 2);
 assert.throws(() => new StructureDocument("a.xyz", "2\n\nH 0 0 0\n"));
 assert.throws(() => new StructureDocument("a.xyz", "1\n\nH NaN 0 0\n").frame(0));
 console.log("Parser: reordered properties, variable atom counts, cell/PBC, lossless edits, CRLF, POSCAR, XDATCAR and invalid input passed.");
-const {ProgressiveXYZDocument} = require('../../src/chemistry_agent/web/structure/parser.js');
+const {ProgressiveXYZDocument} = require('../../frontend/viewers/structure/parser.js');
 const progressive = new ProgressiveXYZDocument('stream.extxyz');
 const firstChunk = '1\r\nfirst\r\nH 0 0 0\r\n';
 const secondChunk = '\r\n2\r\nsecond\r\nO 1 2 3\r\nH 4 5 6';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {profilePoints,selectedPath,resultURL,resultTimestamp} from '../src/chemistry_agent/web/registered-results.mjs';
+import {profilePoints,selectedPath,resultURL,resultTimestamp} from '../frontend/viewers/registered-results.mjs';
 
 test('result freshness uses the requested timezone, including dates that cross midnight',()=>{
   const value='2026-11-14T16:29:16.750560+00:00';
@@ -26,7 +26,7 @@ test('nested registered file references use query parameters without losing path
 });
 
 test('NEB defaults to an image profile; one mode selects one chart and the right axis',async()=>{
-  const {nebChart}=await import('../src/chemistry_agent/web/registered-results.mjs');
+  const {nebChart}=await import('../frontend/viewers/registered-results.mjs');
   const row={step:0,force:.6,peak_energy:2,images:[
     {index:0,relative_energy:0,force:null},
     {index:1,relative_energy:2,force:.6},
@@ -45,7 +45,7 @@ test('NEB defaults to an image profile; one mode selects one chart and the right
   assert.equal(nebChart(data,0,'energy-history').action,'iteration');
 });
 test('absent per-image force is not fabricated or confused with path Fmax',async()=>{
-  const {nebChart}=await import('../src/chemistry_agent/web/registered-results.mjs');
+  const {nebChart}=await import('../frontend/viewers/registered-results.mjs');
   const data={snapshots:[{step:0,force:.2,peak_energy:1,images:[{index:0,relative_energy:0},{index:1,relative_energy:1}]}]};
   const result=nebChart(data,0,'image-force');
   assert.equal(result.mode,'profile');
@@ -54,7 +54,7 @@ test('absent per-image force is not fabricated or confused with path Fmax',async
 });
 
 test('endpoint atomic forces are separately selectable and have no NEB threshold',async()=>{
-  const {nebChart}=await import('../src/chemistry_agent/web/registered-results.mjs');
+  const {nebChart}=await import('../frontend/viewers/registered-results.mjs');
   const data={force_target:.02,snapshots:[{step:0,force:.5,peak_energy:2,images:[
     {index:0,relative_energy:0,force:null,endpoint_reference:{atomic_fmax:.04,energy:-10}},
     {index:1,relative_energy:2,force:.5},
@@ -70,7 +70,7 @@ test('endpoint atomic forces are separately selectable and have no NEB threshold
 });
 
 test('force history describes the path maximum rather than a previously selected image force',async()=>{
-  const {nebSelection,historyImage,nebChart}=await import('../src/chemistry_agent/web/registered-results.mjs');
+  const {nebSelection,historyImage,nebChart}=await import('../frontend/viewers/registered-results.mjs');
   const row={step:0,force:2.830984871218285,peak_energy:1,images:[
     {index:0,energy:-10,relative_energy:0,force:null},
     {index:1,energy:-9.8,relative_energy:.2,force:1.953274978970915},

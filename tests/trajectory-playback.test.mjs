@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const viewer = new URL('../src/chemistry_agent/web/structure/', import.meta.url);
+const viewer = new URL('../frontend/viewers/structure/', import.meta.url);
 
 function navigationFixture() {
   const app=readFileSync(new URL('app.js',viewer),'utf8');

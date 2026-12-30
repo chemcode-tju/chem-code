@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import test from 'node:test';
-import {chooseTarget, pasteIssue, terminalMatches} from '../src/chemistry_agent/web/terminal-core.mjs';
-import {chatTerminal,terminalURL} from '../src/chemistry_agent/web/terminal-link.mjs';
+import {chooseTarget, pasteIssue, terminalMatches} from '../frontend/workspace/terminal/terminal-core.mjs';
+import {chatTerminal,terminalURL} from '../frontend/workspace/terminal/terminal-link.mjs';
 
-const {Terminal} = createRequire(import.meta.url)('../src/chemistry_agent/web/vendor/xterm/xterm.js');
+const {Terminal} = createRequire(import.meta.url)('../frontend/vendor/xterm/xterm.js');
 
 test('job links carry a reference only and local working paths never follow a remote monitor',()=>{
   const target={host:'nd2',directory:'/work/demo',queue:'ref',kind:'job'};

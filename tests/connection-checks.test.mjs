@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readConnectionCheck,saveConnectionCheck,clearConnectionCheck,checkLifetime} from '../src/chemistry_agent/web/connection-checks.mjs';
+import {readConnectionCheck,saveConnectionCheck,clearConnectionCheck,checkLifetime} from '../frontend/settings/connection-checks.mjs';
 
 const storage=()=>{
   const values=new Map();

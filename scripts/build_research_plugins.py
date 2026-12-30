@@ -16,7 +16,7 @@ from pathlib import Path
 
 def main() -> None:
     root = Path(__file__).resolve().parents[1]
-    source = root / "src/chemistry_agent/research_plugins"
+    source = root / "plugins/research-panel"
     esbuild = root / "node_modules/.bin/esbuild"
     if not esbuild.is_file():
         raise SystemExit("缺少 esbuild，请先安装 npm 构建依赖（npm install --no-save esbuild）。")
@@ -49,7 +49,7 @@ def main() -> None:
         css = (temp / "panel.css").read_text()
 
         def inline_asset(match: re.Match) -> str:
-            path = root / "src/chemistry_agent/web" / match[1]
+            path = root / "frontend" / match[1]
             if not path.is_file():
                 raise ValueError(f"Missing CSS asset: {path}")
             encoded = base64.b64encode(path.read_bytes()).decode()
@@ -60,10 +60,10 @@ def main() -> None:
             (temp / "panel.js")
             .read_text()
             .replace("</script", "<\\/script")
-            .replace("/assets/ui-icons.svg", "")
+            .replace("/assets/design/ui-icons.svg", "")
         )
         icons = (
-            (root / "src/chemistry_agent/web/ui-icons.svg")
+            (root / "frontend/design/ui-icons.svg")
             .read_text()
             .replace("<svg ", '<svg style="display:none" aria-hidden="true" ', 1)
         )
@@ -71,7 +71,7 @@ def main() -> None:
             target = root / "plugins" / package
             if (target / "plugin.json").exists():
                 raise SystemExit(f"{package}: 根目录 plugin.json 会遮蔽已验证的 Codex 兼容清单")
-            shutil.copyfile(source / "stdio.py", target / "server.py")
+            shutil.copyfile(root / "src/chemistry_agent/research_plugins/stdio.py", target / "server.py")
             connection = {
                 "url": backend_url,
                 "surface": surface,

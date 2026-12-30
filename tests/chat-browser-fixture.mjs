@@ -6,7 +6,7 @@ import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 
 export const {chromium}=createRequire(import.meta.url)('playwright');
-const base=new URL('../',import.meta.url), web=new URL('src/chemistry_agent/web/',base);
+const base=new URL('../',import.meta.url), web=new URL('frontend/',base);
 export const site='https://chats.test';
 const contentTypes={css:'text/css',mjs:'application/javascript',js:'application/javascript',
   html:'text/html',svg:'image/svg+xml',woff2:'font/woff2'};

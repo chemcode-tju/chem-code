@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {buildTurns} from '../src/chemistry_agent/web/core.mjs';
-import {activity, activityOpen} from '../src/chemistry_agent/web/answer-ui.mjs';
-import {liveAnswer} from '../src/chemistry_agent/web/live-answer.mjs';
+import {buildTurns} from '../frontend/components/core.mjs';
+import {activity, activityOpen} from '../frontend/chat/answer-ui.mjs';
+import {liveAnswer} from '../frontend/chat/live-answer.mjs';
 
 test('all public intermediate messages survive final rendering in tool order',()=>{
   const messages=[{role:'user',content:'查参数'},

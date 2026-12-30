@@ -1,8 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict');
-global.StructureParser=require('../../src/chemistry_agent/web/structure/parser.js');
-global.StructureLammps=require('../../src/chemistry_agent/web/structure/lammps-metadata.js');
-const Parser=StructureParser,Inspector=require('../../src/chemistry_agent/web/structure/inspector.js');
+global.StructureParser=require('../../frontend/viewers/structure/parser.js');
+global.StructureLammps=require('../../frontend/viewers/structure/lammps-metadata.js');
+const Parser=StructureParser,Inspector=require('../../frontend/viewers/structure/inspector.js');
 const frame=new Parser.StructureDocument('types.extxyz',Parser.serializeFrame([
  {elem:'C',type:'1',typeName:'sp2',id:17,mass:12.011,position:[1,2,3]},
  {elem:'C',type:'2',typeName:'sp3',id:21,mass:13,position:[4,5,6]},

@@ -1,12 +1,12 @@
-import {activity, duration} from "../src/chemistry_agent/web/answer-ui.mjs";
+import {activity, duration} from "../frontend/chat/answer-ui.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { restoreDockSelection } from "../src/chemistry_agent/web/inspector-tabs.mjs";
-import { buildTurns, createMarkdownRenderer, escapeHtml, metricValue, splitReference } from "../src/chemistry_agent/web/core.mjs";
+import { restoreDockSelection } from "../frontend/workspace/inspector-tabs.mjs";
+import { buildTurns, createMarkdownRenderer, escapeHtml, metricValue, splitReference } from "../frontend/components/core.mjs";
 
 const require = createRequire(import.meta.url);
-const markdown = createMarkdownRenderer(require("../src/chemistry_agent/web/vendor/markdown-it.min.js"));
+const markdown = createMarkdownRenderer(require("../frontend/vendor/markdown-it.min.js"));
 
 test('wide Markdown results scroll together without losing scientific notation or column alignment', () => {
   const html = markdown.render('| Step | E (eV) |\n|:---|---:|\n| A | -1.2300 |');
@@ -137,7 +137,7 @@ test("manual compaction does not shift usage onto a conversation turn", () => {
 });
 
 test('task cards show completion and recovery while escaping diagnostic text', async () => {
-  const { renderTaskStatus } = await import('../src/chemistry_agent/web/calculations.mjs');
+  const { renderTaskStatus } = await import('../frontend/workspace/compute/calculations.mjs');
   const html = renderTaskStatus({
     pk: 52, finished_ok: true, scheduler_job_id: '202442',
     display_title: '计算完成，结果已取回',
@@ -153,7 +153,7 @@ test('task cards show completion and recovery while escaping diagnostic text', a
 });
 
 test('task input and status are folded; only the finished output can be downloaded', async () => {
-  const {renderTaskCard} = await import('../src/chemistry_agent/web/calculations.mjs');
+  const {renderTaskCard} = await import('../frontend/workspace/compute/calculations.mjs');
   const preview = {preview_id:'internal-id', input_sha256:'private-checksum', description:'尚未做精度收敛', structure:{formula:'Cu16'}, request:{incar:{ENCUT:520},kmesh:[6,6,1]}, files:{POSCAR:'test coordinates',INCAR:'ENCUT = 520'}};
   const job = {id:'output-id',pk:70,finished_ok:true,output_structure:{},process_state:'finished'};
   const html = renderTaskCard(preview,job,null,'/session');
@@ -180,7 +180,7 @@ test('assistant-only result reports do not overwrite user turns or shift token u
 });
 
 test('parallel steps follow actual child status, not the position of the last submission',async()=>{
-  const {workflowPlan}=await import('../src/chemistry_agent/web/workflow-plan.mjs');
+  const {workflowPlan}=await import('../frontend/workspace/compute/workflow-plan.mjs');
   const item={surface_plan:{co_height:1.85,co_bond:1.14},stages:[
     {stage:'bulk',title:'体相',reused_pk:60},{stage:'surface',title:'表面'},
     ...['top','bridge','hollow'].map(stage=>({stage,title:stage,parallel:true})),{stage:'energies',title:'汇总'}]};
@@ -194,7 +194,7 @@ test('parallel steps follow actual child status, not the position of the last su
 });
 
 test('general graph shows true dependencies, independent layers and reviewed revisions',async()=>{
-  const {graphLayers,renderGeneralPlan,generalRows}=await import('../src/chemistry_agent/web/general-plan.mjs');
+  const {graphLayers,renderGeneralPlan,generalRows}=await import('../frontend/workspace/compute/general-plan.mjs');
   const nodes=[{id:'bulk',title:'体相',depends_on:[],inputs:{},kind:'model'},
     {id:'clean',title:'洁净表面',depends_on:['bulk'],inputs:{bulk:{node:'bulk',output:'structure'}},kind:'model'},
     ...['top','bridge'].map(id=>({id,title:id,depends_on:['clean'],inputs:{slab:{node:'clean',output:'structure'}},kind:'model'})),

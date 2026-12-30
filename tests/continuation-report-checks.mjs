@@ -7,7 +7,7 @@ export async function verifyBatchReports({page,el,click,visible,hidden,capture,r
   const tab='#continuation-views [data-view="batches"]';
   const create='#continuation-new-report', modal='#continuation-report[open]', group='#continuation-group';
   const picked=el('[data-cont-action="pick"]');
-  const setLanguage=language=>page.evaluate(async lang=>{ (await import('/assets/i18n.mjs')).setLanguage(lang); },language);
+  const setLanguage=language=>page.evaluate(async lang=>{ (await import('/assets/components/i18n.mjs')).setLanguage(lang); },language);
   const showList=()=>el('#continuation-views').evaluate(node=>node.scrollIntoView({block:'start'}));
   const initial=writes.length;
   await hidden(tab);

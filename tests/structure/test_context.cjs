@@ -1,13 +1,13 @@
 'use strict';
 const assert=require('node:assert/strict');
 global.window=global;global.self=global;global.document={};
-global.$3Dmol=require('../../src/chemistry_agent/web/structure/vendor/3Dmol-min.js');
+global.$3Dmol=require('../../frontend/viewers/structure/vendor/3Dmol-min.js');
 for(const [name,file] of Object.entries({Parser:'parser',Trajectory:'trajectory-store',Lammps:'lammps-metadata',
   MD:'md-stream',XtcDecoder:'vendor/xtc-decoder',Xtc:'xtc',Paired:'paired',Protein:'protein',
   Selection:'selection',Context:'context',Topology:'topology',Geometry:'geometry',Appearance:'appearance'})){
-  global['Structure'+name]=require('../../src/chemistry_agent/web/structure/'+file+'.js');
+  global['Structure'+name]=require('../../frontend/viewers/structure/'+file+'.js');
 }
-const {open}=require('../../src/chemistry_agent/web/structure/import.js');
+const {open}=require('../../frontend/viewers/structure/import.js');
 const ctx=StructureContext;
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-7,x+' != '+y);
 const cell=[[12,0,0],[0,12,0],[0,0,12]],pbc=[true,true,true];

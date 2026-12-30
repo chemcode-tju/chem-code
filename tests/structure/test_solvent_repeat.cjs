@@ -2,8 +2,8 @@
 // Test the surface as drawn, including instanced interior patches. Compare
 // with a brute-force, explicit supercell sampled on the same 0.54 Å grid.
 const assert=require('node:assert/strict');
-const water=require('../../src/chemistry_agent/web/structure/solvent.js');
-const lattice=require('../../src/chemistry_agent/web/structure/repeat.js');
+const water=require('../../frontend/viewers/structure/solvent.js');
+const lattice=require('../../frontend/viewers/structure/repeat.js');
 const gel={...water.defaults,mode:'gel',sigma:1};
 const single=[1,1,1];
 function layer(frame,repeat=single,visible=()=>true){

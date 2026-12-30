@@ -14,10 +14,10 @@ import httpx
 from fastapi import FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from chemistry_agent import __version__
+from chemistry_agent import WEB_DIRECTORY, __version__
+from chemistry_agent.assets import WorkspaceAssets
 from chemistry_agent.agent import (
     AUTOMATION_PROMPT,
     MEMORY_PROMPT,
@@ -104,7 +104,6 @@ from chemistry_agent.workspace_files import WorkspaceFiles, workspace_tools
 from chemistry_agent.workspace_files import router as workspace_router
 
 logger = logging.getLogger(__name__)
-WEB_DIRECTORY = Path(__file__).resolve().parent / "web"
 
 
 class ToolRequest(StrictModel):
@@ -303,7 +302,8 @@ def create_app(
         description="Chem Code 计算化学与材料研究工作空间。",
     )
     app.state.web_directory = web_directory
-    app.mount("/assets", StaticFiles(directory=web_directory), name="assets")
+    assets = WorkspaceAssets(web_directory)
+    app.mount("/assets", assets, name="assets")
     from chemistry_agent.chat_branch import router as chat_branch_router
     from chemistry_agent.chat_library import router as chat_library_router
     from chemistry_agent.conversation_search import router as search_router
@@ -427,7 +427,7 @@ def create_app(
 
     @app.get("/structures", include_in_schema=False)
     async def structure_viewer():
-        return FileResponse(web_directory / "structure" / "index.html")
+        return FileResponse(assets.viewer)
 
     @app.get("/agents", include_in_schema=False)
     async def agent_settings_page(request: Request):

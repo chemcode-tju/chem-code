@@ -50,7 +50,7 @@ Anthropic 在 [2026-09-17 的产品公告](https://claude.com/resources/articles
 
 | 已有能力 | 可复用部分 | 需要补的边界 |
 | --- | --- | --- |
-| [项目 API](../../src/chemistry_agent/projects.py) 与 [侧栏](../../src/chemistry_agent/web/projects.mjs) | 项目名、归属、会话列表，删除文件夹保留会话 | 主会话 ID 唯一且稳定。新建后直接打开，历史项目按需启用。普通成员对话保留原范围 |
+| [项目 API](../../src/chemistry_agent/projects.py) 与 [侧栏](../../frontend/projects/projects.mjs) | 项目名、归属、会话列表，删除文件夹保留会话 | 主会话 ID 唯一且稳定。新建后直接打开，历史项目按需启用。普通成员对话保留原范围 |
 | [持久队列](../../src/chemistry_agent/chat_queue.py) 与 [存储](../../src/chemistry_agent/store.py) | 请求、检查点、同会话串行、跨重启恢复 | 子任务受理与回报分开。主会话派发后释放执行槽，不持锁等待子任务。不同模型服务的并发能力可能不同 |
 | [群聊](../../src/chemistry_agent/backends/groups.py)、[旁问](../../src/chemistry_agent/workspace_chat.py)、[步骤 Agent](../../src/chemistry_agent/platform/task_agents.py) | 群聊接力、独立旁问、方案节点事件各自已有归属 | 项目线程独立会话，可被研究者再次打开。保留步骤 Agent 的强制范围和执行授权 |
 | [消息引导](../../src/chemistry_agent/guidance.py) 与 [审批](../../src/chemistry_agent/backends/approvals.py) | 回合、问题、待办已有明确 ID | 跟进绑定具体线程和回合。无法即时纠偏时提示已排队。线程回报、文档内容和模型生成的派工文字不能产生新授权 |

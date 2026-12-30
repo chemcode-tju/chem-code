@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import test from 'node:test';
-import {curvePoints,curveTable} from '../src/chemistry_agent/web/material-table.mjs';
+import {curvePoints,curveTable} from '../frontend/viewers/material-table.mjs';
 
-const papa = createRequire(import.meta.url)('../src/chemistry_agent/web/vendor/papaparse/papaparse.min.js');
+const papa = createRequire(import.meta.url)('../frontend/vendor/papaparse/papaparse.min.js');
 const table = (text,truncated=false,name='preview.csv')=>curveTable(papa,name,{text,truncated});
 
 test('quoted headers keep units, source order and duplicate abscissae',()=>{

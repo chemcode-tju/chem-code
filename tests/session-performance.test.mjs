@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activity, activitySteps, activityDetail} from '../src/chemistry_agent/web/answer-ui.mjs';
+import {activity, activitySteps, activityDetail} from '../frontend/chat/answer-ui.mjs';
 
 test('collapsed activity does not serialize or embed large scientific outputs', () => {
   const calls = [{call_id:'large',name:'build_structure', success:true,

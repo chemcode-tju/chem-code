@@ -6,8 +6,8 @@
 
 | 操作 | 对标体验 | Chem-Agent 当前入口 | 建议 |
 | --- | --- | --- | --- |
-| 运行中补一句 | OpenCode 区分引导当前任务与排入后续，Pi 明确定义在工具批次完成、下一次模型调用前交付引导消息。 [OpenCode TUI](https://opencode.ai/docs/cli/tui/) · [Pi RPC](https://docs.pi.dev/latest/rpc-commands) | 普通聊天请求先持久化、按会话串行执行，排队项显示「等待上一条回复」。 [聊天队列](../../src/chemistry_agent/chat_queue.py) · [对话界面](../../src/chemistry_agent/web/app.mjs) | 用户发送前就能决定这句话何时生效，发送后能核对送达状态。 |
-| 把现场带回对话 | OpenCode 在输入框用 `@` 选择文件或行段，Shell 模式在会话目录运行命令并保留输出。 [OpenCode TUI](https://opencode.ai/docs/cli/tui/) | 右侧文件树已能跟随项目主机和目录，回复下已有成果预览、下载和「用于对话」。 [文件浏览器](../../src/chemistry_agent/web/file-browser.mjs) · [成果组件](../../src/chemistry_agent/web/workspace-files.mjs) | 增加跨回复的成果索引，并支持从文件、日志和终端选区引用证据。 |
+| 运行中补一句 | OpenCode 区分引导当前任务与排入后续，Pi 明确定义在工具批次完成、下一次模型调用前交付引导消息。 [OpenCode TUI](https://opencode.ai/docs/cli/tui/) · [Pi RPC](https://docs.pi.dev/latest/rpc-commands) | 普通聊天请求先持久化、按会话串行执行，排队项显示「等待上一条回复」。 [聊天队列](../../src/chemistry_agent/chat_queue.py) · [对话界面](../../frontend/app.mjs) | 用户发送前就能决定这句话何时生效，发送后能核对送达状态。 |
+| 把现场带回对话 | OpenCode 在输入框用 `@` 选择文件或行段，Shell 模式在会话目录运行命令并保留输出。 [OpenCode TUI](https://opencode.ai/docs/cli/tui/) | 右侧文件树已能跟随项目主机和目录，回复下已有成果预览、下载和「用于对话」。 [文件浏览器](../../frontend/workspace/files/file-browser.mjs) · [成果组件](../../frontend/workspace/files/workspace-files.mjs) | 增加跨回复的成果索引，并支持从文件、日志和终端选区引用证据。 |
 | 直接操作服务器 | OpenCode 的 Shell 模式值得借鉴之处是承接会话工作目录。交互式 SSH 是 Chem-Agent 面向多机科研的独立需求。 | 「＋ → 远程终端」向输入框写入 `/shell HOST`，授权 Agent 本轮调用远程命令；每次命令独立执行。 [运行说明](../agent-runtime.md) | 原入口明确命名「允许 Agent 使用服务器」，右侧另设「打开终端」供用户亲自操作。 |
 
 ## 开发顺序

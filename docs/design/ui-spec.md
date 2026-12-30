@@ -17,7 +17,7 @@
 
 ## 2. 唯一视觉基础
 
-实现入口是 `src/chemistry_agent/web/theme.css`；Solid Glass 原始明暗配色与材质变量位于 `vendor/solid-glass/tokens.css`，固定上游版本与 MIT 许可见该目录的 `ORIGIN.md` 和 `LICENSE`。`solid-glass.css` 将原始材质适配到现有原生组件，放在各页面组件样式之后加载。旧 Harness token 仅作兼容映射，新增组件使用公共语义 token，不另建浅色/深色常量，也不为换肤迁移框架。
+实现入口是 `frontend/design/theme.css`；Solid Glass 原始明暗配色与材质变量位于 `vendor/solid-glass/tokens.css`，固定上游版本与 MIT 许可见该目录的 `ORIGIN.md` 和 `LICENSE`。`solid-glass.css` 将原始材质适配到现有原生组件，放在各页面组件样式之后加载。旧 Harness token 仅作兼容映射，新增组件使用公共语义 token，不另建浅色/深色常量，也不为换肤迁移框架。
 
 | 用途 | Token / 数值 |
 | --- | --- |
@@ -251,7 +251,7 @@ Agent 默认值采用单选语义与明显“默认”标记，保存成功才�
 
 ### 图标、语言与初始化
 
-- 从 `ui-icons.svg` 按稳定 ID 引用控件图标。已选的轻量定制方案使用 [IconMCP 与 Chem Code](../../src/chemistry_agent/web/vendor/iconmcp/ORIGIN.md) 的 16 × 16 网格，线宽 1.14。其余 [Lucide](../../src/chemistry_agent/web/vendor/lucide/ORIGIN.md) 的 24 × 24 图标继承等比例的 `--icon-stroke: 1.71`。保持圆头、圆角和相同的光学中心。品牌标志、科学图表、键盘提示和数据关系符号保留自身语义。
+- 从 `ui-icons.svg` 按稳定 ID 引用控件图标。已选的轻量定制方案使用 [IconMCP 与 Chem Code](../../frontend/vendor/iconmcp/ORIGIN.md) 的 16 × 16 网格，线宽 1.14。其余 [Lucide](../../frontend/vendor/lucide/ORIGIN.md) 的 24 × 24 图标继承等比例的 `--icon-stroke: 1.71`。保持圆头、圆角和相同的光学中心。品牌标志、科学图表、键盘提示和数据关系符号保留自身语义。
 - `chemistry.language` 是全局语言偏好的唯一主来源。聊天、设置、科研记忆、已加载的结构查看器和独立标签页必须同步；动态按钮、占位符、辅助名称和菜单也须支持中文 → 英文 → 中文往返。
 - 只翻译界面文案。研究标题、用户对话、模型生成的正文、文件名、模型名、账户名及科学参数保留原文，在渲染处标明 `data-no-i18n`。不要在含有界面标签的整个容器上禁用翻译；应把保护范围缩到数据节点。
 - 设置页的嵌入/窄屏布局在样式加载前确定。目标分页和语言初始化完成前只显示加载状态，不能先闪现默认分页或旧平台菜单；仅在确认后端支持时展示旧平台入口。初始化失败提供重新加载入口。

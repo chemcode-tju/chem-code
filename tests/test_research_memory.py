@@ -372,7 +372,7 @@ def test_api_export_revision_read_update_forget_and_no_html_execution(settings_f
         assert client.get("/memory").status_code == 200
         # Rendered documents use the shared HTML-disabled Markdown renderer;
         # frontend tests exercise malicious titles, JSON fields and Markdown.
-        assert client.get("/assets/memory-view.mjs").status_code == 200
+        assert client.get("/assets/workspace/memory-view.mjs").status_code == 200
         assert (
             client.post(f"{path}/{item['id']}/forget", json={"expected_version": 2}).status_code
             == 204

@@ -6,11 +6,11 @@ const assert = require('node:assert/strict');
 // Configuration
 const corpusDirectory = 'data/cluster-b-structures';
 
-global.StructureParser = require('../src/chemistry_agent/web/structure/parser.js');
-global.ASETrajectory = require('../src/chemistry_agent/web/structure/ase-traj.js');
-global.StructureTrajectory = require('../src/chemistry_agent/web/structure/trajectory-store.js');
-global.StructureLammps = require('../src/chemistry_agent/web/structure/lammps-metadata.js');
-const md = require('../src/chemistry_agent/web/structure/md-stream.js');
+global.StructureParser = require('../frontend/viewers/structure/parser.js');
+global.ASETrajectory = require('../frontend/viewers/structure/ase-traj.js');
+global.StructureTrajectory = require('../frontend/viewers/structure/trajectory-store.js');
+global.StructureLammps = require('../frontend/viewers/structure/lammps-metadata.js');
+const md = require('../frontend/viewers/structure/md-stream.js');
 const {local} = StructureTrajectory;
 const directory = path.resolve(__dirname, '..', corpusDirectory, 'validation');
 

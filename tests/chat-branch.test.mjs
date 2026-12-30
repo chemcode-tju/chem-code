@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {buildTurns} from '../src/chemistry_agent/web/core.mjs';
-import {canBranch} from '../src/chemistry_agent/web/chat-branch.mjs';
+import {buildTurns} from '../frontend/components/core.mjs';
+import {canBranch} from '../frontend/chat/chat-branch.mjs';
 
 test('history addresses include tool traces, task events and duplicate answers',()=>{
   const messages=[

@@ -122,7 +122,7 @@ async def test_public_endpoints_remain_available_and_private_endpoints_require_l
 ):
     settings = auth_settings(settings_factory)
     with TestClient(create_app(settings, transport=httpx.MockTransport(provider))) as client:
-        for path in ("/", "/assets/styles.css", "/assets/app.mjs", "/health", "/auth/status"):
+        for path in ("/", "/assets/design/styles.css", "/assets/app.mjs", "/health", "/auth/status"):
             assert client.get(path).status_code == 200
         assert client.get("/settings").text == client.get("/").text
         assert client.get("/memory").text == client.get("/").text

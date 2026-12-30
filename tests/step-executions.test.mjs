@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {executionOptions} from '../src/chemistry_agent/web/step-executions.mjs';
+import {executionOptions} from '../frontend/workspace/compute/step-executions.mjs';
 
 test('one execution list preserves failed attempts, adopted records and scheduler facts',()=>{
   const task={id:'neb',title:'过渡态搜索',kind:'task'};

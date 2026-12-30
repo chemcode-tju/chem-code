@@ -13,8 +13,8 @@ const errors=[];
 async function fixture(width,height,panel,theme,split=false,english=false) {
   const page=await inspectorPage(browser,{width,height,panel,theme,split,touch:width===390,errors});
   await page.evaluate(async english=>{
-    const {createFileBrowser}=await import('/assets/file-browser.mjs');
-    if (english) (await import('/assets/i18n.mjs')).setLanguage('en');
+    const {createFileBrowser}=await import('/assets/workspace/files/file-browser.mjs');
+    if (english) (await import('/assets/components/i18n.mjs')).setLanguage('en');
     const $=selector=>document.querySelector(selector);
     $('[data-dock-tab="file"]').hidden=false;
     $('#inspector-tab-file').setAttribute('aria-selected','true');

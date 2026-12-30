@@ -5,7 +5,7 @@ import {existsSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const {chromium}=createRequire(import.meta.url)('playwright');
-const web=new URL('../src/chemistry_agent/web/',import.meta.url);
+const web=new URL('../frontend/',import.meta.url);
 const site='https://project-space.test';
 const output=process.env.PROJECT_SPACE_BROWSER_SCREENSHOTS;
 const touch=process.env.PROJECT_SPACE_BROWSER_TOUCH==='1';
@@ -146,8 +146,8 @@ try {
     await page.goto(site);
     const bytes=await page.evaluate(async()=>{
       // Simulated curves only. No model, project records or external image hosts.
-      const {createProjectSpace}=await import('/assets/project-space.mjs');
-      const {createMarkdownRenderer}=await import('/assets/core.mjs');
+      const {createProjectSpace}=await import('/assets/projects/project-space.mjs');
+      const {createMarkdownRenderer}=await import('/assets/components/core.mjs');
       const renderer=createMarkdownRenderer(window.markdownit);
       window.events=[];
       const event=(name,item,project)=>window.events.push([name,item.id,!!document.getElementById('project-space').open,project?.id||null]);
@@ -346,7 +346,7 @@ try {
     await tab('image');
     await capture('phone-gallery');
     await page.emulateMedia({colorScheme:'dark'});
-    await page.evaluate(async()=>{(await import('/assets/i18n.mjs')).setLanguage('en');});
+    await page.evaluate(async()=>{(await import('/assets/components/i18n.mjs')).setLanguage('en');});
     await el('#ps-filters-toggle').click();
     await el('#ps-source').selectOption('output');
     await capture('phone-en');
@@ -361,7 +361,7 @@ try {
     await page.setViewportSize({width:1440,height:900});
     await tab('overview');
     await capture('desktop-en');
-    await page.evaluate(async()=>{(await import('/assets/i18n.mjs')).setLanguage('zh-CN');});
+    await page.evaluate(async()=>{(await import('/assets/components/i18n.mjs')).setLanguage('zh-CN');});
     assert.equal(await el('#ps-title').textContent(),'资料空间');
     assert.equal(await el('#ps-name').textContent(),snapshot.project.name);
     await page.evaluate(()=>window.space.reset());
@@ -519,7 +519,7 @@ try {
     assert.match(await el('.ps-paper .markdown').innerText(),/0\.046/);
     for (const scheme of ['light','dark']) for (const lang of ['zh-CN','en']) {
       await page.emulateMedia({colorScheme:scheme});
-      await page.evaluate(async language=>(await import('/assets/i18n.mjs')).setLanguage(language),lang);
+      await page.evaluate(async language=>(await import('/assets/components/i18n.mjs')).setLanguage(language),lang);
       for (const width of [1440,768,390]) {
         await page.setViewportSize({width,height:width===390?844:900});
         await capture(`report-${width}-${lang}-${scheme}`);
@@ -542,8 +542,8 @@ try {
     snapshot.items=[file,...pictures];
     await page.reload();
     await page.evaluate(async()=>{
-      const {projectMaterials}=await import('/assets/project-materials.mjs');
-      const {createMarkdownRenderer}=await import('/assets/core.mjs');
+      const {projectMaterials}=await import('/assets/projects/project-materials.mjs');
+      const {createMarkdownRenderer}=await import('/assets/components/core.mjs');
       const renderer=createMarkdownRenderer(window.markdownit);
       window.space=projectMaterials({
         api:path=>fetch(path).then(response=>response.json()),
