@@ -1,7 +1,7 @@
 import {createDraftStorage} from "./chat/draft-storage.mjs";
 import {linkStructures} from "./chat/structure-actions.mjs";
 import {icon} from "./components/icons.mjs";
-import {createAttention, createDelivery, createSideChat, createTargetMenu, guidanceRows} from "./chat/chat-workspace.mjs";
+import {createAttention, createDelivery, createSideChat, createTargetMenu} from "./chat/chat-workspace.mjs";
 import {createContextMeter} from "./chat/context-meter.mjs";
 import {createApi} from "./components/api.mjs";
 import {createChatBranches} from "./chat/chat-branch.mjs";
@@ -14,11 +14,7 @@ import {installDesktopToolbar} from './workspace/desktop-chrome.mjs';
 import {createResearch} from './workspace/research.mjs';
 import {createWorkspaceFiles} from "./workspace/files/workspace-files.mjs";
 import {createFileBrowser} from "./workspace/files/file-browser.mjs";
-import {userQuestions} from './chat/user-questions.mjs';
-import {activityOpen, activitySteps, initAnswerControls, initDeferredActivities, capacityNotice} from "./chat/answer-ui.mjs";
-import {createTurnView} from "./chat/turn-view.mjs";
-import {liveAnswer} from "./chat/live-answer.mjs";
-import {addressDraft, groupMessages} from "./chat/group-messages.mjs";
+import {createConversationView} from "./chat/conversation.mjs";
 import {createProgressFeed} from './workspace/compute/progress-feed.mjs';
 import { settingsHref, initSettingsDialog } from "./settings/settings-dialog.mjs";
 import {initWorkspaceControls} from './workspace/workspace-controls.mjs';
@@ -120,11 +116,6 @@ const navigationHistory = createWorkspaceHistory({
     (activeWorkspace === 'chat' ? chatHeading() : $(workspaces[activeWorkspace].heading)).focus({preventScroll:true});
   },
 });
-initAnswerControls({root:document.body,answer:i=>state.turns[i]?.answer,toast});
-initDeferredActivities({root:$("conversation"), resolve:id=>state.turns.find((turn,index)=>String(turn.run?.id || index)===id)});
-
-const chatPositions=new Map();
-let restorePosition=false;
 let toastTimer;
 let chatModels, chatSummary;
 let inspectorSession = null;
@@ -223,7 +214,7 @@ document.addEventListener('click',async event=>{
       if(id!==state.sessionId)return;
       const session=await api('/sessions/'+id);
       if(id!==state.sessionId)return;
-      state.runs=runs;state.turns=buildTurns(session.messages,runs);renderConversation(false);
+      state.runs=runs;state.turns=buildTurns(session.messages,runs);renderConversation();
     } catch(error){toast(error.message);return;}
   }
   const row=anchor();
@@ -250,7 +241,7 @@ async function syncReport(id,event) {
     if (!state.busy && !state.loading && generation===state.navigation && state.sessionId===id) {
       state.runs = runs;
       state.turns = buildTurns(session.messages,runs);
-      renderConversation(false);
+      renderConversation();
     }
   }
 const progressFeed=createProgressFeed({
@@ -262,7 +253,7 @@ const progressFeed=createProgressFeed({
   async onFinal(id,key) {
     await syncReport(id,key);
     if(id!==state.sessionId) return false;
-    renderConversation(false);
+    renderConversation();
     return state.turns.some(turn=>turn.event===key);
   }
 });
@@ -356,6 +347,7 @@ function setWorkspace(name, {navigate = false, focus = false, chatSession = stat
 
   chatSummary?.close();
   if (!chat && activeWorkspace === "chat") {
+    conversation.scroll.remember();
     restoreChatInspector = document.body.classList.contains("inspector-open");
     setInspectorOpen(false, {focus:false,persist:false});
   }
@@ -375,6 +367,7 @@ function setWorkspace(name, {navigate = false, focus = false, chatSession = stat
   jobBoard.show(name === "board");
   if (name === "tasks") continuation.activate();
   if (chat && restoreChatInspector) setInspectorOpen(true, {focus:false,persist:false});
+  if (chat) conversation.scroll.resume();
   if (name === "memory") void memoryWorkspace.activate(location.search);
   if (name === "research") research.activate();
   if (projectNavigation.ready) renderSessions();
@@ -398,26 +391,6 @@ function chatHeading() {
   return !heading.disabled && heading.getClientRects().length ? heading : $("message-input");
 }
 
-// A status refresh may replace the entire conversation just after a search or branch jump.
-// Re-resolve the persisted message number, without keeping detached turns alive.
-let locatedMessage = null;
-function messageTarget(through) {
-  const index = state.turns.findIndex(turn => turn.userThrough === through || turn.answerThrough === through);
-  if (index < 0) return null;
-  const article = $("conversation").querySelector('[data-turn-index="' + index + '"],[data-batch-index="' + index + '"]');
-  if (!article || article.hidden) return null;
-  const prompt = state.turns[index].userThrough === through;
-  const body = prompt ? article.querySelector(".user-bubble")
-    : article.querySelector(".answer-output:not(.activity-draft),.capacity-notice") || article.querySelector(".assistant-body");
-  return body || article;
-}
-
-function markMessage(target, focus) {
-  target.tabIndex = -1;
-  target.classList.add("located-message");
-  if (focus) target.focus({preventScroll:true});
-}
-
 async function goToMessage(session, through) {
   if (navigationLocked() && state.sessionId !== session) {
     toast(t("对话正在处理请求，请稍后打开。"));
@@ -429,21 +402,9 @@ async function goToMessage(session, through) {
   setDockMaximized(false);
   if (!splitWorkspace.matches) setInspectorOpen(false, {focus:false, persist:false});
   if (!through) return true;
-  const target = messageTarget(through);
-  if (!target) {
-    toast(t("这条消息暂时无法定位，已打开原对话。"));
-    return false;
-  }
-  const mark = locatedMessage = {session, through, navigation:state.navigation};
-  $("conversation").querySelector(".located-message")?.classList.remove("located-message");
-  markMessage(target, true);
-  target.scrollIntoView({block:target.offsetHeight > $("chat-scroll").clientHeight * .72 ? "start" : "center"});
-  setTimeout(() => {
-    if (locatedMessage !== mark) return;
-    locatedMessage = null;
-    $("conversation").querySelector(".located-message")?.classList.remove("located-message");
-  }, 2200);
-  return true;
+  if (conversation.scroll.locate(through)) return true;
+  toast(t("这条消息暂时无法定位，已打开原对话。"));
+  return false;
 }
 
 for (const [name, {entry}] of Object.entries(workspaces)) {
@@ -546,7 +507,7 @@ function updateControls() {
     $(id).disabled = Boolean(locked || state.metadataLoading || state.auth.enabled);
   }
   chatSummary?.sync();
-  updateMentions($("conversation"));
+  conversation.updateMentions();
   updateSendButton(locked);
   $("composer-add").disabled = locked || uploads.uploading;
   sideChat.select(state.sessionId);
@@ -760,90 +721,23 @@ async function refreshSessions(append = false, background = false) {
 const workspaceFiles=createWorkspaceFiles({api, turns:()=>state.turns,session:()=>state.sessionId,
   attach:file=>{uploads.add(file);$("message-input").focus();},toast});
 
-const questionCard = userQuestions({root:$("conversation"), session:()=>state.sessionId,
-  api, sync:()=>syncChat(), toast});
-
-function updateMentions(root) {
-  const roster = chatModels?.mentionable || [];
-  for (const button of root.querySelectorAll('[data-mention-member]')) {
-    const matches = roster.filter(member => member.name.toLowerCase() === button.dataset.memberName.toLowerCase());
-    button.hidden = state.metadataLoading || matches.length !== 1 || matches[0].id !== button.dataset.mentionMember;
-  }
-}
-
-$("conversation").addEventListener('click', event => {
-  if (event.target.closest('[data-restore-question]')) {
-    const article = event.target.closest('.turn');
-    const question = article.dataset.receipt
-      ? state.outbox.find(item => item.id===article.dataset.receipt)?.body?.message
-      : state.turns[Number(article.dataset.turnIndex)]?.text;
-    if (question) appendDraft(question);
-    return;
-  }
-  const button = event.target.closest('[data-mention-member]');
-  if (!button || button.hidden) return;
-  const input = $("message-input");
-  input.value = addressDraft(input.value, button.dataset.memberName, chatModels.mentionable);
-  input.dispatchEvent(new Event('input', {bubbles:true}));
-  input.focus();
-  input.setSelectionRange(input.value.length, input.value.length);
+const conversation = createConversationView({
+  api, state, markdown, toast, sync:syncChat, appendDraft, roster:() => chatModels?.mentionable || [],
+  isFinal:event => progressFeed.isFinal(event),
+  onTurns() {
+    batchNotices.sync();
+    chatBranches.render();
+    chatTools.sync();
+    calculations.drawReportFigures();
+  },
+  onMessages(root) {
+    linkStructures(root, state, viewer);
+    calculations.drawStructures();
+    workspaceFiles.draw();
+  },
+  onRender:updateControls,
 });
-
-const {renderTurn, renderReceipt, renderPending, retryableReceipt} = createTurnView({
-  state, markdown, questionCard, isFinal:event => progressFeed.isFinal(event),
-});
-
-function renderConversation(scroll = true) {
-  const viewport=$("chat-scroll");
-  const keepMark = locatedMessage && locatedMessage.session === state.sessionId &&
-    locatedMessage.navigation === state.navigation;
-  const marked = keepMark && $("conversation").querySelector(".located-message");
-  const keepFocus = marked && marked === document.activeElement;
-  const priorY = marked && marked.getBoundingClientRect().top;
-  const previousTop=viewport.scrollTop;
-  const pinned=viewport.scrollHeight-viewport.clientHeight-previousTop<48;
-  const expanded = new Map([...$("conversation").querySelectorAll("[data-activity]")].map(el=>[el.dataset.activity,{open:el.open,running:el.dataset.running==='true'}]));
-  const hasConversation = state.recovering || state.turns.length > 0 || state.pending !== null || state.outbox.length > 0;
-  $("welcome").hidden = hasConversation || state.loading;
-  viewport.closest(".main-panel").classList.toggle("new-session", !$("welcome").hidden);
-  $("conversation").hidden = !hasConversation && !state.loading;
-  if (state.loading || state.recovering) {
-    streamed.close();
-    const label = state.recovering ? '正在重新连接这段对话…' : '正在打开这段研究对话…';
-    $("conversation").innerHTML = `<div class="thinking-indicator">${t(label)}</div>`;
-    updateControls();
-    return;
-  }
-  $("conversation").innerHTML = state.turns.map(renderTurn).join("");
-  batchNotices.sync();
-  chatBranches.render();
-  chatTools.sync();
-  for(const receipt of state.receipts || []) {
-    if(receipt.session_id!==state.sessionId || receipt.status!=='completed' || !receipt.guidance?.length)continue;
-    const target=$("conversation").querySelector(`[data-generated-run="${CSS.escape(receipt.run_id || '')}"]`);
-    target?.insertAdjacentHTML('beforebegin',guidanceRows({...receipt,guidance:receipt.guidance.filter(note=>!['included','delivered'].includes(note.status) || !state.turns.some(turn=>turn.run?.id===receipt.run_id && turn.guidance?.includes(note.message)))}));
-  }
-  calculations.drawReportFigures();
-  if (state.outbox.length) {
-    $("conversation").insertAdjacentHTML("beforeend", state.outbox.map(renderReceipt).join(""));
-  }
-  for (const el of $("conversation").querySelectorAll("[data-activity]")) el.open=activityOpen(el.dataset.running==='true',expanded.get(el.dataset.activity));
-  streamed.follow(state.sessionId, (state.outbox.find(item => item.status === "running") || state.outbox.find(item => item.status === "queued"))?.id);
-  if (state.pending) $("conversation").insertAdjacentHTML("beforeend", renderPending(state.pending));
-  linkStructures($("conversation"), state, viewer);
-  calculations.drawStructures();
-  workspaceFiles.draw();
-  const replacement = marked && messageTarget(locatedMessage.through);
-  if (replacement) {
-    markMessage(replacement, keepFocus);
-    viewport.scrollTop += replacement.getBoundingClientRect().top - priorY;
-  } else if (restorePosition && state.sessionId) {
-    viewport.scrollTop=chatPositions.get(state.sessionId) ?? viewport.scrollHeight;
-  } else {
-    viewport.scrollTop=pinned ? viewport.scrollHeight : previousTop;
-  }
-  updateControls();
-}
+const {render:renderConversation, retryableReceipt} = conversation;
 
 function transientReadFailure(error) {
   return [0,408,429].includes(error.status) || error.status >= 500;
@@ -872,8 +766,7 @@ function loadChatMetadata(id, navigation, plan, openedAt = performance.now()) {
 async function selectSession(id, quiet = false, plan = null) {
   const openedAt = performance.now();
   if (state.busy) return;
-  if(state.sessionId && !state.loading) chatPositions.set(state.sessionId,$("chat-scroll").scrollTop);
-  restorePosition=true;
+  conversation.scroll.remember();
   state.draftProject = state.startingSession = null;
   draftEditor.clear();
   if (id !== state.sessionId) {
@@ -902,7 +795,7 @@ async function selectSession(id, quiet = false, plan = null) {
   state.recovering = false;
   state.pending = null;
   projectNavigation.context();
-  renderConversation(false);
+  renderConversation();
   sidebar.close();
   if (inspectorSession !== id) restoreInspector(id);
   // Loading model catalogs must never gate reading a saved conversation.
@@ -948,8 +841,7 @@ async function selectSession(id, quiet = false, plan = null) {
       state.loading = false;
       navigationHistory.record();
       restoreDraft();
-      renderConversation();
-      restorePosition=false;
+      renderConversation({restore:true});
       performance.clearMeasures("chem:session:ready");
       performance.measure("chem:session:ready", {start:openedAt});
       $("conversation").dataset.readyMs = String(Math.round(performance.now() - openedAt));
@@ -978,7 +870,7 @@ function startChat({projectId = null} = {}) {
 }
 
 function newConversation({restoreSavedDraft = false, projectId = null} = {}) {
-  if(state.sessionId) chatPositions.set(state.sessionId,$("chat-scroll").scrollTop);
+  conversation.scroll.remember();
   if (state.busy || state.loading || chatModels.saving) return;
   chatModels.newConversation();
   state.navigation += 1;
@@ -1002,7 +894,7 @@ function newConversation({restoreSavedDraft = false, projectId = null} = {}) {
   draftEditor.clear();
   if (restoreSavedDraft) restoreDraft();
   uploads.select(draftTarget());
-  renderConversation(false);
+  renderConversation();
   renderSessions();
   sidebar.close();
   $("message-input").focus();
@@ -1013,46 +905,6 @@ const {draftTarget, draftKey, saveDraft, restoreDraft} = createDraftStorage({
   resize:() => draftEditor.resize(),
 });
 
-const streamed = liveAnswer({
-  render(request, text, steps, group) {
-    const el = document.querySelector(`[data-live-request="${CSS.escape(request)}"]`);
-    if (!el) return;
-    const scroll = $("chat-scroll");
-    const pinned = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop < 56;
-    const activity = el.closest('[data-activity]');
-    if (steps && activity.dataset.steps !== JSON.stringify(steps)) {
-      activity.dataset.steps = JSON.stringify(steps);
-      activity.querySelector('[data-activity-steps]').innerHTML = activitySteps(steps);
-    }
-    if (group?.length) {
-      const feed = activity.parentElement.querySelector('[data-live-group]');
-      if (feed.messages !== group) {
-        feed.messages = group;
-        feed.groupPrefixLength = group.map(speech => '### ' + speech.name + '\n\n' + speech.answer).join('\n\n').length;
-        feed.innerHTML = groupMessages(group, markdown);
-        updateMentions(feed);
-      }
-      const current = text.slice(feed.groupPrefixLength);
-      const body = feed.lastElementChild.querySelector('.markdown');
-      if (body.dataset.draft !== current) {
-        body.dataset.draft = current;
-        body.innerHTML = markdown.renderPartial?.(current) ?? markdown.render(current);
-      }
-      el.dataset.preview = text;
-    } else if (el.dataset.preview !== text) {
-      el.dataset.preview = text;
-      const expanded = el.querySelector('.capacity-notice')?.open;
-      el.innerHTML = text ? capacityNotice(text, true) || (markdown.renderPartial?.(text) ?? markdown.render(text)) : "";
-      if (expanded) el.querySelector('.capacity-notice')?.setAttribute('open', '');
-    }
-    el.parentElement.hidden = !text || Boolean(group?.length);
-    const footer=el.closest('.assistant-body')?.querySelector(`[data-live-footer="${CSS.escape(request)}"]`);
-    if(footer) footer.hidden=!text;
-    activity.querySelector('[data-activity-placeholder]').hidden = Boolean(text || activity.querySelector('[data-activity-steps]').childElementCount);
-    if (pinned) scroll.scrollTop = scroll.scrollHeight;
-  },
-  settle: () => void syncChat(),
-});
 let syncingChat = null;
 async function syncChat() {
   const id = state.sessionId, generation = state.navigation;
@@ -1075,7 +927,8 @@ async function syncChat() {
       saveDraft();
     }
     state.receipts=receipt.requests;
-    if (signature === state.chatSignature) return;
+    const recovering = state.recovering;
+    if (!recovering && signature === state.chatSignature) return;
     if (runningSessions.has(id) !== Boolean(receipt.active_run_id)) void syncSidebar();
     let runs = state.runs;
 
@@ -1105,8 +958,7 @@ async function syncChat() {
 
     state.outbox = outbox;
     state.chatSignature = signature;
-    renderConversation(false);
-    updateControls();
+    renderConversation({restore:recovering});
   } catch { /* Keep saved messages and drafts visible while disconnected. */ }
   finally { if (syncingChat === request) syncingChat = null; }
 }
@@ -1146,7 +998,7 @@ async function retryReceipt(item) {
   } finally {
     if (account === state.accountVersion) {
       state.busy = false;
-      renderConversation(false);
+      renderConversation();
       void syncChat();
     }
   }
@@ -1295,7 +1147,7 @@ function showLogin(message = "") {
   sideChat.reset(); attention.reset(); targetMenu.clear(); research.reset(); state.receipts=[];
   $("workspace-settings").close();
   memoryWorkspace.reset();
-  chatPositions.clear();progressFeed.reset();
+  progressFeed.reset();
   clearRevision(); viewer.reset(); structureDocuments.reset(); calculations.reset(); notifications.enabled(false);
   contextMeter.clearAccount();
   state.accountVersion += 1;
@@ -1321,7 +1173,7 @@ function showLogin(message = "") {
   state.loading = false;
   state.recovering = false;
   state.metadataLoading = state.retryMetadata = false;
-  $("conversation").replaceChildren();
+  conversation.reset();
   $("conversation-title").textContent = t("新对话");
   draftEditor.clear();
   uploads.reset();
@@ -1352,7 +1204,7 @@ async function startWorkspace() {
     restoreInspector(null);
     $("conversation-title").textContent = t("新对话");
     restoreDraft();
-    renderConversation(false);
+    renderConversation();
     updateControls();
   }
   document.body.classList.remove("auth-checking");
