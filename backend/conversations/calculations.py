@@ -18,6 +18,7 @@ from chemistry_agent.compute.models import (
 )
 from chemistry_agent.compute.progress import ProgressStore
 from chemistry_agent.compute.service import AutomationService
+from chemistry_agent.compute.structures import extxyz_to_poscar
 from chemistry_agent.core.errors import AgentError
 
 if TYPE_CHECKING:
@@ -149,15 +150,8 @@ class CalculationChat:
             original = self.load(context.session_id, "structures", str(args.input_structure_id))
             (directory / "input.extxyz").write_text(original["extxyz"])
             # POSCAR preserves fractional-direction constraints for ASE modeling.
-            import io
-
-            from ase.io import read
-
-            from chemistry_agent.compute.constraints import poscar_text, restore_constraints
-
-            atoms = read(io.StringIO(original["extxyz"]), format="extxyz")
-            restore_constraints(atoms)
-            (directory / "input.vasp").write_text(poscar_text(atoms))
+            poscar = await asyncio.to_thread(extxyz_to_poscar, original["extxyz"])
+            (directory / "input.vasp").write_text(poscar)
         record = {
             "id": identifier,
             "name": args.name,

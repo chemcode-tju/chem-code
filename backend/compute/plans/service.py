@@ -6,7 +6,6 @@ Historical engine-specific plans are readable but cannot be executed.
 
 import asyncio
 import contextlib
-import io
 import json
 import logging
 from collections import Counter
@@ -16,12 +15,9 @@ from functools import cached_property
 from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
-from ase.io import read
-
 from chemistry_agent.agents.tools import Tool, ToolContext
 from chemistry_agent.analysis.reporting import job_evidence, summarize_result
 from chemistry_agent.analysis.result_defaults import display_source
-from chemistry_agent.compute.constraints import poscar_text, restore_constraints
 from chemistry_agent.compute.execution.slurm_bridge import SlurmBridge
 from chemistry_agent.compute.job_models import JobSettings
 from chemistry_agent.compute.modeling import execute_model
@@ -42,6 +38,7 @@ from chemistry_agent.compute.plans.models import (
 from chemistry_agent.compute.plans.repair import diagnose, eligible, replace_node
 from chemistry_agent.compute.plans.stop import PlanStop, job_ids
 from chemistry_agent.compute.slurm.slurm_jobs import SlurmJobs
+from chemistry_agent.compute.structures import extxyz_to_poscar
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.knowledge.memory.capture import safely_capture_plan
 from chemistry_agent.monitoring.events import (
@@ -614,9 +611,8 @@ class CalculationPlans:
         for alias, value in inputs.items():
             if "structure_id" in value:
                 data = self.chat.load(session, "structures", value["structure_id"])
-                atoms = read(io.StringIO(data["extxyz"]), format="extxyz")
-                restore_constraints(atoms)
-                (directory / f"{alias}.vasp").write_text(poscar_text(atoms))
+                poscar = await asyncio.to_thread(extxyz_to_poscar, data["extxyz"])
+                (directory / f"{alias}.vasp").write_text(poscar)
                 (directory / f"{alias}.extxyz").write_text(data["extxyz"])
                 value["file"] = f"{alias}.vasp"
             elif node.get("result_files") and value.get("result", {}).get("job_id"):

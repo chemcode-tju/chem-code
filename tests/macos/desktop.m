@@ -1,0 +1,60 @@
+// Exercise the actual AppKit shutdown handshake without a visible window or Python workspace.
+#define main ChemDesktopMain
+#import "../../apps/macos/ChemCode.m"
+#undef main
+
+@interface StartupTest : ChemCode
+@property(nonatomic) BOOL sawTimeout;
+@property(nonatomic) BOOL sawExit;
+@end
+
+@implementation StartupTest
+
+- (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    // The child's lifetime follows the same input pipe used by chemistry_agent.desktop.
+    NSPipe *pipe = [NSPipe pipe];
+    self.worker = [NSTask new];
+    self.worker.executableURL = [NSURL fileURLWithPath:@"/bin/cat"];
+    self.worker.standardInput = pipe;
+    self.worker.standardOutput = NSFileHandle.fileHandleWithNullDevice;
+    self.workerInput = pipe.fileHandleForWriting;
+    __weak StartupTest *owner = self;
+    self.worker.terminationHandler = ^(NSTask *task) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            owner.sawExit = YES;
+            [owner workerExited];
+        });
+    };
+    NSError *error = nil;
+    if (![self.worker launchAndReturnError:&error]) {
+        NSLog(@"Worker fixture did not start: %@", error);
+        exit(2);
+    }
+    [pipe.fileHandleForReading closeFile];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self checkWorkspaceUntil:NSDate.distantPast];
+    });
+}
+
+- (void)presentStartupError:(NSString *)detail {
+    self.sawTimeout = self.worker.running && [detail containsString:@"超时"];
+}
+
+- (void)applicationWillTerminate:(NSNotification *)notification {
+    if (!self.sawTimeout || !self.sawExit || self.worker || !self.stopping) exit(3);
+    puts("startup-timeout:ok");
+    fflush(stdout);
+}
+@end
+
+int main(void) {
+    @autoreleasepool {
+        NSApplication *app = NSApplication.sharedApplication;
+        __attribute__((objc_precise_lifetime)) StartupTest *delegate = [StartupTest new];
+        app.delegate = delegate;
+        [app setActivationPolicy:NSApplicationActivationPolicyProhibited];
+        [app run];
+        app.delegate = nil;
+    }
+    return 0;
+}

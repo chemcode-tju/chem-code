@@ -4,6 +4,8 @@
 
 static NSString *const WorkspaceLocationKey = @"WorkspaceLocation";
 static NSString *const MainWindowAutosaveName = @"ChemCodeMainWindow";
+// First launch can include system verification and Rosetta translation.
+static const NSTimeInterval DesktopStartupTimeout = 60;
 static NSString *const DesktopBridgeName = @"chemDesktop";
 static NSString *const ProjectFolderBridgeName = @"chemProjectFolder";
 static NSString *const FontCatalogBridgeName = @"chemFontCatalog";
@@ -248,7 +250,7 @@ static NSColor *ChemShellBackgroundColor(void) {
         [self startupError:error.localizedDescription];
         return;
     }
-    [self checkWorkspaceUntil:[NSDate dateWithTimeIntervalSinceNow:25]];
+    [self checkWorkspaceUntil:[NSDate dateWithTimeIntervalSinceNow:DesktopStartupTimeout]];
 }
 
 - (NSArray<NSString *> *)loginShellPathsWithEnvironment:(NSDictionary *)environment {
@@ -656,6 +658,13 @@ static NSColor *ChemShellBackgroundColor(void) {
         [self performSelector:@selector(endMonitorWake) withObject:nil afterDelay:0];
         return;
     }
+    [self presentStartupError:detail];
+    // A timeout can arrive on the main dispatch queue. NSTerminateLater needs
+    // that queue free to receive the Python worker's termination callback.
+    [self performSelector:@selector(finishFailedStartup) withObject:nil afterDelay:0];
+}
+
+- (void)presentStartupError:(NSString *)detail {
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Chem Code 无法运行";
     alert.informativeText = detail ?: @"本地服务未能启动。";
@@ -665,7 +674,10 @@ static NSColor *ChemShellBackgroundColor(void) {
         [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:
             @[[self.dataDirectory URLByAppendingPathComponent:@"service.log"]]];
     }
-    [NSApp terminate:nil];
+}
+
+- (void)finishFailedStartup {
+    if (self.reportedError && !self.stopping) [NSApp terminate:nil];
 }
 
 - (BOOL)confirmDisconnect:(NSUInteger)count {
@@ -702,7 +714,7 @@ static NSColor *ChemShellBackgroundColor(void) {
         self.monitorWake = NO;
         NSApp.dockTile.badgeLabel = nil;
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-        if (self.waitingInBackground) [self checkWorkspaceUntil:[NSDate dateWithTimeIntervalSinceNow:25]];
+        if (self.waitingInBackground) [self checkWorkspaceUntil:[NSDate dateWithTimeIntervalSinceNow:DesktopStartupTimeout]];
         [NSApp activate];
     }
     [self.window makeKeyAndOrderFront:nil];

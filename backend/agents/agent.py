@@ -2,9 +2,7 @@ import asyncio
 import json
 import operator
 from dataclasses import dataclass, field
-from typing import Annotated, Any, TypedDict
-
-from langgraph.graph import END, START, StateGraph
+from typing import TYPE_CHECKING, Annotated, Any, TypedDict
 
 from chemistry_agent.agents.provider import Completion, DeepSeekClient, ToolCall
 from chemistry_agent.agents.runtime.checkpoint import Checkpoint, current_checkpoint
@@ -15,6 +13,9 @@ from chemistry_agent.conversations.context import ContextManager
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.core.schemas import ContextUsage, TokenUsage, ToolExecution
 from chemistry_agent.projects.scope import ProjectScope, current_project
+
+if TYPE_CHECKING:
+    from langgraph.graph.state import CompiledStateGraph
 
 SYSTEM_PROMPT = """你是 Chem Code，帮助用户分析化学问题和文献。
 默认用中文回答，用户要求其他语言时遵循用户要求。
@@ -135,13 +136,27 @@ class ChemistryAgent:
         self.registry = registry
         self.max_tool_rounds = max_tool_rounds
         self.context_manager = context_manager
+        self.graph: CompiledStateGraph | None = None
+        self._graph_lock = asyncio.Lock()
+
+    def _compile_graph(self) -> "CompiledStateGraph":
+        from langgraph.graph import END, START, StateGraph
+
         workflow = StateGraph(AgentState)
         workflow.add_node("model", self._model)
         workflow.add_node("tools", self._tools)
         workflow.add_edge(START, "model")
         workflow.add_conditional_edges("model", self._route, {"tools": "tools", "end": END})
         workflow.add_edge("tools", "model")
-        self.graph = workflow.compile()
+        return workflow.compile()
+
+    async def _workflow(self) -> "CompiledStateGraph":
+        """Only built-in turns use LangGraph. Keep cold imports off the desktop event loop."""
+        if self.graph is None:
+            async with self._graph_lock:
+                if self.graph is None:
+                    self.graph = await asyncio.to_thread(self._compile_graph)
+        return self.graph
 
     async def _model(self, state: AgentState) -> dict[str, Any]:
         # Also handles a restart after the tool checkpoint but before closing the ask turn.
@@ -374,7 +389,8 @@ class ChemistryAgent:
             if progress.preview:
                 progress.preview.set_steps(public_steps(saved.get("tail", []), saved["calls"]))
         final_state = None
-        async for state in self.graph.astream(
+        graph = await self._workflow()
+        async for state in graph.astream(
             {
                 "messages": messages + saved.get("tail", []),
                 "tool_calls": progress.tool_calls,

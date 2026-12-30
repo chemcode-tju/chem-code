@@ -25,6 +25,7 @@ from chemistry_agent.compute.execution.task_agents import (
 from chemistry_agent.compute.plans.models import PlanConfirmation, PlanControl, PlanDraft
 from chemistry_agent.compute.plans.step_edit import StepEdit, edit_policy, edit_step
 from chemistry_agent.compute.routes import local_service
+from chemistry_agent.compute.structures import extxyz_to_poscar
 from chemistry_agent.conversations.calculations import (
     CalculationChat,
     ImportInput,
@@ -550,12 +551,6 @@ async def workflow_step(
     request: Request,
     job_id: UUID | None = None,
 ):
-    import io
-
-    from ase.io import read
-
-    from chemistry_agent.compute.constraints import poscar_text, restore_constraints
-
     chat = await session_chat(request, session_id)
     plan = load_plan_view(chat, str(session_id), str(plan_id))
     node = next((item for item in plan["nodes"] if item["id"] == node_id), None)
@@ -628,8 +623,7 @@ async def workflow_step(
     if not identifier:
         raise AgentError("step_file_missing", "此步骤尚无对应结构。", 404)
     structure = chat.load(str(session_id), "structures", identifier)
-    atoms = read(io.StringIO(structure["extxyz"]), format="extxyz")
-    restore_constraints(atoms)
+    poscar = await asyncio.to_thread(extxyz_to_poscar, structure["extxyz"])
     return Response(
-        poscar_text(atoms), media_type="text/plain", headers={"Cache-Control": "no-store"}
+        poscar, media_type="text/plain", headers={"Cache-Control": "no-store"}
     )
