@@ -97,7 +97,7 @@ export function createTurnView({state, markdown, questionCard, isFinal}) {
     const partial = item.partial_group?.length ? groupMessages(item.partial_group, markdown)
       : item.partial_answer ? answerBox(markdown.render(item.partial_answer)) : "";
     const status = label ? `<div class="${failed ? "message-error" : "thinking-indicator"}">${escapeHtml(label)}</div>` : "";
-    const recovery = canRestore ? restoreQuestion() : retryableReceipt(item)
+    const recovery = canRestore ? `<footer class="message-actions">${restoreQuestion()}</footer>` : retryableReceipt(item)
       ? `<button class="retry-button" data-retry-request="${receipt}">重试这条消息</button>` : "";
     const edit = item.editable ? `<div class="queue-actions">
       <button type="button" data-queue-edit="${receipt}">修改</button>

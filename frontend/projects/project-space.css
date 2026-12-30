@@ -25,6 +25,7 @@ dialog#project-space {
 .ps-name strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--font-size-ui);font-weight:500;}
 .ps-name :is(h1,.icon) {flex:none;}
 .ps-name h1 {margin:0;font-size:var(--font-size-secondary);font-weight:400;color:var(--secondary-ink);}
+.ps-name h1:focus {outline:0;} /* Programmatic entry point. Tab continues to the toolbar. */
 .ps-name .icon:nth-of-type(2) {width:var(--icon-inline);height:var(--icon-inline);color:var(--muted);}
 .ps-tools {flex:none;gap:var(--header-gap);}
 .ps-tools .icon-button span,.ps-location-heading .icon-button span {display:none;}

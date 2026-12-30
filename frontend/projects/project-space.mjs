@@ -317,7 +317,6 @@ export function createProjectSpace({api,toast,preview,source,quote,upload,markdo
     dialog.innerHTML=spaceShell();
     el('source').replaceChildren(new Option(t('全部来源'),''));
     el('session').replaceChildren(new Option(t('全部对话'),''));
-    act('close').setAttribute('autofocus','');
     if (!dialog.open) dialog.showModal();
     if (draft) edit(null,draft);
     const token=visit;

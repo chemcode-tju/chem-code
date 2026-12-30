@@ -18,8 +18,8 @@ export function capacityNotice(text, live = false) {
   if (!model || !lines.every(line => attempt.exec(line)?.[1] === model)) return '';
   const title = t(end ? '模型服务繁忙（503），请稍后重试或更换模型。' : '模型服务繁忙（503），正在重试…');
   const count = lines.length ? ' · ' + t(lines.length + ' 次尝试') : '';
-  return `<details class="capacity-notice"><summary>${icon('alert')}<span>${esc(title)}
-    <small data-no-i18n>${esc(model + count)} · ${t('原始记录')}</small></span>${icon('chevron')}</summary>
+  return `<details class="capacity-notice"><summary title="${t('原始记录')}">${icon('alert')}<span>${esc(title)}
+    <small data-no-i18n>${esc(model + count)}</small></span>${icon('chevron')}</summary>
     <pre data-no-i18n><code>${esc(text)}</code></pre></details>`;
 }
 
@@ -81,18 +81,18 @@ export function activityOpen(running, previous) {
 
 export function activity({id,start,end,calls=[],steps=[],running=false,draftRequest=null,deferred=false}) {
   if (!start && !calls.length && !steps.length && !draftRequest) return '';
-  const clock = duration(start,end || new Date().toISOString());
+  const clock = duration(start, end || (running ? new Date().toISOString() : undefined));
   const label = clock ? t(running?'已用时':'用时')+' '+clock : '';
   if (!running && !calls.length && !steps.length && !draftRequest) return label ? `<div class="activity-duration">${esc(label)}</div>` : "";
   const rows = deferred ? "" : activitySteps(steps,calls);
   const draft = draftRequest ? `<div class="answer-output activity-draft" hidden><div class="markdown" data-live-request="${esc(draftRequest)}"></div></div>` : '';
-  return `<details class="turn-activity" data-activity="${esc(id)}" data-running="${running}"${deferred ? ' data-deferred-activity' : ''}${running?' open':''}><summary aria-label="${t('处理过程')}"><span${running && start?' data-clock="'+esc(start)+'"':''}>${esc(label)}</span>${icon('chevron')}</summary><div class="activity-log"><div data-activity-steps>${rows}</div><p data-activity-placeholder${rows?' hidden':''}>${t(running?'正在生成下一步…':'未调用工具')}</p>${draft}</div></details>`;
+  return `<details class="turn-activity" data-activity="${esc(id)}" data-running="${running}"${deferred ? ' data-deferred-activity' : ''}${running?' open':''}><summary aria-label="${t('处理过程')}"><span${running && start?' data-clock="'+esc(start)+'"':''}>${esc(label || t('处理过程'))}</span>${icon('chevron')}</summary><div class="activity-log"><div data-activity-steps>${rows}</div><p data-activity-placeholder${rows?' hidden':''}>${t(running?'正在生成下一步…':'未调用工具')}</p>${draft}</div></details>`;
 }
 
 export function answerBox(html) {
   return `<div class="answer-output"><div class="markdown">${html}</div></div>`;
 }
-export const restoreQuestion = () => `<button type="button" class="quiet-button restore-question" data-restore-question>${icon('reply')}${t('将问题文字放回输入框')}</button>`;
+export const restoreQuestion = () => `<button type="button" class="tool-action" data-restore-question title="${t('将问题文字放回输入框')}" aria-label="${t('将问题文字放回输入框')}">${icon('reply')}</button>`;
 export const capacityFooter = (index, question) => `<footer class="message-actions">${button('data-copy="'+index+'"','复制原始记录')}${question ? restoreQuestion() : ''}</footer>`;
 export const answerFooter = index => `<footer class="message-actions" data-answer-index="${index}">
   ${button('data-copy="'+index+'"','复制回答')}

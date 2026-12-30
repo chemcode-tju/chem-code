@@ -19,14 +19,8 @@
 .capacity-notice summary .icon {flex:none;width:16px;height:16px;margin-block-start:3px;color:var(--muted);}
 .capacity-notice summary .icon:last-child {width:14px;height:14px;}
 .capacity-notice[open] summary .icon:last-child {transform:rotate(90deg);}
-.capacity-notice small {display:block;color:var(--muted);font-size:var(--font-size-secondary);}
+.capacity-notice small {display:block;color:var(--muted);font-size:var(--nav-caption);}
 .capacity-notice summary:hover small {color:var(--text);}
-.assistant-body .restore-question {
-  display:inline-flex;align-items:center;gap:6px;padding-inline:8px;min-height:32px;
-  font-size:var(--font-size-secondary);color:var(--muted);
-}
-.assistant-body .restore-question .icon {width:15px;height:15px;}
-.assistant-body>.restore-question {margin-block-start:6px;}
 .capacity-notice pre {
   max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;
   background:var(--panel);font-size:var(--font-size-secondary);padding:10px;border-radius:var(--radius-control);

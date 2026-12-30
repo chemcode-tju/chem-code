@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {activity, activitySteps, answerBox, answerFooter, capacityNotice, liveAnswerFooter, progressMarkdown, visibleReference} from '../frontend/chat/answer-ui.mjs';
+import {activity, activitySteps, answerBox, answerFooter, capacityFooter, capacityNotice, liveAnswerFooter, progressMarkdown, visibleReference} from '../frontend/chat/answer-ui.mjs';
 
 test('only pure model capacity diagnostics fold, preserving every retry',()=>{
   const error='UNAVAILABLE (code 503): No capacity available for model gemini-test on the server';
@@ -27,6 +27,16 @@ test('completed plain answers have a duration, not an empty expandable log', () 
   assert.doesNotMatch(html,/<details|未调用工具/);
   assert.match(activity({id:'live',start:'2026-11-17T00:00:00Z',running:true}),/<details/);
   assert.match(activity({id:'comment',steps:[{type:'commentary',text:'Checking the result'}]}),/Checking the result/);
+});
+
+test('a historical activity without timestamps has a label and never counts up', () => {
+  const recorded = activity({id:'old', start:'2026-01-01T00:00:00Z', calls:[{name:'read'}]});
+  assert.match(recorded, /<span>处理过程<\/span>/);
+  assert.doesNotMatch(recorded, /data-clock|用时/);
+  const footer = capacityFooter(1,true);
+  assert.match(footer, /data-restore-question title="将问题文字放回输入框" aria-label="将问题文字放回输入框"/);
+  assert.doesNotMatch(footer, />将问题文字放回输入框</);
+  assert.doesNotMatch(capacityFooter(1,false), /data-restore-question/);
 });
 
 test('tool failure does not assume incorrect user input', () => {

@@ -22,7 +22,7 @@ const emptyActions = () => `<div class="ps-tools">${textButton('write','写记�
 export function spaceShell() {
   return `<div class="ps-shell">
     <header class="ps-header">
-      <div class="ps-name">${icon('folder-open')}<strong id="ps-name" data-no-i18n></strong>${icon('chevron')}<h1 id="ps-title">资料空间</h1></div>
+      <div class="ps-name">${icon('folder-open')}<strong id="ps-name" data-no-i18n></strong>${icon('chevron')}<h1 id="ps-title" tabindex="-1" autofocus>资料空间</h1></div>
       <div class="ps-tools">
         ${textButton('refresh','刷新资料','refresh','icon-button toolbar-button')}
         ${textButton('upload','添加文件','file-up','icon-button toolbar-button')}

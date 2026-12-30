@@ -189,6 +189,10 @@ try {
     await visible('.ps-overview .ps-timeline');
     await page.waitForFunction(()=>[...document.querySelectorAll('#project-space img')].every(image=>image.complete));
     await capture('overview');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'ps-title');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.psAction),'refresh');
+    assert.equal(await page.evaluate(()=>document.activeElement.matches(':focus-visible')),true);
     assert.equal(await el(row(note.id)+' .ps-sample').first().innerText(),'数据划分 保留 Cu(111) 与 Cu(100) 两组结构。');
     assert.equal(await el('.ps-overview .ps-timeline article').count(),3);
     assert.ok((await el('.ps-overview .ps-picture').first().boundingBox()).y<710);
