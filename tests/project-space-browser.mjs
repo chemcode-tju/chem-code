@@ -27,7 +27,8 @@ const snapshot={
   project:{id:'model',name:'势函数训练',goal:'比较两轮训练的外推误差，保留验证集与日志。',memory:'训练和验证使用同一套单位。',host_id:'local',directory:'/example/Cu',lead_id:'lead'},
   sessions:[{id:'lead',title:'Main',role:'lead'},{id:'worker',title:'训练与验证',role:'worker'},{id:'other',title:'势函数初筛',role:'chat'}],
   items:[progress,{...progress,id:'progress:2',title:'nd3 · #82190',summary:'Slurm COMPLETED · 科学收敛需另行核对',source:'continuation',status:'delivered',at:when(2)},
-    {...progress,id:'progress:3',title:'验证集划分',source:'message',session_id:'worker',status:'completed',run_id:'r1',plan_id:'',node_id:'',at:when(5),
+    {...progress,id:'progress:3',title:'验证集**划分**',source:'message',session_id:'worker',status:'completed',run_id:'r1',plan_id:'',node_id:'',at:when(5),
+      body:'验证集**划分**\n\n| 表面 | MAE |\n| :--- | ---: |\n| Cu(100) | 0.053 |\n\n已按构型分组，保留不同覆盖度的独立验证样本。',
       summary:'已按构型分组，保留不同覆盖度的独立验证样本。'},
     {...progress,id:'progress:4',title:'Cu(100) · 力场训练',summary:'nd2 · 运行中，计划评估力和能量误差。',status:'running',at:when(11)},
     note,{...note,id:'note:saved:1',version:1,revision:1,body:'Old version',summary:'Old version',at:when(30)},
@@ -195,6 +196,8 @@ try {
     assert.equal(await page.evaluate(()=>document.activeElement.matches(':focus-visible')),true);
     assert.equal(await el(row(note.id)+' .ps-sample').first().innerText(),'数据划分 保留 Cu(111) 与 Cu(100) 两组结构。');
     assert.equal(await el('.ps-overview .ps-timeline article').count(),3);
+    assert.equal(await el(row('progress:3')+' .ps-open strong').innerText(),'验证集划分');
+    assert.equal(await el(row('progress:3')+' .ps-sample').innerText(),snapshot.items[2].summary);
     assert.ok((await el('.ps-overview .ps-picture').first().boundingBox()).y<710);
     assert.equal(writes.length,0);
     assert.equal(await el('#ps-nav [data-ps-tab="data"] .ps-count').textContent(),'2');

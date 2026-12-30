@@ -22,7 +22,28 @@ const categoryById = new Map(categories.map(([id,label,glyph])=>[id,{label,glyph
 export const categoryLabel = tab => t(categoryById.get(tab)?.label || '其他');
 export const categoryIcon = tab => categoryById.get(tab)?.glyph || 'document';
 export const sourceLabel = item => t(sources.get(item.source) || '其他来源');
-export const itemTitle = item => item.title || item.name || item.path || categoryLabel(item.kind);
+// The stored first line of a chat reply can still contain Markdown, or lose the
+// initial '#' of a job ID. Derive display text only, keeping quotes and files intact.
+function previewLine(line) {
+  return line.trim().replace(/^(?:#{1,6}|[-+*>])\s+/,'')
+    .replace(/!?\[([^\]\n]+)\]\((?:[^()\n]|\([^()\n]*\))+\)/g,'$1')
+    .replace(/\*\*([^*\n]+)\*\*/g,'$1')
+    .replace(/`([^`\n]+)`/g,'$1');
+}
+
+export function itemTitle(item) {
+  const title = item.title || item.name || item.path || categoryLabel(item.kind);
+  if (item.source!=='message' || !item.body) return title;
+  const [first,second] = item.body.slice(0,620).split(/\r?\n/,2);
+  const generated = [...first.replace(/^[#* ]+/,'')].slice(0,72).join('');
+  if (item.title && first!==title && generated!==title) return title;
+  if (tableHeader(first,second)) return first.split('|').map(previewLine).filter(Boolean).join(' · ') || title;
+  const clean = previewLine(first);
+  if (/^(`{3,}|~{3,})/.test(clean)) return sourceLabel(item);
+  return clean || title;
+}
+
+const tableHeader = (line,next) => line.includes('|') && /^\s*\|?\s*:?-+:?\s*\|[\s|:-]+$/.test(next || '');
 export const sessionLabel = item => item?.role==='lead' ? t('主对话') : item?.title || '';
 export const editable = item => (item.source==='note' || item.source==='collection' && ['report','progress'].includes(item.kind)) &&
   Number.isInteger(item.revision) &&
@@ -86,9 +107,20 @@ export function excerpt(item) {
   const title = itemTitle(item);
   const raw = item.body?.slice(0,620) || item.summary || '';
   if (!raw || raw===item.path || (item.source==='input' && raw==='会话附件')) return '';
-  const lines = raw.replace(/\*\*([^*\n]+)\*\*/g,'$1').split(/\r?\n/)
-    .map(line=>line.trim().replace(/^#{1,6}\s+/,'')).filter(Boolean);
-  while (lines.length && lines[0]===title) lines.shift();
+  const lines = [];
+  const rows = raw.split(/\r?\n/);
+  // A table flattened into prose can detach values from their headings and units.
+  // Prefer the accompanying remarks. The reader still shows the complete table.
+  for (let i=0;i<rows.length;i++) {
+    if (tableHeader(rows[i],rows[i+1])) {
+      i++;
+      while (rows[i+1]?.includes('|')) i++;
+      continue;
+    }
+    if (/^\s*(?:`{3,}|~{3,})/.test(rows[i])) break;
+    const line = previewLine(rows[i]);
+    if (line && (lines.length || line!==title)) lines.push(line);
+  }
   const text = lines.join(' ');
   return /^#{1,6}\s/.test(raw) && !raw.includes('\n') && text.startsWith(title+' ') ?
     text.slice(title.length+1) : text;

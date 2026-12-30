@@ -194,12 +194,14 @@ function entries(index,tab,items,compact=false) {
   </div>`;
 }
 
-function section(index,tab,limit) {
-  const rows=index.kinds.get(tab) || [];
+function section(index,tab,limit,displayed) {
+  const all=index.kinds.get(tab) || [];
+  const rows=all.filter(item=>!displayed.has(item.id)).slice(0,limit);
   if (!rows.length) return '';
-  return `<section class="ps-section" data-ps-kind="${tab}"><div class="ps-section-heading">${heading(tab,rows.length)}
+  for (const item of rows) displayed.add(item.id);
+  return `<section class="ps-section" data-ps-kind="${tab}"><div class="ps-section-heading">${heading(tab,all.length)}
     ${sectionLink(tab)}</div>
-    ${entries(index,tab,rows.slice(0,limit),true)}
+    ${entries(index,tab,rows,true)}
   </section>`;
 }
 
@@ -214,18 +216,16 @@ function brief(project,expanded) {
 function overview(index,expanded) {
   const shown = new Set(['progress','report','image','data']);
   const recent = index.rows.filter(item=>!shown.has(item.kind) && !index.pins.has(item.id)).slice(0,4);
-  const progress=section(index,'progress',3), reports=section(index,'report',3);
-  const gallery=section(index,'image',4), dataFiles=section(index,'data',4);
-  const pins=section(index,'pins',2);
+  const displayed = new Set();
+  const sections = [['progress',3],['report',3],['image',4],['data',4],['pins',2]]
+    .map(([tab,limit])=>section(index,tab,limit,displayed)).join('');
   const recentList = recent.length ? `<section class="ps-section">
     <div class="ps-section-heading"><h2>${icon('files')}${t('其他资料')}</h2>
       ${sectionLink('all')}
     </div>${entries(index,'all',recent,true)}</section>` : '';
   return `<div class="ps-overview">
     ${brief(index.project,expanded)}
-    ${progress || reports ? `<div class="ps-columns">${progress}${reports}</div>` : ''}
-    ${gallery && dataFiles ? `<div class="ps-columns">${gallery}${dataFiles}</div>` : gallery || dataFiles}
-    ${pins || recentList ? `<div class="ps-columns">${pins}${recentList}</div>` : ''}
+    <div class="ps-columns">${sections}${recentList}</div>
   </div>`;
 }
 
@@ -308,7 +308,7 @@ export function noteView(index,item,markdown) {
     </div>
     <div class="ps-reading-layout">
       <div class="ps-paper">
-        <h2 data-no-i18n>${esc(title)}</h2>
+        ${item.source==='message' && item.body ? '' : `<h2 data-no-i18n>${esc(title)}</h2>`}
         ${metadata(index,item)}
         ${item.body ? `<div class="markdown" data-no-i18n>${markdown(item.body)}</div>` :
           `<p class="ps-text" data-no-i18n>${esc(item.summary || item.path || '')}</p>`}

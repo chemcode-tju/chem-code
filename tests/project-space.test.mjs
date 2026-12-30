@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {setLanguage} from '../frontend/components/i18n.mjs';
-import {editable, excerpt, fileSize, itemSummary, resource, spaceIndex, statusLabel, thumbnail,
+import {editable, excerpt, fileSize, itemSummary, itemTitle, resource, spaceIndex, statusLabel, thumbnail,
   versionKey} from '../frontend/projects/project-space-data.mjs';
-import {spaceContent} from '../frontend/projects/project-space-view.mjs';
+import {noteView, spaceContent} from '../frontend/projects/project-space-view.mjs';
 
 const recent={id:'output:new',title:'scan.csv',path:'fit/scan.csv',kind:'data',source:'output',
   session_id:'first',version:2,versions:2,group:'a',at:'2026-12-01T10:00:00Z',size:100};
@@ -56,6 +56,33 @@ test('reading the newest editable note does not allow modifying history or exter
   assert.equal(excerpt({...note,title:'0.028',body:'0.028 eV/Å'}),'0.028 eV/Å');
   assert.equal(excerpt({...note,body:'#82190 · Slurm COMPLETED'}),'#82190 · Slurm COMPLETED');
   assert.notEqual(statusLabel({source:'plan',status:'completed'}),statusLabel({source:'report',status:'completed'}));
+});
+
+test('progress summarizes prose once, retaining adsorption labels, job IDs and original tables',()=>{
+  const first='建议先检查 **Cu(100)** 的高误差构型。';
+  const table='| 表面 | 力 MAE (eV/Å) |\n|:---|---:|\n| Cu(100) | 0.053 |';
+  const body=first+'\n\n'+table+'\n\n复核 `*CO` 和 [*OH](result(1).csv)。';
+  const entry={id:'m1',source:'message',kind:'progress',title:first,body};
+  assert.equal(itemTitle(entry),'建议先检查 Cu(100) 的高误差构型。');
+  assert.equal(excerpt(entry),'复核 *CO 和 *OH。');
+  assert.equal(itemSummary(entry),body);
+  assert.equal(itemTitle({...entry,title:'82190',body:'#82190'}),'#82190');
+  assert.equal(itemTitle({...entry,title:'CO on Cu(100)',body:'*CO on Cu(100)'}),'*CO on Cu(100)');
+  assert.equal(itemTitle({...entry,title:'Cu**',body:'**Cu**'}),'Cu');
+  assert.equal(itemTitle({...entry,title:'0.028',body:'0.028 eV/Å'}),'0.028');
+  assert.equal(excerpt({...entry,body:first}),'');
+  assert.equal(excerpt({...entry,body:'F ≈ |E| / Å'}),'F ≈ |E| / Å');
+  assert.equal(excerpt({...entry,body:first+'\n\n```python\nprint(5)\n```'}),'');
+  const index=spaceIndex({...base,items:[entry,note],pins:[entry.id,note.id]});
+  const overview=spaceContent(index,{tab:'overview',limit:12});
+  assert.equal(overview.match(/data-ps-item="m1"/g).length,1);
+  assert.equal(overview.replace(/<[^>]+>/g,'').match(/建议先检查/g).length,1);
+  assert.doesNotMatch(overview,/\*\*|\|:---/);
+  assert.equal(index.kinds.get('pins').length,2);
+  assert.match(spaceContent(index,{tab:'pins',limit:12}),/data-ps-item="m1"/);
+  const article=noteView(index,entry,text=>text);
+  assert.equal(article.replace(/<[^>]+>/g,'').match(/建议先检查/g).length,1);
+  assert.ok(article.includes(table));
 });
 
 test('job groups retain exact run identity across reused Slurm IDs, filenames, kinds and revisions',()=>{

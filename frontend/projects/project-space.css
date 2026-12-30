@@ -123,7 +123,10 @@ dialog#project-space {
 .ps-brief[open] summary .icon:last-child {transform:rotate(90deg);}
 .ps-brief>div {padding-inline:24px;}
 .ps-brief p,.ps-text {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;font-size:var(--reading-size);}
-.ps-columns {display:grid;grid-template-columns:minmax(0,1.07fr) minmax(0,1fr);column-gap:clamp(28px,3.6vw,56px);}
+.ps-columns {
+  display:grid;grid-template-columns:minmax(0,1.07fr) minmax(0,1fr);
+  gap:20px clamp(28px,3.6vw,56px);align-items:start;
+}
 .ps-columns>:only-child {grid-column:1/-1;}
 .ps-overview {container:ps-overview / inline-size;}
 .ps-section {min-width:0;}
@@ -136,9 +139,8 @@ dialog#project-space {
 .ps-section-heading [data-ps-tab] .icon {width:var(--icon-inline);height:var(--icon-inline);}
 .ps-entry {display:flex;align-items:center;gap:10px;min-width:0;padding:10px 0;}
 .ps-entry-icon {flex:none;display:grid;place-items:center;align-self:start;height:21px;color:var(--muted);}
-.ps-section[data-ps-kind] .ps-compact .ps-entry-icon {display:none;}
-.ps-section:is([data-ps-kind=report],[data-ps-kind=data]) .ps-compact {padding-inline-start:24px;}
-.ps-section[data-ps-kind=pins] .ps-compact .ps-entry-icon {display:grid;}
+.ps-section[data-ps-kind=report] .ps-compact .ps-entry-icon {display:none;}
+.ps-section[data-ps-kind=report] .ps-compact {padding-inline-start:24px;}
 .ps-entry-body {display:grid;gap:4px;min-width:0;flex:1 1 250px;}
 .ps-open {
   display:grid;gap:4px;min-width:0;width:100%;padding:0;border:0;border-radius:0;
@@ -307,6 +309,12 @@ dialog#project-space {
   .ps-columns {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;}
   .ps-overview .ps-gallery {grid-template-columns:repeat(2,minmax(0,1fr));}
   .ps-job-results .ps-gallery>.ps-picture:only-child {grid-column:1/-1;}
+}
+@container ps-overview (min-width:701px) {
+  /* Leave the timeline uninterrupted next to the two shorter sections. */
+  .ps-overview:not(.ps-job-results) .ps-columns>[data-ps-kind=progress]:first-child:nth-last-child(3) {
+    grid-row:span 2;
+  }
 }
 @media(max-width:1040px) {
   dialog#project-space {width:calc(100vw - 24px);height:calc(100dvh - 24px);}

@@ -126,6 +126,22 @@ const cases = {
     await click('#project-save');
     await page.waitForFunction(id=>new URL(location.href).searchParams.get('session')===id,added.lead_id);
     assert.deepEqual(attempts[0],attempts[1]);
+    // An empty overview offers one labelled action, with the toolbar shortcut
+    // available again when the user closes the pane or changes tabs.
+    const pane = page.locator('#project-pane-toggle');
+    await pane.waitFor({state:'visible'});
+    if (await pane.getAttribute('aria-expanded')!=='true') await pane.click();
+    await click('#desk-tab-threads');
+    const emptyTask = page.locator('#desk-thread-list [data-desk="task"]');
+    await emptyTask.waitFor({state:'visible'});
+    const delegate = page.locator('#project-delegate');
+    assert.ok(await delegate.isHidden());
+    await click('#desk-tab-materials');
+    await delegate.waitFor({state:'visible'});
+    await click('#desk-tab-threads');
+    assert.ok(await delegate.isHidden());
+    await pane.click();
+    await delegate.waitFor({state:'visible'});
   },
 
   async switching({page,worker,input,route}) {
