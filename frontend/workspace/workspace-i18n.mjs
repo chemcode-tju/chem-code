@@ -1,5 +1,7 @@
 // Workspace chrome only. User-defined titles, file names and messages stay verbatim.
 export const workspaceMessages = {
+  "无法连接工作空间":"Workspace offline",
+  "无法打开工作空间":"Cannot open workspace",
   "外观与语言":"Appearance & language", "工作区":"Workspace", "窗口导航":"Window navigation", "工作区导航":"Workspace navigation",
   "前进":"Forward", "后退":"Back", "更多":"More", "更多操作":"More actions",
   "键盘快捷键":"Keyboard shortcuts", "在对话中查找":"Find in chat",

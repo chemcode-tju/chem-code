@@ -24,7 +24,7 @@ export function createSessionFeed({state, api, read, toast, projects, render, ac
   let sidebarVersion = null, pollingAccount = null, sessionRequest = 0, sidebarLoading = false;
 
   async function poll() {
-    if (document.hidden || (state.auth.enabled && !state.auth.user) || state.loading || sidebarLoading) return;
+    if (state.accessPending || document.hidden || (state.auth.enabled && !state.auth.user) || state.loading || sidebarLoading) return;
     const account = state.accountVersion;
     if (pollingAccount === account) return;
     pollingAccount = account;

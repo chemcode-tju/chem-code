@@ -11,6 +11,7 @@ import {createChatBranches} from "./chat/chat-branch.mjs";
 import {createSessionFeed} from "./workspace/session-feed.mjs";
 import {createSessionSidebar} from "./workspace/sidebar-sessions.mjs";
 import {createChatSummary} from "./chat/chat-summary.mjs";
+import {createWorkspaceAccess} from "./workspace/access.mjs";
 import {createWorkspaceLayout} from "./workspace/layout.mjs";
 import {installShortcuts} from "./workspace/workspace-shortcuts.mjs";
 import {createWorkspaceRouter, workspaces} from "./workspace/router.mjs";
@@ -52,12 +53,12 @@ const state = {
   outbox: [], chatSignature: "",
   busy: false, loading: false, recovering: false, metadataLoading: false, retryMetadata: false,
   hasMore: false, navigation: 0,
-  auth: { enabled: false, user: null }, accountVersion: 0,
+  auth: { enabled: false, user: null }, accountVersion: 0, accessPending: true,
 };
 const api = createApi({
   version:() => state.accountVersion,
   onUnauthorized(error) {
-    if (error.code === "authentication_required") showLogin(t("登录已过期，请重新登录。"));
+    if (error.code === "authentication_required") access.expired();
   },
 });
 const chatBranches = createChatBranches({
@@ -442,7 +443,7 @@ chatModels = createChatModelPicker({
   },
   openSettingsTab:(tab, host)=>settingsDialog.open(tab, state.sessionId, host),
 });
-const uploads = createFileUploads({ state, toast, updateControls, onChange: () => calculations.drawStructures(), onUnauthorized: () => showLogin("登录已过期，请重新登录。") });
+const uploads = createFileUploads({ state, toast, updateControls, onChange: () => calculations.drawStructures(), onUnauthorized: () => access.expired() });
 
 function renderSessions() {
   fileBrowser.syncSession();
@@ -679,7 +680,7 @@ function syncChat() { return queue.sync(); }
 setInterval(syncChat, 2000);
 window.addEventListener("focus", syncChat);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && $("login-screen").hidden) {
+  if (!document.hidden && !state.accessPending) {
     void syncChat();
     void refreshHealth();
   }
@@ -738,7 +739,7 @@ installShortcuts({
 });
 document.addEventListener("keydown", layout.handleEscape);
 
-function showLogin(message = "") {
+function clearWorkspace() {
   navigationHistory.reset();
   projectDesk.reset();
   sessionSidebar.reset();
@@ -755,7 +756,7 @@ function showLogin(message = "") {
   contextMeter.clearAccount();
   state.accountVersion += 1;
   state.navigation += 1;
-  rememberSession(null);
+  if (state.auth.enabled) rememberSession(null);
   layout.reset();
   state.sessionId = null;
   state.draftProject = state.startingSession = null;
@@ -779,17 +780,9 @@ function showLogin(message = "") {
   draftEditor.clear();
   uploads.reset();
   sidebar.close();
-  $("login-screen").hidden = false;
-  document.body.classList.remove("auth-checking");
-  $("login-error").textContent = message;
-  $("login-error").hidden = !message;
-  $("login-password").value = "";
-  syncDrawerAccessibility();
-  $("login-username").focus();
 }
 
 async function startWorkspace() {
-  $("login-screen").hidden = true;
   const entry = new URL(location.href);
   const setup = entry.searchParams.get("setup") === "compute";
   const id = router.initialSession(entry);
@@ -823,33 +816,8 @@ async function startWorkspace() {
   }
 }
 
-async function initialize() {
-  try {
-    state.auth = await api("/auth/status");
-    if (state.auth.enabled && !state.auth.user) showLogin();
-    else await startWorkspace();
-  } catch {
-    showLogin("暂时无法连接服务，请稍后刷新页面重试。");
-  }
-}
-
-$("login-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  $("login-submit").disabled = true;
-  $("login-error").hidden = true;
-  try {
-    const result = await api("/auth/login", { method: "POST", body: JSON.stringify({
-      username: $("login-username").value, password: $("login-password").value,
-    }) });
-    state.auth = { enabled: true, user: result.user };
-    $("login-password").value = "";
-    await startWorkspace();
-  } catch (error) {
-    $("login-error").textContent = error.message;
-    $("login-error").hidden = false;
-  } finally {
-    $("login-submit").disabled = false;
-  }
+const access = createWorkspaceAccess({
+  api, state, start:startWorkspace, clear:clearWorkspace, sync:syncDrawerAccessibility,
 });
 
 window.addEventListener("languagechange", () => {
@@ -872,7 +840,7 @@ const settingsDialog = initSettingsDialog({
 });
 const toolbarCommand = installDesktopToolbar(workspaces, router.current);
 globalThis.__chemDesktopCommand = (command, choice) => {
-  if (!$("login-screen").hidden) return false;
+  if (state.accessPending) return false;
   if (document.querySelector("dialog[open]")) return true;
   if (command.startsWith("workspace-")) {
     const name = command.slice("workspace-".length);
@@ -903,5 +871,5 @@ globalThis.__chemDesktopCommand = (command, choice) => {
   }
   return toolbarCommand?.(command, choice) ?? false;
 };
-initialize();
-setInterval(() => { if (!document.hidden && $("login-screen").hidden) refreshHealth(); }, 30000);
+void access.connect();
+setInterval(() => { if (!document.hidden && !state.accessPending) refreshHealth(); }, 30000);

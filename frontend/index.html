@@ -1125,8 +1125,12 @@
     <div class="auth-card">
       <span class="auth-mark"><svg class="icon brand-icon" viewBox="2 15 94 72" aria-hidden="true"><use href="/assets/design/favicon.svg#chem-code"/></svg></span>
       <span class="login-brand">Chem Code</span>
-      <h1 id="login-title">登录工作空间</h1>
-      <form id="login-form">
+      <h1 id="login-title" aria-live="polite">登录工作空间</h1>
+      <button id="access-retry" type="button" class="secondary" hidden>
+        <svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-refresh"/></svg>
+        重新连接
+      </button>
+      <form id="login-form" hidden>
         <label for="login-username">用户名</label>
         <input id="login-username" name="username" type="text" maxlength="32" placeholder="例如 researcher" autocomplete="username" required>
         <label for="login-password">密码</label>

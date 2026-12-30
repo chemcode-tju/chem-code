@@ -436,7 +436,7 @@ export function createAttention({ api, state, open, openStep, toast }) {
       .join('');
   }
   async function refresh() {
-    if (document.hidden || (state.auth.enabled && !state.auth.user)) return;
+    if (state.accessPending || document.hidden || (state.auth.enabled && !state.auth.user)) return;
     const token = ++generation,
       version = state.accountVersion;
     try {
