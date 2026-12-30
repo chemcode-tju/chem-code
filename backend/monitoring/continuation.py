@@ -394,6 +394,11 @@ class Continuation:
             await self.checkpoint()
         self.checked = time.time()
         self.error = ""
+        # On reopen both desktop shells stop polling /__desktop/monitor. Reuse the
+        # existing continuation clock until the tray has its verified receipt.
+        wake = getattr(self.state, "desktop_wake", None)
+        if dispatch and wake and not wake.background:
+            await wake.resume_receipt(self.state)
 
     async def checkpoint(self) -> tuple[AssistantSnapshot, dict, list[dict]]:
         """Serialize file writes without keeping controls locked during SSH verification."""

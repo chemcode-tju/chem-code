@@ -22,6 +22,10 @@ STAMP = re.compile(r"[0-9:T-]{10,30}")
 STATE = re.compile(r"[A-Z_]{1,40}")
 STALE_GRACE = 55
 MAX_BYTES = 16 * 1024 * 1024
+# The native Mac ledger applies the same deadlines in checkAt:. Only a batch
+# that renews its transfer heartbeat may outlive the initial handshake.
+REQUEST_SECONDS = 90
+BATCH_REQUEST_SECONDS = 30 * 60
 
 
 def read_object(folder: Path | None, name: str) -> dict:
@@ -309,7 +313,7 @@ class AssistantSnapshot:
         if (
             request.get("version") != 1
             or manifest.get("version") != 1
-            or not -5 <= self.now - epoch(request.get("created")) <= 90
+            or not -5 <= self.now - epoch(request.get("created")) <= REQUEST_SECONDS
             or not isinstance(request.get("keys"), list)
             or not isinstance(manifest.get("entries"), list)
         ):

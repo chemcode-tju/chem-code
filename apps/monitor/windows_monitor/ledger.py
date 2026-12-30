@@ -5,7 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 from uuid import uuid4
 
-from chemistry_agent.monitoring.continuation_snapshot import epoch, read_object, write_object
+from chemistry_agent.monitoring.continuation_snapshot import (
+    BATCH_REQUEST_SECONDS,
+    REQUEST_SECONDS,
+    epoch,
+    read_object,
+    write_object,
+)
 from chemistry_agent.windows_monitor.protocol import valid_id
 
 
@@ -154,9 +160,12 @@ class WakeLedger:
         ):
             self.finish(set(ack["keys"]), now)
             return True
-        if -5 <= now - created < 90:
+        age = now - created
+        if -5 <= age < REQUEST_SECONDS:
             return False
-        if 90 <= now - created < 1800 and any(g["batch"] for g in pending["groups"].values()):
+        if REQUEST_SECONDS <= age < BATCH_REQUEST_SECONDS and any(
+            g["batch"] for g in pending["groups"].values()
+        ):
             busy = read_object(self.folder, "wake-busy.json")
             updated = epoch(busy.get("updated"))
             if (

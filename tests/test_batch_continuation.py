@@ -279,6 +279,38 @@ async def test_wake_whole_cohort_once_reopen_and_replay(cluster: Cluster) -> Non
         assert len(requests["requests"]) == len(cluster.prompts) == 1
 
 
+async def test_user_reopens_during_collection_without_losing_wake_receipt(cluster: Cluster) -> None:
+    """The desktop stops polling /monitor as soon as a user opens its window."""
+    async with launched(cluster.settings, cluster.model) as (_, client):
+        _, data = await enable(client)
+        await enroll(client, data)
+    cluster.states = dict.fromkeys(JOBS, "COMPLETED")
+    cluster.observe()
+    cluster.block.clear()
+    keys = {item["key"] for item in cluster.manifest()}
+    nonce = cluster.request(sorted(keys))
+    wake = DesktopWake.admit(cluster.settings)
+    assert wake
+    receipt = cluster.folder / "wake-ack.json"
+    async with launched(cluster.settings, cluster.model, wake) as (app, client):
+        await wait_for(client, ENDPOINT, lambda _: bool(cluster.fetched))
+        assert (await client.get("/__desktop/monitor")).text == "busy"
+        assert (await client.get("/__desktop/start")).status_code == 303
+        assert not wake.background
+        await app.state.continuation.refresh()
+        assert not receipt.exists()
+        cluster.block.set()
+        await wait_for_report(client)
+        await app.state.continuation.refresh()
+        assert receipt.exists()
+        ack = json.loads(receipt.read_text())
+        assert ack["nonce"] == nonce and set(ack["keys"]) == keys
+        assert len(cluster.prompts) == 1
+        await app.state.continuation.refresh()
+        assert json.loads(receipt.read_text()) == ack
+        assert (await client.get("/__desktop/monitor")).text == "foreground"
+
+
 async def test_lead_chooses_when_and_how_to_report_via_chat(cluster: Cluster) -> None:
     future = int(time.time()) + 900
     plan = {

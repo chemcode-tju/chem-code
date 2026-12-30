@@ -12,7 +12,12 @@ from pathlib import Path
 from typing import Any
 
 from chemistry_agent.compute.slurm.slurm_remote import TERMINAL_STATES
-from chemistry_agent.monitoring.continuation_snapshot import AssistantSnapshot, write_object
+from chemistry_agent.monitoring.continuation_snapshot import (
+    BATCH_REQUEST_SECONDS,
+    REQUEST_SECONDS,
+    AssistantSnapshot,
+    write_object,
+)
 
 QUIET_SECONDS = 12
 VERIFY_SECONDS = 70
@@ -35,6 +40,7 @@ class DesktopWake:
         self.batch_keys: set[str] = set()
         self.last_heartbeat = 0.0
         self.started = self.last_busy = time.monotonic()
+        self._polling = asyncio.Lock()
 
     @classmethod
     def admit(cls, settings: Any) -> DesktopWake | None:
@@ -146,8 +152,24 @@ class DesktopWake:
             app.state.continuation.changed.set()
 
     async def status(self, state: Any) -> str:
-        if not self.background:
-            return "foreground"
+        async with self._polling:
+            if not self.background:
+                return "foreground"
+            return await self._inspect(state)
+
+    async def resume_receipt(self, state: Any) -> None:
+        """Keep the original handshake alive when the user opens the desktop mid-transfer."""
+        if self.background or self.accepted:
+            return
+        lifetime = BATCH_REQUEST_SECONDS if self.batch_keys else REQUEST_SECONDS
+        if time.monotonic() - self.started >= lifetime:
+            return
+        # A final native poll can overlap the first foreground continuation tick.
+        async with self._polling:
+            if not self.accepted:
+                await self._inspect(state)
+
+    async def _inspect(self, state: Any) -> str:
         plans = state.calculation_chat.plans
         now = time.monotonic()
         ids = (json.dumps(sorted(self.sessions)),)
@@ -232,6 +254,8 @@ class DesktopWake:
                 self.accepted = True
             except OSError:
                 logger.warning("Unable to write the monitor acknowledgement")
+        if not self.background:
+            return "foreground"
         if approvals or backlog:
             self.last_busy = now
             return "approval"
