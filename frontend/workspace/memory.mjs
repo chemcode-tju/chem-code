@@ -7,7 +7,7 @@ import {fileIcon} from './files/file-actions.mjs';
 export function createMemoryWorkspace({api, markdown, updateLocation, openSession}) {
   const panel = document.getElementById('memory-page');
   const $ = id => panel.querySelector('#' + id);
-  const narrow = matchMedia('(max-width:687px)');
+  const narrow = () => panel.clientWidth <= 687;
   let generation = 0, detailGeneration = 0, offset = 0, sessionOffset = 0;
   let selected = null, searchContext = null, noteSession = null, noteProject = null;
   const sessions = new Map();
@@ -22,7 +22,8 @@ export function createMemoryWorkspace({api, markdown, updateLocation, openSessio
   back.className = 'memory-back quiet-button';
   back.innerHTML = fileIcon('chevron-left') + '<span>返回列表</span>';
   back.setAttribute('aria-controls','results');
-  $('memory-heading').before(back);
+  // AppKit replaces the page header. A document's back action belongs in its content.
+  panel.querySelector('.memory-surface').prepend(back);
   function returnToList() {
     panel.classList.remove('reading-document');
     const active = $('results').querySelector('[aria-pressed=true]');
@@ -30,7 +31,9 @@ export function createMemoryWorkspace({api, markdown, updateLocation, openSessio
     active?.scrollIntoView({block:'nearest'});
   }
   back.onclick = returnToList;
-  narrow.addEventListener('change', () => panel.classList.remove('reading-document'));
+  new ResizeObserver(() => {
+    if (!panel.hidden && !narrow()) panel.classList.remove('reading-document');
+  }).observe(panel);
   window.addEventListener('languagechange', () => {
     for (const time of panel.querySelectorAll('.document-meta time, .version-row time')) {
       time.textContent = dateText(time.dateTime);
@@ -87,7 +90,7 @@ export function createMemoryWorkspace({api, markdown, updateLocation, openSessio
         button.innerHTML = resultCard(item);
         button.setAttribute('aria-controls','detail');
         button.addEventListener('click',()=>{
-          if (narrow.matches) {
+          if (narrow()) {
             panel.classList.add('reading-document');
             back.focus({preventScroll:true});
           }

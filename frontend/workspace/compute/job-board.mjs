@@ -264,7 +264,7 @@ export function initJobBoard() {
           option.dataset.noI18n = '';
           return option;
         }));
-        host.disabled = !hosts.length;
+        host.hidden = host.disabled = !hosts.length;
         range.disabled = host.disabled;
         if (hosts.some(item => item.id === previous)) host.value = previous;
         if (host.value !== previous) {

@@ -125,7 +125,7 @@ export const computeMessages = {
   "GPU 小时":"GPU hours", "{0} GPU 小时":"{0} GPU hours", "{0} 个作业缺少 GPU 小时记录":"GPU usage is missing for {0} jobs",
   "GPU 小时表示分配卡数 × 作业时长，按结束日归集。":"GPU hours are allocated GPUs × job runtime, counted on the end date.",
   "CPU 核时按分配 CPU 数 × 作业时长计算，归至结束日。":"CPU core-hours are allocated CPUs × job runtime, counted on the end date.",
-  "正在读取看板…":"Loading dashboard…", "没有可用的 Slurm 服务器。":"No Slurm servers available.",
+  "正在读取看板…":"Loading dashboard…", "暂无可用的 Slurm 服务器":"No Slurm servers available",
   "看板数据读取失败。":"Unable to load dashboard.", "看板刷新失败，显示上次结果。":"Refresh failed. Showing the previous results.",
   "历史提交记录不可用。":"Submission history unavailable.", "历史提交时段不可用。":"Historical submission hours unavailable.",
   "Slurm 机时记录不可用。":"Slurm usage data unavailable.",

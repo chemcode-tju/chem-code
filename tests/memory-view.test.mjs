@@ -68,6 +68,19 @@ test('scientific caveats appear with their evidence rather than on every documen
   assert.match(documentBody({...item,applicability:'Only Cu(111)'},'source',markdown),/data-no-i18n>Only Cu\(111\)/);
 });
 
+test('plain notes retain their source and limitations without empty simulation checks', () => {
+  const note = {...item, kind:'document', content:'Sample note', evidence:{level:'unverified'},
+    source_key:'sample-note', applicability:'Only Cu(100)'};
+  const html = documentBody(note, null, markdown);
+  assert.doesNotMatch(html, /电子收敛|离子收敛|科学精度/);
+  assert.match(html, /sample-note/);
+  assert.match(html, /Only Cu\(100\)/);
+  assert.match(html, /未核验/);
+  const actual = documentBody({...note, evidence:{exit_status:0}}, null, markdown);
+  assert.match(actual, /退出码/);
+  assert.match(actual, /未验证/);
+});
+
 test('calculation fields retain zero, false, unknown results and exact raw evidence',()=>{
   const content=JSON.stringify({status:'failed',finished_ok:false,exit_message:'<img src=x>',
     outputs:{'E (eV)':0, nested:{minimum:-0.0012}}});

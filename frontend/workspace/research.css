@@ -15,12 +15,10 @@
   font:inherit;color:var(--text);
 }
 .research-search {display:flex;flex:1;min-width:0;align-items:center;gap:10px;padding:0 12px;}
-#research-page .research-search:focus-within {outline:2px solid var(--accent);outline-offset:1px;}
 .research-query input {
   flex:1;height:100%;width:100%;min-width:0;padding:0;background:transparent;
   border:0;box-shadow:none;outline:none;color:inherit;font:inherit;
 }
-.research-query input:focus-visible {outline:none;box-shadow:none;}
 .research-query select {min-width:168px;max-width:34%;padding-inline-start:12px;text-overflow:ellipsis;}
 .research-categories,.research-filters,#research-selection {display:flex;align-items:center;flex-wrap:wrap;}
 .research-categories {gap:24px;margin-top:20px;border-bottom:1px solid var(--border);}
@@ -28,7 +26,7 @@
   min-height:44px;color:var(--muted);border-radius:0;padding-inline:0;
   border-bottom:2px solid transparent;
 }
-.research-content .research-categories button[aria-pressed=true] {border-bottom-color:var(--accent);color:var(--text);font-weight:600;}
+.research-content .research-categories button[aria-pressed=true] {border-bottom-color:var(--accent);color:var(--text);font-weight:500;}
 .research-content .research-categories button .icon {width:16px;height:16px;color:inherit;}
 .research-content .research-categories button:hover {background:none;color:var(--text);}
 #research-page .research-categories button:focus-visible {outline-offset:-2px;}

@@ -36,7 +36,7 @@ export function initJobMonitor(currentSession) {
   ];
   let results = [], selected = null, directory = '', reading = 0, refreshing = false;
   let folderEntries = [], activePreview = '', history = false, refreshGeneration = 0;
-  let visible = false, loaded = false, resourceRequest, textRequest;
+  let visible = false, loaded = false, resourceRequest, textRequest, queueRequest;
 
   async function api(url, options) {
     const response = await fetch(url, {cache:'no-store', ...options});
@@ -120,17 +120,29 @@ export function initJobMonitor(currentSession) {
     $('queue-updated').textContent = last ? t('上次刷新')+' '+clockTime(last) : '';
     preferences.sync();
   }
+  function stopRefresh() {
+    clearTimeout(timer);
+    if (!queueRequest) return;
+    ++refreshGeneration;
+    queueRequest.abort();
+    queueRequest = null;
+    refreshing = false;
+    $('queue-refresh').disabled = false;
+  }
   async function refresh() {
-    if (refreshing) return;
+    if (!visible || refreshing) return;
     clearTimeout(timer);
     next = null;
     refreshing = true;
+    queueRequest = new AbortController();
+    const {signal} = queueRequest;
     const generation = ++refreshGeneration;
     const requestedHistory = history;
     $('queue-refresh').disabled = true;
     try {
-      const {hosts,timing:config} = await api('/api/job-monitor/hosts');
+      const {hosts,timing:config} = await api('/api/job-monitor/hosts', {signal});
       if (generation !== refreshGeneration) return;
+      hostSelect.hidden = !hosts.length;
       if (config && (!timing || config.revision >= timing.revision)) timing = config;
       const options = '<option value="">全部服务器</option>' + hosts.map(host =>
         `<option data-no-i18n value="${esc(host.id)}">${esc(host.name)}</option>`).join('');
@@ -142,7 +154,7 @@ export function initJobMonitor(currentSession) {
       }
       const fetched = await Promise.all(hosts.map(async host => {
         try {
-          const data = await api(`/api/job-monitor/${encodeURIComponent(host.id)}/jobs?history=${requestedHistory}`);
+          const data = await api(`/api/job-monitor/${encodeURIComponent(host.id)}/jobs?history=${requestedHistory}`, {signal});
           return {...host, checked:Date.now()/1000, partitions:data.partitions, partition_error:data.partition_error,
             truncated:data.truncated,
             jobs:data.jobs.map(job => ({...job,host:host.id,home:data.home,history:requestedHistory}))};
@@ -173,6 +185,7 @@ export function initJobMonitor(currentSession) {
     } finally {
       if (generation === refreshGeneration) {
         $('queue-refresh').disabled = false;
+        queueRequest = null;
         refreshing = false;
         schedule();
       }
@@ -512,7 +525,8 @@ export function initJobMonitor(currentSession) {
     $('queue-active').setAttribute('aria-pressed', !history);
     $('queue-history').setAttribute('aria-pressed', history);
     $(history ? 'queue-history' : 'queue-active').focus();
-    refreshing = false;
+    stopRefresh();
+    loaded = false;
     results = [];
     jobList.replaceChildren();
     delete jobList.dataset.markup;
@@ -539,6 +553,7 @@ export function initJobMonitor(currentSession) {
   return {
     show(open) {
       visible = open;
+      if (!open) stopRefresh();
       if (open && (!loaded || !history)) void refresh();
       else schedule();
       viewer.setVisible(open);

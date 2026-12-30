@@ -300,7 +300,7 @@
       <h1 id="queue-heading" tabindex="-1">作业监控</h1>
       <div class="queue-controls">
         <label class="sr-only" for="queue-host">按服务器筛选</label>
-        <select id="queue-host"><option value="">全部服务器</option></select>
+        <select id="queue-host" hidden><option value="">全部服务器</option></select>
         <button type="button" class="icon-button" id="queue-refresh" title="刷新队列" aria-label="刷新队列"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-refresh"/></svg></button>
       </div>
     </header>
@@ -319,7 +319,7 @@
         <div id="queue-jobs"></div>
         <div class="server-setup" id="queue-setup" hidden>
           <svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-servers"/></svg>
-          <h2>尚未配置计算服务器</h2>
+          <h2>暂无可用的 Slurm 服务器</h2>
           <a href="/settings#servers">服务器与环境</a>
         </div>
       </section>
@@ -560,7 +560,7 @@
       <h1 id="job-board-heading" tabindex="-1">作业看板</h1>
       <div class="queue-controls">
         <label class="sr-only" for="job-board-host">服务器</label>
-        <select id="job-board-host" disabled></select>
+        <select id="job-board-host" disabled hidden></select>
         <button type="button" class="icon-button" id="job-board-refresh" title="刷新看板" aria-label="刷新看板"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-refresh"/></svg></button>
       </div>
     </header>
@@ -582,7 +582,7 @@
         </div>
         <div class="server-setup" id="board-setup" hidden>
           <svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-servers"/></svg>
-          <h2>没有可用的 Slurm 服务器。</h2>
+          <h2>暂无可用的 Slurm 服务器</h2>
           <a href="/settings#servers">服务器与环境</a>
         </div>
         <div class="job-board-grid" id="job-board-grid" hidden>
@@ -614,19 +614,19 @@
   <main class="memory-page" id="memory-page" hidden>
     <header class="queue-toolbar">
       <h1 id="memory-heading" tabindex="-1">科研记忆</h1>
-      <button id="new-note" type="button" class="quiet-button"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-plus"/></svg>补充文档</button>
+      <button id="new-note" type="button" class="icon-button" title="补充文档" aria-label="补充文档"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-plus"/></svg></button>
     </header>
     <div class="memory-surface">
       <div class="memory-controls">
         <div class="source-controls">
-          <label for="scope">检索范围<select id="scope">
+          <label for="scope"><span class="sr-only">检索范围</span><select id="scope">
             <option value="personal">全部记忆</option><option value="project">按项目</option><option value="session">按对话</option>
           </select></label>
           <div id="project-filter" hidden><label for="project">研究项目</label><select id="project"><option value="">个人研究区</option></select></div>
           <div id="session-filter" hidden><label for="session">来源对话</label><select id="session"><option value="">选择对话</option></select><button id="more-sessions" type="button" hidden>加载更多对话</button></div>
         </div>
         <form id="search-form" class="search-bar">
-          <label class="search-field"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-find"/></svg><span class="sr-only">体系、任务或报错关键词</span><input id="query" type="search" placeholder="搜索体系、任务或报错，如 Cu(111)、BRMIX" maxlength="2000"></label>
+          <label class="search-field"><svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-find"/></svg><span class="sr-only">体系、任务或报错关键词</span><input id="query" type="search" placeholder="搜索体系、任务或报错…" maxlength="2000"></label>
           <label class="memory-kind"><span class="sr-only">文档类型</span><select id="kind"><option value="">全部类型</option><option value="plan">计算方案</option><option value="calculation">计算记录</option><option value="lesson">故障经验</option><option value="document">补充文档</option></select></label>
           <button class="primary" type="submit">检索</button>
         </form>

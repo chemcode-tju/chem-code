@@ -15,7 +15,7 @@ async function serve(route) {
   const request = route.request();
   const url = new URL(request.url()), path = url.pathname;
   if (url.origin !== origin || request.method() !== "GET") return route.abort();
-  if (path.startsWith("/assets/") || path === "/" || path === "/settings") {
+  if (path.startsWith("/assets/") || ["/", "/settings", "/memory", "/research", "/monitor", "/monitor/tasks", "/monitor/board"].includes(path)) {
     const file = path.startsWith("/assets/") ? path.slice(8) : path === "/settings" ? "settings.html" : "index.html";
     if (!/^[\w/.-]+$/.test(file) || file.includes("..") || file.toLowerCase().split("/").includes("archive")) return route.abort();
     const asset = new URL(file, web);

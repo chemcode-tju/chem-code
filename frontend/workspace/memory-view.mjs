@@ -87,11 +87,12 @@ function planSummary(content,evidence,markdown) {
   } catch { return null; }
 }
 
-export function documentBody(item, sourceTitle, markdown) {
+function evidenceDetail(item, rows) {
   const evidence = item.evidence || {};
-  const rows = item.kind === 'calculation' ? calculationRecord(item.content) : null;
-  const summary = rows ? '' : item.kind === 'lesson' ? lessonBody(item) :
-    item.kind === 'plan' ? planSummary(item.content,evidence,markdown) : null;
+  const hasChecks = ['electronic_converged', 'ionic_converged', 'scientifically_validated',
+    'process_state', 'scheduler_job_id', 'exit_status'].some(key => Object.hasOwn(evidence, key));
+  // A manually filed note is not a calculation. Never turn missing fields into a failed check.
+  if (!hasChecks && !['calculation', 'lesson'].includes(item.kind)) return '';
   const check = value => value === true ? '通过' : value === false ? '未通过' : '未记录';
   const evidenceRows = [
     ['电子收敛', check(evidence.electronic_converged)],
@@ -101,21 +102,35 @@ export function documentBody(item, sourceTitle, markdown) {
   if (rows) evidenceRows.push(...rows);
   if (evidence.process_state) evidenceRows.push(['进程状态',evidence.process_state]);
   if (evidence.scheduler_job_id) evidenceRows.push(['调度作业', evidence.scheduler_job_id]);
-  if (evidence.exit_status !== undefined && evidence.exit_status !== null) evidenceRows.push(['退出码', evidence.exit_status]);
+  if (evidence.exit_status != null) evidenceRows.push(['退出码', evidence.exit_status]);
+  return section('证据与适用性', table(['检查项','记录'], evidenceRows,(row,column)=>row>=3&&column===1));
+}
+
+export function documentBody(item, sourceTitle, markdown) {
+  const evidence = item.evidence || {};
+  const rows = item.kind === 'calculation' ? calculationRecord(item.content) : null;
+  const summary = rows ? '' : item.kind === 'lesson' ? lessonBody(item) :
+    item.kind === 'plan' ? planSummary(item.content,evidence,markdown) : null;
+  const detail = evidenceDetail(item, rows);
   const tags = [...(item.systems || []), ...(item.tasks || [])];
   const raw = JSON.stringify({parameters:item.parameters, applicability:item.applicability, evidence, source_key:item.source_key}, null, 2);
-  return `<header class="document-header"><div class="card-meta"><span>${esc(kinds[item.kind] || item.kind)}</span><span>v${esc(item.version)}</span><span class="evidence-tag ${evidence.level === 'converged' ? 'converged' : ''}">${esc(levels[evidence.level] || '未核验')}</span></div>
-    <h2 data-no-i18n title="${esc(item.title)}">${esc(displayTitle(item.title, sourceTitle))}</h2><p class="document-meta"><span${sourceTitle ? ' data-no-i18n' : ''}>${esc(sourceTitle || '研究平台')}</span> · <time data-no-i18n datetime="${esc(item.updated_at)}">${esc(dateText(item.updated_at))}</time></p></header>
-    <div class="actions">
-      <a data-download>${fileIcon('download')}<span>下载 Markdown</span></a>
-      ${item.session_id ? `<a data-memory-source href="/?session=${encodeURIComponent(item.session_id)}">${fileIcon('chat')}<span>来源对话</span></a>` : ''}
-      <button type="button" data-versions aria-haspopup="dialog">${fileIcon('clock')}<span>版本记录</span></button>
-      <button class="forget" type="button" data-forget>${fileIcon('eye-off')}<span>移出检索</span></button>
+  return `<header class="document-header">
+    <div class="document-bar">
+      <div class="card-meta"><span>${esc(kinds[item.kind] || item.kind)}</span><span>v${esc(item.version)}</span><span class="evidence-tag ${evidence.level === 'converged' ? 'converged' : ''}">${esc(levels[evidence.level] || '未核验')}</span></div>
+      <div class="actions">
+        ${item.session_id ? `<a data-memory-source href="/?session=${encodeURIComponent(item.session_id)}" aria-label="来源对话" title="来源对话">${fileIcon('chat')}</a>` : ''}
+        <a data-download aria-label="下载 Markdown" title="下载 Markdown">${fileIcon('download')}</a>
+        <button type="button" data-versions aria-haspopup="dialog" aria-label="版本记录" title="版本记录">${fileIcon('clock')}</button>
+        <button class="forget" type="button" data-forget aria-label="移出检索" title="移出检索">${fileIcon('eye-off')}</button>
+      </div>
     </div>
+    <h2 data-no-i18n title="${esc(item.title)}">${esc(displayTitle(item.title, sourceTitle))}</h2>
+    <p class="document-meta"><span${sourceTitle ? ' data-no-i18n' : ''}>${esc(sourceTitle || '研究平台')}</span> · <time data-no-i18n datetime="${esc(item.updated_at)}">${esc(dateText(item.updated_at))}</time></p>
+    </header>
     ${tags.length ? `<p class="document-meta" data-no-i18n>${tags.map(esc).join(' · ')}</p>` : ''}
     ${summary ?? `<div class="markdown">${markdown.render(item.content)}</div>`}
-    ${section('证据与适用性', table(['检查项','记录'], evidenceRows,(row,column)=>row>=3&&column===1))}
+    ${detail}
     ${item.applicability ? `<p class="document-notice" data-no-i18n>${esc(item.applicability)}</p>` : ''}
     ${summary !== null ? `<details class="raw-record"><summary>完整原始记录与代码</summary><pre data-no-i18n>${esc(item.content)}</pre></details>` : ''}
-    <details class="raw-record"><summary>计算参数与来源标识</summary><pre data-no-i18n>${esc(raw)}</pre></details>`;
+    <details class="raw-record"><summary>${item.kind === 'document' ? '来源信息' : '计算参数与来源标识'}</summary><pre data-no-i18n>${esc(raw)}</pre></details>`;
 }

@@ -94,7 +94,7 @@ html:not([data-native-toolbar="1"]) .workspace-shell.sidebar-collapsed :is(.topb
 }
 #extra-workspaces summary .icon:last-child {width:14px;height:14px;}
 #extra-workspaces[open] summary .icon:last-child {transform:rotate(180deg);}
-#extra-workspaces[open] > .sidebar-link {padding-inline-start:24px;}
+#extra-workspaces[open] > .sidebar-link:not(summary) {padding-inline-start:24px;}
 .sidebar :is(.sidebar-link,.load-more,.section-toggle,#reset-session-filter):not(:disabled):hover {background:var(--hover);color:var(--text);}
 .sidebar :is(.sidebar-link[aria-current=page],#new-chat[aria-current=true]) {color:var(--text);background:var(--selected);}
 .sidebar-link:active,.session-button:enabled:active {background:var(--control-pressed);}
