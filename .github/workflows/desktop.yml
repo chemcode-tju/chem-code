@@ -52,6 +52,13 @@ jobs:
             throw "Expected a native $env:CHEM_CODE_WINDOWS_ARCH runner"
           }
           uv run --no-project --python 3.13 python scripts/package_windows.py
+      - name: Check Windows paths and local tool transport
+        if: runner.os == 'Windows'
+        env:
+          PYTHONUTF8: "1"
+        run: >
+          uv run --isolated --python 3.13 --extra automation --extra dev
+          python -m pytest -q tests/test_windows_desktop.py tests/test_package_audit.py
       - name: Build and test macOS disk image
         if: runner.os == 'macOS'
         env:

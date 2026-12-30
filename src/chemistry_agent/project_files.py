@@ -95,7 +95,10 @@ def _visible(name: str) -> bool:
 
 def _version(info: os.stat_result) -> str:
     """Identify an open file revision without hashing an entire live trajectory."""
-    fields = info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+    # Win32 lstat reports creation time in ctime, while fstat can report change time.
+    # Compare the same clock on both sides of an open, including after an in-place save.
+    stamp = getattr(info, "st_birthtime_ns", 0) if os.name == "nt" else info.st_ctime_ns
+    fields = info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, stamp
     return hashlib.sha256(repr(fields).encode()).hexdigest()[:24]
 
 

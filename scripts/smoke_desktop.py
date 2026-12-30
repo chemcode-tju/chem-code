@@ -66,6 +66,9 @@ def check_project(folder: Path) -> None:
         app = create_app(settings, transport=httpx.MockTransport(offline))
         with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 5001)) as client:
             assert client.get("/health").json()["version"] == __version__
+            catalog = client.get("/api/hosting/agents/local-builtin/models")
+            assert catalog.status_code == 200 and catalog.json()["configured"] is False
+            assert not catalog.json()["models"]
             assert 'id="new-project"' in client.get("/").text
             tools = {item["function"]["name"] for item in client.get("/tools").json()}
             assert "import_structure" in tools
@@ -86,6 +89,11 @@ def check_project(folder: Path) -> None:
                 assert preview.status_code == 200, (preview.status_code, preview.text[:100])
                 assert preview.content == content[item["name"]]
             assert client.get(f"/api/projects/{project['id']}/space").status_code == 200
+            if launch == 1:
+                prior = next(row["url"] for row in page["items"] if row["name"] == "进展.md")
+                content["进展.md"] += b"Updated report\n"
+                (root / "进展.md").write_bytes(content["进展.md"])
+                assert client.get(prior).status_code == 409
 
     params = {"root": str(root), "path": "", "action": "list", "offset": 0, "limit": 10}
     assert len(_inspect(params)["entries"]) == len(content)
@@ -100,7 +108,8 @@ def check_project(folder: Path) -> None:
 
 
 def main() -> None:
-    with tempfile.TemporaryDirectory(prefix="chem-smoke-") as temporary:
+    scratch = os.getenv("RUNNER_TEMP") if os.name == "nt" else None
+    with tempfile.TemporaryDirectory(prefix="chem-smoke-", dir=scratch) as temporary:
         folder = Path(temporary).resolve()
         for key in ("HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA"):
             os.environ[key] = str(folder)

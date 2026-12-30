@@ -135,7 +135,12 @@ async def instance_models(backends, identifier: str, provider) -> dict:
     if item["backend"] == "builtin":
         ready = await provider.ready()
         _, configuration = provider.configuration()
-        return await provider.list_models() | {
+        if not ready and configuration.provider == "chatgpt":
+            # An empty desktop profile has no account to query yet.
+            catalog = {"provider": "chatgpt", "models": [], "source": "chatgpt"}
+        else:
+            catalog = await provider.list_models()
+        return catalog | {
             "configured": ready, "authenticated": ready, "backend": "builtin",
             "destination": configuration.base_url,
         }

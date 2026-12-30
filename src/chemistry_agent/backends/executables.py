@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import sysconfig
 from pathlib import Path
 
 SEMVER_PATTERN = re.compile(r"\b(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?\b")
@@ -16,14 +17,19 @@ def codex_search_dirs(home: Path | None = None) -> tuple[Path, ...]:
     base = home or Path.home()
     if os.name == "nt":
         npm = Path(os.environ.get("APPDATA") or base / "AppData/Roaming") / "npm/node_modules"
-        target = Path("vendor/x86_64-pc-windows-msvc/bin")
-        return (
-            base / ".local/bin",
-            base / ".cargo/bin",
-            npm / "@openai/codex-win32-x64" / target,
-            npm / "@openai/codex/node_modules/@openai/codex-win32-x64" / target,
-            npm / "@openai/codex" / target,
-        )
+        folders = [base / ".local/bin", base / ".cargo/bin"]
+        targets = [("x64", "x86_64")]
+        if sysconfig.get_platform() == "win-arm64":
+            targets.insert(0, ("arm64", "aarch64"))
+        for package, machine in targets:
+            target = Path(f"vendor/{machine}-pc-windows-msvc/bin")
+            platform_package = f"@openai/codex-win32-{package}"
+            folders.extend((
+                npm / platform_package / target,
+                npm / "@openai/codex/node_modules" / platform_package / target,
+                npm / "@openai/codex" / target,
+            ))
+        return tuple(folders)
     return (
         Path("/opt/homebrew/bin"),
         Path("/usr/local/bin"),
@@ -38,6 +44,8 @@ def codex_search_dirs(home: Path | None = None) -> tuple[Path, ...]:
 
 def antigravity_search_dirs(home: Path | None = None) -> tuple[Path, ...]:
     base = home or Path.home()
+    if os.name == "nt":
+        return (base / ".local/bin",)
     return (
         Path("/opt/homebrew/bin"),
         Path("/usr/local/bin"),
@@ -247,8 +255,8 @@ def resolve_antigravity_executable(
         return found
     if raw == "agy":
         for directory in antigravity_search_dirs(home):
-            candidate = directory / "agy"
-            if _is_executable_file(candidate):
+            candidate = directory / ("agy.exe" if os.name == "nt" else "agy")
+            if _is_native_executable(candidate):
                 return str(candidate)
         return None
     candidate = Path(expanded)

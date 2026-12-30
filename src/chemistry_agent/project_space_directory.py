@@ -146,8 +146,11 @@ def _project_root(request: Request, directory: str) -> Path:
         }:
             raise ValueError
         if parts[0] == "users" and (len(parts) < 3 or parts[2] == "appdata"):
-            # Private app state isn't a project. Permit a bounded test or scratch folder.
-            temp = Path(os.environ.get("TEMP", "")).absolute()
+            # The OS can return the short 8.3 form of a profile in TMP or TEMP.
+            scratch = os.environ.get("TMP") or os.environ.get("TEMP")
+            if not scratch:
+                raise ValueError
+            temp = Path(scratch).resolve(strict=True)
             if root == temp or not root.is_relative_to(temp):
                 raise ValueError
     elif root.anchor != "/":
