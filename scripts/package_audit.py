@@ -12,10 +12,9 @@ RUNNER_HOMES = {"/Users/runner", "C:/Users/runneradmin"}
 def prefixes(*roots: Path) -> set[bytes]:
     """Match host paths written by both native tools and POSIX-style build tools."""
     return {
-        (str(root).replace("\\", separator) + separator).encode(encoding)
+        (root.as_posix() + "/").encode(encoding)
         for root in roots
         if root.parent != root
-        for separator in ("/", "\\")
         for encoding in ("utf-8", "utf-16-le")
     }
 
@@ -41,9 +40,12 @@ class PathAudit:
         self.records = third_party_records(site) if hosted else {}
 
     def check(self, path: Path, content: bytes) -> None:
-        if any(value in content for value in self.build):
+        # Windows tools also append POSIX suffixes to native paths. Normalise
+        # only for lookup, keeping the original bytes for the wheel hash.
+        searchable = content.replace(b"\\", b"/")
+        if any(value in searchable for value in self.build):
             raise RuntimeError(f"Build path in {path.name}")
-        if not any(value in content for value in self.home):
+        if not any(value in searchable for value in self.home):
             return
         checksum = base64.urlsafe_b64encode(hashlib.sha256(content).digest()).decode().rstrip("=")
         if self.records.get(path) != checksum:

@@ -14,6 +14,18 @@ audit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audit)
 
 
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16-le"])
+def test_build_paths_may_mix_separators(tmp_path: Path, encoding: str) -> None:
+    root = tmp_path / "source"
+    build = tmp_path / "out"
+    check = audit.PathAudit(root, build, build / "site").check
+    for prefix in (root, build):
+        windows = prefix.as_posix().replace("/", "\\")
+        for location in (f"{windows}/debug", f"{windows}\\debug", f"{prefix.as_posix()}\\debug"):
+            with pytest.raises(RuntimeError, match="Build path"):
+                check(build / "binary", location.encode(encoding))
+
+
 @pytest.mark.parametrize("name", ["upstream", "zotero_chemistry_agent"])
 def test_runner_prefix_requires_an_unchanged_vendor_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
@@ -25,6 +37,7 @@ def test_runner_prefix_requires_an_unchanged_vendor_file(
     dist.mkdir(parents=True)
     binary = site / "compiled.pyd"
     data = f"{home}/.cargo/dependency".encode()
+    binary.write_bytes(data)
     checksum = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip("=")
     (dist / "METADATA").write_text(f"Name: {name}\nVersion: 1\n")
     (dist / "RECORD").write_text(f"{binary.name},sha256={checksum},{len(data)}\n")
