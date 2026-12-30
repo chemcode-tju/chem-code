@@ -1,7 +1,6 @@
 """Host → Agent instances and models; working folders belong to conversations."""
 
 import asyncio
-import json
 from uuid import uuid4
 
 from fastapi import APIRouter, Query, Request
@@ -14,6 +13,7 @@ from chemistry_agent.compute.hosts.native import native_scope
 from chemistry_agent.compute.hosts.registry import AgentInstance, validate_directory
 from chemistry_agent.compute.routes import local_service
 from chemistry_agent.core.errors import AgentError
+from chemistry_agent.monitoring.workflow_monitors import job_monitors
 from chemistry_agent.storage.file_browser import create_folder, list_folders
 
 router = APIRouter(prefix="/api/hosting", tags=["Agent locations"])
@@ -39,22 +39,14 @@ async def inventory(request: Request) -> dict:
 async def monitors(request: Request) -> dict:
     backends = service(request)
 
-    def read() -> list[dict]:
-        groups = {}
-        for path in backends.hosting.environments.platform_root.glob("chat/*/slurm_jobs/*.json"):
-            record = json.loads(path.read_text())
-            if record.get("terminal"):
-                continue
-            owner = record.get("monitor", {"host": "local"})
-            host = owner["host"]
-            row = groups.setdefault(host, {"host": host, "jobs": 0, "errors": [], "handoffs": 0})
-            row["jobs"] += 1
-            row["handoffs"] += bool(owner.get("handoff"))
-            if owner.get("error") and owner["error"] not in row["errors"]:
-                row["errors"].append(owner["error"])
-        return list(groups.values())
-
-    return {"monitors": await asyncio.to_thread(read)}
+    root = backends.hosting.environments.platform_root / "chat"
+    result = await asyncio.to_thread(job_monitors, root)
+    # The in-process dispatcher and the login helper have independent lifetimes.
+    # Read only the existing local snapshot. Avoid polling Slurm or listing projects.
+    continuation = request.app.state.continuation
+    if continuation and continuation.folder is not None:
+        result["assistant"] = (await continuation.snapshot()).info
+    return result
 
 
 @router.post("/hosts/{host}/discover")

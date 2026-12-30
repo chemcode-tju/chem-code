@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {pollingState,wakeTargets} from '../frontend/workspace/compute/monitor-status.mjs';
 import {setLanguage,t} from '../frontend/components/i18n.mjs';
 import {toolbarScope} from '../frontend/workspace/desktop-chrome.mjs';
 import {batchEligible,batchRequest} from '../frontend/projects/continuation-batch.mjs';
@@ -125,6 +126,22 @@ test('project filtering and current-account candidates remain separate',()=>{
   assert.equal(projectRows(data,'a','nd3','').events.length,0);
   assert.equal(projectRows(data,'a','','pending').available.length,1);
   assert.equal(data.events[0].status,'observed');
+});
+
+test('wake targets require a live helper, fresh samples and available accounting',()=>{
+  const helper=data.assistant;
+  assert.deepEqual(wakeTargets(helper).map(host=>host.id),['nd2']);
+  const ok=helper.hosts[0];
+  const both={...helper,hosts:[ok,{...ok,id:'nd3'}]};
+  assert.deepEqual(wakeTargets(both).map(host=>host.id),['nd2','nd3']);
+  for (const change of [{stale:true},{checked:0},{error:'timeout'},{accounting:false},{accounting:undefined}]) {
+    assert.deepEqual(wakeTargets({...helper,hosts:[{...ok,...change}]}),[]);
+  }
+  for (const change of [{installed:false},{running:false},{paused:true},{hosts:[]},{wake_enabled:false}]) {
+    assert.deepEqual(wakeTargets({...both,...change}),[]);
+  }
+  assert.equal(pollingState({...helper,wake_enabled:false}),'助手在线');
+  assert.equal(pollingState({...helper,hosts:[{...ok,stale:true}]}),'等待采样');
 });
 
 test('unknown and stale snapshot values never masquerade as current zeros',()=>{

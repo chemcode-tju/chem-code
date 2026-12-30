@@ -254,12 +254,25 @@
       </div>
     </section>
     <section class="settings-panel compute-panel" id="automation" data-panel="automation" role="tabpanel" aria-labelledby="tab-automation" hidden>
-      <header class="settings-panel-heading"><h2>运行概览</h2></header>
+      <header class="settings-panel-heading">
+        <h2>运行概览</h2>
+        <button type="button" id="runtime-refresh" class="icon-button toolbar-button" title="刷新运行状态" aria-label="刷新运行状态">
+          <svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-refresh"/></svg>
+        </button>
+      </header>
       <div class="settings-panel-body">
         <article class="runtime-summary settings-card settings-card-body">
           <div class="runtime-location"><span>运行主机</span><strong id="runtime-host" data-no-i18n></strong></div>
-          <p id="runtime-monitor" role="status"></p>
-          <details><summary>退出后会怎样？</summary><p>退出桌面端后，运行中的监控助手可按规则唤醒对话。运行主机离线时，自动唤醒暂停。已提交的集群作业不受影响。</p></details>
+          <div class="runtime-location"><span>应用内调度</span><span id="runtime-monitor" role="status"></span></div>
+          <div id="runtime-helper" role="status" hidden>
+            <div class="runtime-location"><span>监控助手</span><span id="runtime-polling"></span></div>
+            <div class="runtime-location"><span>退出后唤醒</span><span id="runtime-wake" data-no-i18n></span></div>
+          </div>
+          <details>
+            <summary>退出后会怎样？</summary>
+            <div id="runtime-hosts" data-no-i18n></div>
+            <p id="runtime-exit"></p>
+          </details>
         </article>
         <ol id="compute-steps" class="setup-list settings-card"></ol>
       <aside class="agent-setup"><a class="quiet-button" href="/?setup=compute" target="_top">在对话中配置<svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-chevron"/></svg></a></aside>

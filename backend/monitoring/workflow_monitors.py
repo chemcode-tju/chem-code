@@ -9,6 +9,41 @@ from chemistry_agent.compute.execution.plan_index import read_plans
 from chemistry_agent.storage.store import Store
 
 
+def job_monitors(root: Path) -> dict:
+    """Group active observers without letting a damaged record hide the other jobs."""
+    groups: dict[str, dict] = {}
+    unreadable = 0
+    for session in root.glob("*"):
+        if session.name.casefold() == "archive" or session.is_symlink():
+            continue
+        directory = session / "slurm_jobs"
+        if directory.is_symlink():
+            continue
+        for path in directory.glob("*.json"):
+            try:
+                if path.is_symlink() or not path.is_file():
+                    continue
+                record = json.loads(path.read_bytes())
+                if record.get("terminal"):
+                    continue
+                owner = record.get("monitor", {"host": "local"})
+                host = owner["host"]
+                if not isinstance(host, str) or not host:
+                    raise ValueError("Invalid monitor host")
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                unreadable += 1
+                continue
+            row = groups.setdefault(host, {"host": host, "jobs": 0, "errors": [], "handoffs": 0})
+            row["jobs"] += 1
+            row["handoffs"] += bool(owner.get("handoff"))
+            error = owner.get("error")
+            if isinstance(error, str) and error and error not in row["errors"]:
+                row["errors"].append(error)
+    return {"monitors": list(groups.values()), "unreadable": unreadable}
+
+
 def project_plan(plan: dict) -> dict:
     """Limit the monitor API to its public fields."""
     nodes = []

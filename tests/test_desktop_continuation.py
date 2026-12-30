@@ -11,7 +11,15 @@ import httpx
 import pytest
 from automation.test_slurm_jobs import LocalSlurm, draft, job, tick
 from automation.test_slurm_jobs import cluster as cluster
-from test_continuation_flow import ENDPOINT, HOST, JOB, SUBMITTED, launched, snapshot
+from test_continuation_flow import (
+    ENDPOINT,
+    HOST,
+    JOB,
+    SUBMITTED,
+    launched,
+    running_monitor,
+    snapshot,
+)
 from test_project_lead import content, create, reply
 from test_project_wakeup import isolate_workbench as isolate_workbench
 
@@ -63,6 +71,34 @@ def entries(folder: Path) -> list[dict]:
 
 def reject_model(_: httpx.Request) -> httpx.Response:
     raise AssertionError("No turn is expected")
+
+
+async def test_runtime_overview_needs_a_live_tray(desktop: DesktopSettings) -> None:
+    async with launched(desktop, reject_model) as (_, client):
+        path = "/api/hosting/monitors"
+        before = (await client.get(path)).json()
+        assert before["monitors"] == []
+        assert before["assistant"]["running"] is False
+        records = desktop.platform_path / "chat" / str(uuid4()) / "slurm_jobs"
+        write_private(records / "active.json", {"monitor": {"host": HOST, "handoff": True}})
+        write_private(records / "complete.json", {"terminal": True})
+        (records / "broken.json").write_text("{", encoding="utf-8")
+        with running_monitor(desktop.monitor_folder):
+            response = await client.get(path)
+            response.raise_for_status()
+            assert response.json()["unreadable"] == 1
+            assert response.json()["monitors"] == [
+                {"host": HOST, "jobs": 1, "handoffs": 1, "errors": []}
+            ]
+            helper = response.json()["assistant"]
+            assert helper["running"] and helper["wake_enabled"]
+            assert len(helper["hosts"]) == 1
+            row = helper["hosts"][0]
+            assert row["id"] == HOST and row["running"] == 1
+            assert row["accounting"] and not row["stale"]
+            assert not {"jobs", "account", "recent", "alias"} & row.keys()
+            assert "private_job_name" not in response.text and "researcher" not in response.text
+        assert not (await client.get(path)).json()["assistant"]["running"]
 
 
 async def test_reopen_goes_to_conversation_needing_input_once(desktop: DesktopSettings) -> None:

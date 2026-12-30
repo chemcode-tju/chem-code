@@ -1,4 +1,8 @@
 export const settingsMessages = {
+  "刷新运行状态":"Refresh runtime status", "应用内调度":"In-app scheduler", "退出后唤醒":"Wake after quit",
+  "暂无可用服务器":"No servers ready", "不可用":"Unavailable",
+  "部分作业记录无法读取":"Some job records could not be read",
+  "仅按项目规则接续已登记的作业。电脑休眠或离线时暂停检查，集群作业不受影响。":"Only registered jobs can resume under project rules. Checks pause while this computer is asleep or offline. Cluster jobs keep running.",
   "字体与字号":"Fonts and sizes", "界面字体":"Interface", "对话正文":"Chat text",
   "代码与终端":"Code & terminal", "代码与终端字号":"Code and terminal size", "恢复默认字体":"Reset fonts",
   "选择字体":"Choose a font", "系统默认":"System UI", "跟随界面":"Use UI font",

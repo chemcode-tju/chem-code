@@ -2,6 +2,9 @@ import {escapeHtml as esc} from '../components/core.mjs';
 import {fileIcon as icon} from '../workspace/files/file-actions.mjs';
 import {getLanguage, t} from '../components/i18n.mjs';
 import {clockTime, duration} from '../workspace/compute/monitor-preferences.mjs';
+import {assistantState, hostState, wakeTargets} from '../workspace/compute/monitor-status.mjs';
+
+export {assistantState};
 
 const labels = new Map(Object.entries({
   off:'已关闭', paused:'已暂停', idle:'待命', waiting:'等待作业', working:'正在接续',
@@ -49,23 +52,7 @@ export function statusMark(value) {
   return `<span class="workflow-state" data-state="${state}">${esc(statusLabel(value))}</span>`;
 }
 
-export function assistantState({desktop, assistant:a}) {
-  if (!desktop) return t('仅在平台运行时接续');
-  if (!a.installed) return t('未安装助手');
-  if (!a.running) return t('助手离线');
-  if (a.paused) return t('采样已暂停');
-  if (!a.wake_enabled) return t('仅在平台运行时接续');
-  if (!a.hosts.length) return t('未选择监控服务器');
-  return t('助手在线');
-}
-
 const hostFields = [['running','运行中'],['pending','排队中'],['other','其他'],['unconfirmed','待确认']];
-function hostState(host) {
-  if (host.error) return t(host.error);
-  if (!host.checked) return t('等待采样');
-  if (host.stale) return t('上次快照');
-  return host.accounting === false ? t('记账不可用') : '';
-}
 
 /** Account totals stay separate from jobs registered to the selected project. */
 export function assistantView(snapshot) {
@@ -73,7 +60,7 @@ export function assistantView(snapshot) {
   const extra = !desktop ? t('平台关闭后暂停检查。') :
     !a.installed || !a.running ? t('从 Chem Code 菜单打开监控助手，退出后仍可监控。') :
     a.paused || !a.wake_enabled || !a.hosts.length ? t('请检查监控助手的服务器和唤醒设置。') : '';
-  const live=desktop && a.installed && a.running && !a.paused && a.wake_enabled && a.hosts.length;
+  const live=desktop && wakeTargets(a).length>0;
   const parts = [`<span class="workflow-state" data-state="${live?'completed':''}">${esc(assistantState(snapshot))}</span>`];
   if (a.running && !a.paused && a.interval > 0) parts.push(esc(t('采样间隔')) + ' ' + esc(duration(a.interval)));
   if (a.last_wake) parts.push(esc(t('最近后台启动')) + ' ' + timeText(a.last_wake));

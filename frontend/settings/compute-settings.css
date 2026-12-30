@@ -8,8 +8,10 @@
   background:currentColor;mask:var(--icon-chevron) center/contain no-repeat;
 }
 .compute-panel details[open]>summary::after {transform:rotate(90deg);}
-.runtime-location {display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;font-size:var(--font-size-ui);}
-.runtime-location strong {overflow-wrap:anywhere;font-weight:500;}
+.runtime-location {display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 12px;font-size:var(--font-size-ui);line-height:1.6;}
+.runtime-location>:last-child {min-width:0;overflow-wrap:anywhere;color:var(--secondary-ink);font-weight:400;}
+.runtime-summary .runtime-location {padding-block:4px;}
+#runtime-hosts .runtime-location {font-size:var(--font-size-secondary);font-variant-numeric:tabular-nums;}
 .runtime-summary p {margin:4px 0;color:var(--secondary-ink);font-size:var(--font-size-secondary);line-height:1.6;}
 .runtime-summary details {margin-bottom:-5px;}
 .runtime-summary details[open] {margin-bottom:0;}

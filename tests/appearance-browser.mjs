@@ -11,6 +11,9 @@ const types = { html:"text/html", css:"text/css", js:"text/javascript", mjs:"tex
 const agent = { id:"local-builtin", instance_id:"local-builtin", name:"Chem Agent", backend:"builtin",
   host_id:"local", enabled:true, model:"test" };
 const hosts = [{id:"local", name:"Local", transport:"local", enabled:true}];
+const live = {id:"nd2",checked:1749801190,running:7,pending:3,other:0,accounting:true,stale:false};
+const stale = {...live,id:"nd3",stale:true,running:1425,error:"查询超时"};
+const assistant = {installed:true,running:true,paused:false,wake_enabled:true,interval:60,hosts:[live,stale]};
 const failed = [];
 async function serve(route) {
   const request = route.request();
@@ -32,8 +35,8 @@ async function serve(route) {
   if (path.endsWith("/models")) return respond({models:[{id:agent.model}], configured:true});
   if (path === "/api/agents/presets") return respond({items:[]});
   if (path === "/api/agents/settings") return respond({settings:{},backends:[]});
-  if (path === "/api/hosting/monitors") return respond({monitors:[]});
-  if (path === "/api/environments") return respond({environments:[],platform_host:"workspace.test",ssh_choices:[]});
+  if (path === "/api/hosting/monitors") return respond({monitors:[],assistant});
+  if (path === "/api/environments") return respond({environments:[],monitor_running:true,platform_host:"workspace.test",ssh_choices:[]});
   if (path === "/api/knowledge/plugins") return respond({packages:[]});
   if (path.startsWith("/api/agents/")) return respond(agent);
   return respond({items:[], hosts, workflows:[], projects:[], jobs:[], batches:[], entries:[]});
@@ -170,7 +173,28 @@ async function settingsTabs(sheet) {
   await sheet.locator("#tab-automation").click();
   await sheet.locator("#compute-steps .overview-item").first().waitFor();
   assert.equal(await sheet.locator("#runtime-host").textContent(),"workspace.test");
+  const wake=sheet.locator("#runtime-wake");
+  assert.equal(await wake.textContent(),"nd2");
+  await sheet.locator(".runtime-summary summary").click();
+  const queues=await sheet.locator("#runtime-hosts").innerText();
+  assert.match(queues,/nd2/);
+  assert.match(queues,/nd3/);
+  assert.doesNotMatch(queues,/1425/);
   await checkWidth("overview");
+  try {
+    assistant.hosts[1]={...live,id:"nd3"};
+    await sheet.locator("#runtime-refresh").click();
+    await wake.filter({hasText:"nd2 · nd3"}).waitFor();
+    assistant.running=false;
+    await sheet.locator("#runtime-refresh").click();
+    await sheet.locator("#runtime-polling").filter({hasText:/助手离线|Helper offline/}).waitFor();
+    assert.doesNotMatch(await wake.textContent(),/nd[23]/);
+    assert.match(await sheet.locator("#runtime-monitor").textContent(),/运行中|Running/);
+    await checkWidth("tray offline");
+  } finally {
+    assistant.running=true;
+    assistant.hosts[1]=stale;
+  }
   await sheet.locator("#tab-automation").press("End");
   await sheet.locator("#node-list .server-empty").waitFor();
   assert.equal(await background("#node-list"),"rgba(0, 0, 0, 0)");
