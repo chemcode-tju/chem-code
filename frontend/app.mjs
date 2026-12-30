@@ -11,12 +11,12 @@ import {createChatBranches} from "./chat/chat-branch.mjs";
 import {createSessionFeed} from "./workspace/session-feed.mjs";
 import {createSessionSidebar} from "./workspace/sidebar-sessions.mjs";
 import {createChatSummary} from "./chat/chat-summary.mjs";
+import {createSecondaryPages} from "./workspace/pages.mjs";
 import {createWorkspaceAccess} from "./workspace/access.mjs";
 import {createWorkspaceLayout} from "./workspace/layout.mjs";
 import {installShortcuts} from "./workspace/workspace-shortcuts.mjs";
 import {createWorkspaceRouter, workspaces} from "./workspace/router.mjs";
 import {installDesktopToolbar} from './workspace/desktop-chrome.mjs';
-import {createResearch} from './workspace/research.mjs';
 import {createWorkspaceFiles} from "./workspace/files/workspace-files.mjs";
 import {createFileBrowser} from "./workspace/files/file-browser.mjs";
 import {createConversationView} from "./chat/conversation.mjs";
@@ -28,9 +28,6 @@ import { createCalculations } from "./workspace/compute/calculations.mjs";
 import {initMonitorWakes} from "./workspace/compute/monitor-wakes.mjs";
 import {createContinuation} from "./projects/continuation.mjs";
 import {createBatchNotices} from "./projects/continuation-notices.mjs";
-import {initJobMonitor} from "./workspace/compute/job-monitor.mjs";
-import {initJobBoard} from "./workspace/compute/job-board.mjs";
-import {createMemoryWorkspace} from "./workspace/memory.mjs";
 import { createNotifications } from "./workspace/notifications.mjs";
 import { createChatModelPicker } from "./chat/chat-models.mjs";
 import { t } from "./components/i18n.mjs";
@@ -65,7 +62,6 @@ const chatBranches = createChatBranches({
   api, state, toast, locked:navigationLocked, open:goToMessage,
   refresh:()=>refreshSessions(false), focus:()=>$("message-input").focus(),
 });
-const jobMonitor = initJobMonitor(() => state.sessionId);
 const monitorTasks = initMonitorWakes(() => state.sessionId);
 const showResults = (project,job)=>materials.open(project,null,job);
 const batchNotices = createBatchNotices({
@@ -84,7 +80,13 @@ const continuation = createContinuation({
     void openMonitoredStep(item).catch(error=>toast(t(error.message)));
   },
 });
-const jobBoard = initJobBoard();
+const secondary = createSecondaryPages({
+  workspaces, state, api, markdown, toast, openResult:openResearchResult,
+  projects:() => projectNavigation.choices,
+  openSession:(...args) => router.openWorkspaceSession(...args),
+  updateLocation:params => router.rememberMemoryLocation(params),
+  navigate:(name, context) => router.setWorkspace(name, {navigate:true, context}),
+});
 const layout = createWorkspaceLayout({
   workspaces, workspace:() => router.current(), focusPage:() => router.focusPage(),
   owner:() => state.auth.user?.id,
@@ -109,14 +111,11 @@ const router = createWorkspaceRouter({
         conversation.scroll.resume();
       },
     },
-    memory:{enter:() => memoryWorkspace.activate(location.search), leave:() => memoryWorkspace.closeDialogs()},
-    research:{enter:() => research.activate(), leave:() => research.deactivate()},
-    monitor:{enter:() => jobMonitor.show(true), leave:() => jobMonitor.show(false)},
-    board:{enter:() => jobBoard.show(true), leave:() => jobBoard.show(false)},
+    ...secondary.routes,
     tasks:{enter:() => continuation.activate()},
   },
 });
-const {navigationHistory, setWorkspace, rememberSession, rememberMemoryLocation, openWorkspaceSession, projectWindow} = router;
+const {navigationHistory, setWorkspace, rememberSession, openWorkspaceSession, projectWindow} = router;
 let toastTimer;
 let chatModels, chatSummary;
 const contextMeter = createContextMeter({
@@ -136,7 +135,6 @@ async function openMonitoredStep(item) {
   } else await calculations.refresh({selectPlan:item.plan_id});
 }
 const notifications = createNotifications({api, navigationLocked, toast, open:openMonitoredStep});
-const memoryWorkspace = createMemoryWorkspace({api, markdown, updateLocation:rememberMemoryLocation, openSession:openWorkspaceSession});
 const selectInspectorTab = inspectorTabs.select;
 const viewer = createStructureBridge({selectTab:selectInspectorTab, toast});
 const structureDocuments = createStructureDocuments({inspector:inspectorTabs, toast});
@@ -156,29 +154,25 @@ function appendDraft(text) {
   field.scrollTop = field.scrollHeight;
 }
 const fileBrowser = createFileBrowser({api, session:()=>state.sessionId, viewer:structureDocuments, appendDraft});
-const research = createResearch({
-  api, toast,
-  navigate: () => setWorkspace('research', {navigate:true}),
-  async open(item) {
-    if (navigationLocked()) {
-      toast(t('对话正在处理请求，请稍后打开。'));
-      return;
+async function openResearchResult(item) {
+  if (navigationLocked()) {
+    toast(t('对话正在处理请求，请稍后打开。'));
+    return;
+  }
+  await openWorkspaceSession(item.session, item.plan);
+  if (state.sessionId !== item.session || !router.inChat()) return;
+  if (item.file_id) {
+    if (isStructureName(item.name)) fileBrowser.openAttachmentStructure(item.file_id, item.name);
+    else {
+      selectInspectorTab('file');
+      await fileBrowser.openAttachment(item.file_id, item.name, item.path);
     }
-    await openWorkspaceSession(item.session, item.plan);
-    if (state.sessionId !== item.session || !router.inChat()) return;
-    if (item.file_id) {
-      if (isStructureName(item.name)) fileBrowser.openAttachmentStructure(item.file_id, item.name);
-      else {
-        selectInspectorTab('file');
-        await fileBrowser.openAttachment(item.file_id, item.name, item.path);
-      }
-    } else if (item.plan) {
-      selectInspectorTab('calculation');
-      await calculations.openStep(item);
-    }
-  },
-});
-$("compare-session").onclick = () => research.filterSession(state.sessionId);
+  } else if (item.plan) {
+    selectInspectorTab('calculation');
+    await calculations.openStep(item);
+  }
+}
+$("compare-session").onclick = secondary.compareSession;
 const sideChat = createSideChat({api,state,markdown,toast,catalog:(...args)=>chatModels.catalog(...args)});
 const delivery = createDelivery({api,state,toast,sync:syncChat,save:onDraftInput});
 const targetMenu = createTargetMenu({api,state,toast,openFolder(data){
@@ -461,7 +455,7 @@ function renderSessions() {
 
 const sessionFeed = createSessionFeed({
   state, api, read:readChat, toast, projects:projectNavigation, render:renderSessions,
-  accept:projects => research.projects(projects), refreshAttention:() => attention.refresh(),
+  accept:secondary.projectsChanged, refreshAttention:() => attention.refresh(),
   loadExtra:() => sessionSidebar.loadExtra(),
 });
 const {refresh:refreshSessions, title:updateSessionTitle} = sessionFeed;
@@ -735,7 +729,7 @@ sidebar.sync();
 installShortcuts({
   find:() => chatTools.open("search",{current:true}),
   inChat:router.inChat,
-  research:() => research.shortcut(),
+  research:secondary.researchShortcut,
 });
 document.addEventListener("keydown", layout.handleEscape);
 
@@ -748,9 +742,8 @@ function clearWorkspace() {
   sessionFeed.reset();
   workspaceFiles.reset();
   chatHistory.reset();
-  sideChat.reset(); attention.reset(); targetMenu.clear(); research.reset(); state.receipts=[];
+  sideChat.reset(); attention.reset(); targetMenu.clear(); secondary.reset(); state.receipts=[];
   $("workspace-settings").close();
-  memoryWorkspace.reset();
   progressFeed.reset();
   clearRevision(); viewer.reset(); structureDocuments.reset(); calculations.reset(); notifications.enabled(false);
   contextMeter.clearAccount();

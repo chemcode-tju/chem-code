@@ -85,7 +85,7 @@ const placeholders = {
 };
 const emptyLabels = {steps:'暂无计算步骤', files:'暂无成果文件', sessions:'暂无对话'};
 
-export function createResearch({api, open, navigate, toast}) {
+export function createResearch({api, open, toast}) {
   const page = byId('research-page');
   const search = byId('research-search');
   const project = byId('research-project');
@@ -318,25 +318,24 @@ export function createResearch({api, open, navigate, toast}) {
   }
 
   function shortcut() {
-    if (page.hidden) navigate();
-    else {
-      if (comparing) void compare();
-      focus();
-    }
+    if (comparing) void compare();
+    focus();
   }
   window.addEventListener('languagechange', () => { if (!page.hidden) draw(); });
 
   return {
     shortcut,
-    activate() { update(); focus(); },
-    deactivate:cancel,
-    filterSession(id) {
-      scope = id;
-      category = 'steps';
-      filter = 'all';
-      project.value = search.value = '';
-      navigate();
+    activate(session) {
+      if (session) {
+        scope = session;
+        category = 'steps';
+        filter = 'all';
+        project.value = search.value = '';
+      }
+      update();
+      focus();
     },
+    deactivate:cancel,
     projects(data) {
       const id = project.value;
       project.replaceChildren(new Option(t('全部项目'), ''));

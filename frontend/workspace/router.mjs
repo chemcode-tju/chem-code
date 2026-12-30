@@ -76,7 +76,7 @@ export function createWorkspaceRouter({
     history.replaceState(null, "", href);
   }
 
-  function setWorkspace(name, {navigate = false, focus = false, chatSession = state.sessionId, record = true} = {}) {
+  function setWorkspace(name, {navigate = false, focus = false, chatSession = state.sessionId, record = true, context} = {}) {
     layout.sidebar.close({restoreFocus:false});
     if (name === activeWorkspace) {
       if (!navigate && ["memory", "research"].includes(name)) void pages[name].enter();
@@ -98,7 +98,7 @@ export function createWorkspaceRouter({
 
     layout.sidebar.sync();
     if (record && navigate && (!chat || chatSession === state.sessionId)) navigationHistory.record();
-    void pages[name].enter();
+    void pages[name].enter(context);
     onChange();
     if (focus) focusPage();
   }
