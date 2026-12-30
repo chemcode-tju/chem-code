@@ -201,6 +201,21 @@ async def enroll(client: httpx.AsyncClient, data: dict) -> dict:
     return response.json()["batch"]
 
 
+async def wait_for_report(client: httpx.AsyncClient, expected: str = "delivered") -> dict:
+    """The first chart in a fresh HOME also indexes installed fonts on macOS."""
+    deadline = asyncio.get_running_loop().time() + 45
+    while True:
+        view = (await client.get(ENDPOINT)).raise_for_status().json()
+        batch = view["batches"][0]
+        if batch["status"] == expected:
+            return view
+        if batch["status"] in {"failed", "cancelled", "delivered"}:
+            raise AssertionError(batch)
+        if asyncio.get_running_loop().time() >= deadline:
+            raise AssertionError(batch)
+        await asyncio.sleep(0.1)
+
+
 async def test_wake_whole_cohort_once_reopen_and_replay(cluster: Cluster) -> None:
     async with launched(cluster.settings, cluster.model) as (app, client):
         project, data = await enable(client)
@@ -229,7 +244,7 @@ async def test_wake_whole_cohort_once_reopen_and_replay(cluster: Cluster) -> Non
     wake = DesktopWake.admit(cluster.settings)
     assert wake and wake.keys == set(keys)
     async with launched(cluster.settings, cluster.model, wake) as (app, client):
-        view = await wait_for(client, ENDPOINT, lambda v: v["batches"][0]["status"] == "delivered")
+        view = await wait_for_report(client)
         complete = view["batches"][0]
         assert complete["done"] == 3 and complete["report_id"].startswith("note:")
         assert not view["events"] and not view["jobs"]
@@ -309,7 +324,7 @@ async def test_lead_chooses_when_and_how_to_report_via_chat(cluster: Cluster) ->
         cluster.states = dict.fromkeys(JOBS, "COMPLETED")
         cluster.observe()
         await app.state.continuation.refresh()
-        await wait_for(client, ENDPOINT, lambda v: v["batches"][0]["status"] == "delivered")
+        await wait_for_report(client)
         assert len(cluster.prompts) == 1 and not cluster.fetched
         assert "先比较独立验证集" in cluster.prompts[0]
 
@@ -425,7 +440,7 @@ async def test_failed_model_only_retries_on_request_and_reuses_evidence(
     async with launched(cluster.settings, service) as (app, client):
         project, data = await enable(client, collect=collect)
         group = await enroll(client, data)
-        page = await wait_for(client, ENDPOINT, lambda v: v["batches"][0]["status"] == "failed")
+        page = await wait_for_report(client, "failed")
         failed = page["batches"][0]
         assert failed["report_id"] and failed["progress_id"] and not cluster.prompts
         for _ in range(3):
@@ -435,7 +450,7 @@ async def test_failed_model_only_retries_on_request_and_reuses_evidence(
             f"{SCHEDULE}/{group['id']}/retry", json={"project_id": project["id"]}
         )
         assert response.status_code == 200, response.text
-        view = await wait_for(client, ENDPOINT, lambda v: v["batches"][0]["status"] == "delivered")
+        view = await wait_for_report(client)
         complete = view["batches"][0]
         assert complete["report_id"] == failed["report_id"]
         assert complete["request_id"] != failed["request_id"]
@@ -483,7 +498,7 @@ async def test_worker_waits_for_human_and_keeps_long_transfer_alive(
                 await client.post(f"{url}/{prompt['id']}", json={"approved": False})
             ).raise_for_status()
             assert not await approval
-            await wait_for(client, ENDPOINT, lambda v: v["batches"][0]["status"] == "delivered")
+            await wait_for_report(client)
             assert len(cluster.prompts) == 1
         finally:
             approval.cancel()
@@ -548,5 +563,5 @@ async def test_atomic_enrollment_pause_time_and_legacy_helper(cluster: Cluster) 
             )
         ).status_code == 200
         await enroll(client, data)
-        await wait_for(client, ENDPOINT, lambda v: v["batches"][0]["status"] == "delivered")
+        await wait_for_report(client)
         assert len(cluster.prompts) == 1

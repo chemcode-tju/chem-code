@@ -7,8 +7,16 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import Scope
 
 _COMPONENTS = (
-    "chat", "components", "design", "projects", "settings", "viewers",
-    "workspace", "workspace/compute", "workspace/files", "workspace/terminal",
+    "chat",
+    "components",
+    "design",
+    "projects",
+    "settings",
+    "viewers",
+    "workspace",
+    "workspace/compute",
+    "workspace/files",
+    "workspace/terminal",
 )
 
 
@@ -35,6 +43,10 @@ class WorkspaceAssets(StaticFiles):
                 return RedirectResponse("/settings#automation")
             if normalized in self.redirects:
                 return RedirectResponse(self.redirects[normalized])
-            if self.modular and normalized.startswith("structure/") and ".." not in normalized.split("/"):
+            if (
+                self.modular
+                and normalized.startswith("structure/")
+                and ".." not in normalized.split("/")
+            ):
                 path = f"viewers/{normalized}"
         return await super().get_response(path, scope)
