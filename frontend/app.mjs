@@ -7,7 +7,7 @@ import {createApi} from "./components/api.mjs";
 import {createChatBranches} from "./chat/chat-branch.mjs";
 import {createSessionSidebar} from "./workspace/sidebar-sessions.mjs";
 import {createChatSummary} from "./chat/chat-summary.mjs";
-import {createSidebarLayout} from "./workspace/sidebar-layout.mjs";
+import {createWorkspaceLayout} from "./workspace/layout.mjs";
 import {installShortcuts} from "./workspace/workspace-shortcuts.mjs";
 import {createWorkspaceHistory} from "./workspace/workspace-history.mjs";
 import {installDesktopToolbar} from './workspace/desktop-chrome.mjs';
@@ -17,9 +17,7 @@ import {createFileBrowser} from "./workspace/files/file-browser.mjs";
 import {createConversationView} from "./chat/conversation.mjs";
 import {createProgressFeed} from './workspace/compute/progress-feed.mjs';
 import { settingsHref, initSettingsDialog } from "./settings/settings-dialog.mjs";
-import {initWorkspaceControls} from './workspace/workspace-controls.mjs';
 import { createProjectDesk } from "./projects/project-desk.mjs";
-import { initInspectorTabs } from "./workspace/inspector-tabs.mjs";
 import {createStructureBridge, createStructureDocuments, isStructureName} from "./viewers/structure-links.mjs";
 import { createCalculations } from "./workspace/compute/calculations.mjs?v=20261102-general-plans";
 import {initMonitorWakes} from "./workspace/compute/monitor-wakes.mjs";
@@ -58,12 +56,10 @@ const api = createApi({
     if (error.code === "authentication_required") showLogin(t("登录已过期，请重新登录。"));
   },
 });
-const splitWorkspace = matchMedia("(min-width:688px)");
 const chatBranches = createChatBranches({
   api, state, toast, locked:navigationLocked, open:goToMessage,
   refresh:()=>refreshSessions(false), focus:()=>$("message-input").focus(),
 });
-const setDockMaximized = initWorkspaceControls({closeInspector:()=>setInspectorOpen(false), onMaximized:syncDrawerAccessibility});
 const jobMonitor = initJobMonitor(() => state.sessionId);
 const monitorTasks = initMonitorWakes(() => state.sessionId);
 const showResults = (project,job)=>materials.open(project,null,job);
@@ -95,13 +91,12 @@ const workspaces = {
 let activeWorkspace = "chat";
 const projectWindow = new URLSearchParams(location.search).get('project_window') === '1';
 $('project-context').toggleAttribute('data-project-window', projectWindow);
-let restoreChatInspector = false;
-const sidebar = createSidebarLayout({
-  workspace:() => activeWorkspace,
-  onChange:syncDrawerAccessibility,
+const layout = createWorkspaceLayout({
+  workspace:() => activeWorkspace, workspaces, owner:() => state.auth.user?.id,
   focusPage:() => (activeWorkspace === "chat" ? chatHeading() : $(workspaces[activeWorkspace].heading)).focus({preventScroll:true}),
-  restoreDock:() => setDockMaximized(false),
+  closeStructure:() => viewer.reset(), activateFiles:() => fileBrowser.activate(),
 });
+const {sidebar, splitWorkspace, inspectorTabs, syncDrawerAccessibility, setDockMaximized, setInspectorOpen} = layout;
 const navigationHistory = createWorkspaceHistory({
   current:() => ({workspace:activeWorkspace, session:state.sessionId, project:state.draftProject}),
   locked:navigationLocked,
@@ -118,8 +113,6 @@ const navigationHistory = createWorkspaceHistory({
 });
 let toastTimer;
 let chatModels, chatSummary;
-let inspectorSession = null;
-let firstVisitId = null;
 const contextMeter = createContextMeter({
   state, api, toast, updateControls, inChat:() => activeWorkspace === "chat",
 });
@@ -138,10 +131,6 @@ async function openMonitoredStep(item) {
 }
 const notifications = createNotifications({api, navigationLocked, toast, open:openMonitoredStep});
 const memoryWorkspace = createMemoryWorkspace({api, markdown, updateLocation:rememberMemoryLocation, openSession:openWorkspaceSession});
-const inspectorTabs = initInspectorTabs((open, {persist = true} = {}) => {
-  if (open) sidebar.close();
-  setInspectorOpen(open, {focus:false, persist});
-}, () => viewer.reset());
 const selectInspectorTab = inspectorTabs.select;
 const viewer = createStructureBridge({selectTab:selectInspectorTab, toast});
 const structureDocuments = createStructureDocuments({inspector:inspectorTabs, toast});
@@ -320,19 +309,6 @@ function rememberMemoryLocation(params) {
   history.replaceState(null, "", href);
 }
 
-function syncDrawerAccessibility() {
-  const loginRequired = !$("login-screen").hidden;
-  const obscured = loginRequired || sidebar.drawer;
-  const inspectorHidden = obscured || !document.body.classList.contains("inspector-open");
-  const projectOverlay = !inspectorHidden && !splitWorkspace.matches && document.body.hasAttribute("data-project-pane");
-  for (const [name, {panel}] of Object.entries(workspaces)) {
-    $(panel).inert = obscured || (name === "chat" && (projectOverlay || document.body.classList.contains("dock-max")));
-  }
-  $("sidebar").inert = loginRequired || projectOverlay;
-  $("inspector").inert = inspectorHidden;
-  $("inspector").setAttribute("aria-hidden", String(inspectorHidden));
-}
-
 function setWorkspace(name, {navigate = false, focus = false, chatSession = state.sessionId, record = true} = {}) {
   sidebar.close({restoreFocus:false});
   if (name === activeWorkspace) {
@@ -348,8 +324,7 @@ function setWorkspace(name, {navigate = false, focus = false, chatSession = stat
   chatSummary?.close();
   if (!chat && activeWorkspace === "chat") {
     conversation.scroll.remember();
-    restoreChatInspector = document.body.classList.contains("inspector-open");
-    setInspectorOpen(false, {focus:false,persist:false});
+    layout.suspend();
   }
   if (activeWorkspace === "memory") memoryWorkspace.closeDialogs();
   if (activeWorkspace === "research") research.deactivate();
@@ -366,8 +341,10 @@ function setWorkspace(name, {navigate = false, focus = false, chatSession = stat
   jobMonitor.show(name === "monitor");
   jobBoard.show(name === "board");
   if (name === "tasks") continuation.activate();
-  if (chat && restoreChatInspector) setInspectorOpen(true, {focus:false,persist:false});
-  if (chat) conversation.scroll.resume();
+  if (chat) {
+    layout.resume();
+    conversation.scroll.resume();
+  }
   if (name === "memory") void memoryWorkspace.activate(location.search);
   if (name === "research") research.activate();
   if (projectNavigation.ready) renderSessions();
@@ -429,57 +406,6 @@ window.addEventListener("popstate", () => {
   if (id) void selectSession(id, true);
   else newConversation({restoreSavedDraft:true});
 });
-
-function inspectorKey(id) {
-  return "chemistry.inspector." + (state.auth.user?.id || "local") + "." + (id || "draft");
-}
-function saveInspector(id) {
-  const open = document.body.classList.contains("inspector-open");
-  try { localStorage.setItem(inspectorKey(id), JSON.stringify({...inspectorTabs.snapshot(), open})); } catch { /* Optional. */ }
-}
-function adoptInspector(id) {
-  inspectorSession = id;
-  saveInspector(id);
-  try { localStorage.removeItem(inspectorKey(null)); } catch { /* Optional. */ }
-}
-function restoreInspector(id, fresh = false) {
-  inspectorSession = id;
-  let saved;
-  try {
-    if (fresh) localStorage.removeItem(inspectorKey(id));
-    else saved = JSON.parse(localStorage.getItem(inspectorKey(id)));
-  } catch { /* Use the default dock. */ }
-  firstVisitId = !saved && id ? id : null;
-  setDockMaximized(false);
-  inspectorTabs.restore(saved);
-  const overlay = saved?.tab === "project" && !splitWorkspace.matches;
-  setInspectorOpen(!overlay && saved?.open === true, {focus:false, persist:false});
-}
-function setInspectorOpen(open, { focus = true, persist = true } = {}) {
-  if (activeWorkspace !== "chat" && open) { restoreChatInspector = true; return; }
-  const wasFocused = $("inspector").contains(document.activeElement);
-  if (open) {
-    inspectorTabs.loadActive();
-    if (inspectorTabs.active() === "file") fileBrowser.activate();
-  }
-  document.body.classList.toggle("inspector-open", open);
-  if (!open) setDockMaximized(false);
-  const toolsToggle = $("tools-toggle");
-  const toolsLabel = t(open ? "收起研究面板" : "展开研究面板");
-  toolsToggle.title = toolsLabel;
-  toolsToggle.querySelector("use").setAttribute("href", "/assets/design/ui-icons.svg#i-panel-right-" + (open ? "close" : "open"));
-  toolsToggle.setAttribute("aria-label", toolsLabel);
-  $("tools-toggle").setAttribute("aria-expanded", String(open));
-  $("inspector-close").setAttribute("aria-expanded", String(open));
-  if (persist) saveInspector(inspectorSession);
-  syncDrawerAccessibility();
-  if (focus && open) inspectorTabs.focusActive();
-  else if (focus && wasFocused) {
-    const target = inspectorTabs.active() === "project" ? $("project-pane-toggle") : $("tools-toggle");
-    if (target.getClientRects().length) target.focus({preventScroll:true});
-    else $("message-input").focus({preventScroll:true});
-  }
-}
 
 function navigationLocked() {
   return state.busy || state.loading || chatModels?.saving || calculations.busy();
@@ -686,8 +612,7 @@ function renderSessions() {
   projectNavigation.render();
   chatSummary.sync();
   projectDesk.sync();
-  if (!state.loading && projectNavigation.ready && firstVisitId && firstVisitId === state.sessionId) {
-    firstVisitId = null;
+  if (!state.loading && projectNavigation.ready && layout.consumeFirstVisit(state.sessionId)) {
     if (activeWorkspace === "chat" && !projectWindow && state.sessionId === projectNavigation.current?.lead_id) {
       projectDesk.showOnFirstVisit();
     }
@@ -797,7 +722,7 @@ async function selectSession(id, quiet = false, plan = null) {
   projectNavigation.context();
   renderConversation();
   sidebar.close();
-  if (inspectorSession !== id) restoreInspector(id);
+  layout.restoreInspector(id);
   // Loading model catalogs must never gate reading a saved conversation.
   const health = loadChatMetadata(id, navigation, plan, openedAt);
   try {
@@ -834,7 +759,7 @@ async function selectSession(id, quiet = false, plan = null) {
     state.runs = [];
     rememberSession(null);
     workspaceFiles.reset();
-    uploads.select(null); restoreInspector(null);
+    uploads.select(null); layout.restoreInspector(null);
     $("conversation-title").textContent = t("新对话");
   } finally {
     if (navigation === state.navigation) {
@@ -889,7 +814,7 @@ function newConversation({restoreSavedDraft = false, projectId = null} = {}) {
   resetContextMeter();
   rememberSession(null);
   navigationHistory.record();
-  restoreInspector(null, !restoreSavedDraft);
+  layout.restoreInspector(null, !restoreSavedDraft);
   $("conversation-title").textContent = t("新对话");
   draftEditor.clear();
   if (restoreSavedDraft) restoreDraft();
@@ -1037,7 +962,7 @@ async function sendChat(message, context = "", files = uploads.files) {
       $("conversation-title").textContent = session.title;
       rememberSession(session.id);
       navigationHistory.record({replace:true});
-      adoptInspector(session.id);
+      layout.adoptInspector(session.id);
     }
     if (!outbound || outbound.message !== message.trim() || outbound.context !== (context.trim() || null)) {
       outbound = {
@@ -1115,31 +1040,16 @@ $("conversation").addEventListener("click", async (event) => {
   }
 });
 sidebar.sync();
-splitWorkspace.addEventListener("change", () => {
-  if (!splitWorkspace.matches) setDockMaximized(false);
-  syncDrawerAccessibility();
-});
-
-$("tools-toggle").addEventListener("click", () => {
-  sidebar.close();
-  setInspectorOpen(!document.body.classList.contains("inspector-open"));
-});
-$("inspector-close").addEventListener("click", () => setInspectorOpen(false));
 installShortcuts({
   find:() => chatTools.open("search",{current:true}),
   inChat:() => activeWorkspace === "chat",
   research:() => research.shortcut(),
 });
-document.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || event.isComposing || event.defaultPrevented || document.querySelector("dialog[open]")) return;
-  if (document.body.classList.contains("sidebar-open")) sidebar.close();
-  else if (document.body.classList.contains("inspector-open")) setInspectorOpen(false);
-});
+document.addEventListener("keydown", layout.handleEscape);
 
 function showLogin(message = "") {
   navigationHistory.reset();
   projectDesk.reset();
-  firstVisitId = null;
   sessionSidebar.reset();
   chatBranches.reset();
   chatTools.reset();
@@ -1153,9 +1063,7 @@ function showLogin(message = "") {
   state.accountVersion += 1;
   state.navigation += 1;
   rememberSession(null);
-  inspectorSession = null;
-  inspectorTabs.restore();
-  setInspectorOpen(false, {focus:false, persist:false});
+  layout.reset();
   state.sessionId = null;
   state.draftProject = state.startingSession = null;
   state.sessions = [];
@@ -1201,7 +1109,7 @@ async function startWorkspace() {
     chatModels.newConversation();
     void refreshHealth();
     uploads.select(null);
-    restoreInspector(null);
+    layout.restoreInspector(null);
     $("conversation-title").textContent = t("新对话");
     restoreDraft();
     renderConversation();
