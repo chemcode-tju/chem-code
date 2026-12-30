@@ -112,13 +112,9 @@ def install_python(resources: Path, build: Path) -> None:
 
 def audit(app: Path, build: Path) -> int:
     """Reject incompatible binaries, installation data and paths tied to this build."""
-    prefixes = {
-        variant
-        for root in (ROOT, build, Path.home())
-        for suffix in ("/", "\\")
-        for value in (str(root) + suffix,)
-        for variant in (value.encode(), value.encode("utf-16-le"))
-    }
+    from package_audit import PathAudit
+
+    paths = PathAudit(ROOT, build, app / "resources/Python/Lib/site-packages")
     private_names = {".env", ".git", "auth.json", "agent.sqlite3", "knowledge-mcp.token"}
     private_key = re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")
     binaries = 0
@@ -129,8 +125,7 @@ def audit(app: Path, build: Path) -> int:
         if not path.is_file():
             continue
         data = path.read_bytes()
-        if any(prefix in data for prefix in prefixes):
-            raise RuntimeError(f"Machine-specific build path in {relative}")
+        paths.check(path, data)
         if path.suffix.lower() in {".exe", ".pyd", ".dll"}:
             offset = struct.unpack_from("<I", data, 60)[0] if data[:2] == b"MZ" else 0
             if data[offset:offset + 6] != b"PE\0\0" + struct.pack("<H", pe_machine):

@@ -161,15 +161,16 @@ def make_runtime_relocatable(runtime: Path, source: Path, site_packages: Path) -
 
 def check_private_paths(app: Path, build: Path) -> None:
     """Fail the build if package metadata or binaries reintroduce a developer path."""
-    prefixes = {
-        str(root).encode() + b"/" for root in (ROOT, build, Path.home()) if root.parent != root
-    }
+    from package_audit import PathAudit
+
+    paths = PathAudit(ROOT, build, app / "Contents/Resources/Python/lib/python3.11/site-packages")
     private_names = {".env", "auth.json", "agent.sqlite3", "knowledge-mcp.token"}
     for path in app.rglob("*"):
         if path.is_symlink() or not path.is_file():
             continue
         data = path.read_bytes()
-        if path.name in private_names or any(prefix in data for prefix in prefixes):
+        paths.check(path, data)
+        if path.name in private_names:
             raise RuntimeError(f"Private build data in {path.relative_to(app)}")
 
 
@@ -257,9 +258,10 @@ def main() -> None:
         make_icon(resources, build)
         stage_monitor(resources)
         executable = install_runtime(resources, build)
+        # Verify the upstream wheel bytes before ad hoc signing alters the Mach-O files.
+        check_private_paths(app, build)
         sign_and_check(app, executable)
         run(executable, "-I", "-B", "-X", "utf8", ROOT / "scripts/smoke_desktop.py", timeout=240)
-        check_private_paths(app, build)
         (staging / "Applications").symlink_to("/Applications", target_is_directory=True)
         staged_image = build / image.name
         run(
