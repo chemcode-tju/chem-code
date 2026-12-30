@@ -2,13 +2,13 @@
 
 import asyncio
 import json
-import shlex
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path, PurePosixPath
 
+from chemistry_agent.compute.ssh.ssh_cache import Program, managed_request, program
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.storage import trajectory_index
 from chemistry_agent.storage.filesystems.base import (
@@ -22,13 +22,10 @@ from chemistry_agent.storage.filesystems.base import (
 )
 
 
-# The SSH helper is shipped over the authenticated channel, without installing
-# files on the remote host or placing user-supplied paths in shell arguments.
 @cache
-def remote_index_command() -> str:
-    """Read the optional indexer only on the first remote trajectory request."""
-    source = Path(trajectory_index.__file__).read_text(encoding="utf-8")
-    return shlex.join(["python3", "-I", "-S", "-B", "-c", source])
+def remote_indexer() -> Program:
+    """Use the same verified helper cache as Slurm. File names only travel on stdin."""
+    return program(Path(trajectory_index.__file__).read_text(encoding="utf-8"))
 
 
 @dataclass
@@ -218,24 +215,28 @@ class RemoteFilesystem:
         if offset > size:
             raise AgentError("browser_changed", "轨迹文件已改变，请重新打开。", 409)
         try:
-            result = await self.connection.run(
-                remote_index_command(),
-                input=json.dumps([str(target), offset, limit, size, first, vasp, header_offset]),
-                timeout=30,
-            )
-        except self.ssh.ChannelOpenError:
+            async with asyncio.timeout(30):
+                stdout, _, code = await managed_request(
+                    self.connection,
+                    remote_indexer(),
+                    [str(target), offset, limit, size, first, vasp, header_offset],
+                )
+            if code:
+                return None
+            batch = json.loads(stdout)
+        except (self.ssh.ChannelOpenError, OSError, asyncio.IncompleteReadError, ValueError):
+            # Index locally over SFTP when the server disallows a shell or has no Python.
             return None
-        if result.exit_status != 0:
-            # The file browser also works with SFTP-only accounts.
-            return None
-        try:
-            batch = json.loads(result.stdout)
-        except (TypeError, ValueError):
+        if not isinstance(batch, dict):
             return None
         if batch.get("error"):
             raise AgentError("browser_trajectory_invalid", batch["error"], 422)
         if batch.get("changed"):
             raise AgentError("browser_changed", "轨迹文件已改变，请重新打开。", 409)
+        if not isinstance(batch.get("spans"), list) or type(batch.get("nextOffset")) is not int:
+            return None
+        if not offset <= batch["nextOffset"] <= size:
+            return None
         attrs = await self.sftp.lstat(target)
         self.trajectory_version(target, attrs).token(token, strict=False)
         return batch | {"size": size, "snapshot": token}

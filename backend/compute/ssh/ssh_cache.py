@@ -54,12 +54,12 @@ def program(source: str, *, warm: bool = False) -> Program:
     return Program("python3 -I -S -B -c " + shlex.quote(bootstrap), packed, code, digest)
 
 
-def arguments(payload: dict) -> bytes:
+def arguments(payload: dict | list) -> bytes:
     return json.dumps(payload, separators=(",", ":")).encode()
 
 
 def send_request(
-    reader: io.BufferedReader, writer: io.BufferedWriter, helper: Program, payload: dict
+    reader: io.BufferedReader, writer: io.BufferedWriter, helper: Program, payload: dict | list
 ) -> bool:
     """Synchronous counterpart for the tray. Return whether no code was sent."""
     marker = reader.read(1)
@@ -77,7 +77,7 @@ def send_request(
     return hit
 
 
-async def negotiate(reader: Any, writer: Any, helper: Program, payload: dict) -> bytes:
+async def negotiate(reader: Any, writer: Any, helper: Program, payload: dict | list) -> bytes:
     """No second connection or command replay, even on an empty or read-only home."""
     marker = await reader.readexactly(1)
     if marker == b"L":
@@ -90,7 +90,7 @@ async def negotiate(reader: Any, writer: Any, helper: Program, payload: dict) ->
 
 
 async def managed_request(
-    connection: Any, helper: Program, payload: dict
+    connection: Any, helper: Program, payload: dict | list
 ) -> tuple[bytes, bytes, int]:
     """Use the same protocol on a binary channel of an existing AsyncSSH connection."""
     async with connection.create_process(helper.command, encoding=None) as remote:
