@@ -5,6 +5,7 @@ import {createAttention, createDelivery, createSideChat, createTargetMenu} from 
 import {createContextMeter} from "./chat/context-meter.mjs";
 import {createApi} from "./components/api.mjs";
 import {createChatBranches} from "./chat/chat-branch.mjs";
+import {createSessionFeed} from "./workspace/session-feed.mjs";
 import {createSessionSidebar} from "./workspace/sidebar-sessions.mjs";
 import {createChatSummary} from "./chat/chat-summary.mjs";
 import {createWorkspaceLayout} from "./workspace/layout.mjs";
@@ -379,55 +380,11 @@ async function refreshHealth() {
   updateControls();
 }
 
-const titledSessions = new Set();
-async function updateSessionTitle(id, session, turns) {
-  const first = turns.find(turn=>!turn.event && turn.answer);
-  if (!first || titledSessions.has(id) || !session.title_pending || projectNavigation.fixedTitle(id)) return;
-  titledSessions.add(id);
-  const version=state.accountVersion;
-  try {
-    const result=await api("/sessions/"+id+"/title",{method:"POST"});
-    if (version!==state.accountVersion) return;
-    if (state.sessionId===id) $("conversation-title").textContent=projectNavigation.fixedTitle(id) || result.title;
-    await refreshSessions();
-  } catch { titledSessions.delete(id); }
-}
-
-let runningSessions = new Set();
-let desktopBuild = null;
-let sidebarVersion = null, pollingAccount = null, sessionRequest = 0, sidebarLoading = false;
 // An unresponsive read must eventually yield to a later poll. Mutations have
 // their own receipt and retry handling and do not go through this helper.
 function readChat(path) {
   return api(path, {signal:AbortSignal.timeout?.(30000)});
 }
-
-async function syncSidebar() {
-  if (document.hidden || (state.auth.enabled && !state.auth.user) || state.loading || sidebarLoading) return;
-  const account = state.accountVersion;
-  if (pollingAccount === account) return;
-  pollingAccount = account;
-  try {
-    const data = await readChat("/api/chat/activity");
-    if (account !== state.accountVersion || state.loading || sidebarLoading) return;
-    // Never reload a tab with unsaved form data or resubmit a pending request.
-    if (data.desktop_build && desktopBuild && data.desktop_build !== desktopBuild) {
-      toast(t("Chem Code 已更新。请保存当前编辑，然后重新加载窗口。"));
-    }
-    if (data.desktop_build) desktopBuild = data.desktop_build;
-    if (sidebarVersion === data.version && projectNavigation.ready) return projectNavigation.poll();
-    runningSessions = new Set(data.running);
-    // A restart may restore the chat before the first project list is available.
-    if (sidebarVersion === null && projectNavigation.ready) {
-      renderSessions();
-    } else if (!await refreshSessions(false, true)) return;
-    sidebarVersion = data.version;
-  } catch { /* Preserve the last known list while the local service is restarting. */ }
-  finally { if (pollingAccount === account) pollingAccount = null; }
-}
-setInterval(syncSidebar, 3000);
-window.addEventListener("focus", syncSidebar);
-document.addEventListener("visibilitychange", syncSidebar);
 
 const materials = projectMaterials({
   api, state, toast, markdown:text=>markdown.render(text),
@@ -437,7 +394,8 @@ const materials = projectMaterials({
 });
 const projectNavigation = createProjectNavigation({
   api:(path,options)=>options ? api(path,options) : readChat(path),
-  state, selectSession:openWorkspaceSession, newConversation:startChat, refreshSessions, toast,
+  state, selectSession:openWorkspaceSession, newConversation:startChat, toast,
+  refreshSessions:(...args) => refreshSessions(...args),
   sessionButton:item=>sessionSidebar.projectRow(item), navigationLocked, continuation, materials,
   refreshLocation:id=>chatModels.loadSession(id),
 });
@@ -447,7 +405,7 @@ chatSummary = createChatSummary({
 const sessionSidebar = createSessionSidebar({
   showSummary:chatSummary.show,
   api, read:readChat, state, projects:projectNavigation, toast, locked:navigationLocked,
-  running:() => runningSessions, activate:openWorkspaceSession, inChat:router.inChat,
+  running:() => sessionFeed.running, activate:openWorkspaceSession, inChat:router.inChat,
   refresh:() => refreshSessions(false, true).catch(error => toast(t(error.message))), render:renderSessions,
   openWindow:item => window.open(`/?session=${encodeURIComponent(item.id)}&project_window=1`, "_blank", "noopener,noreferrer"),
 });
@@ -505,28 +463,12 @@ function renderSessions() {
   updateControls();
 }
 
-async function refreshSessions(append = false, background = false) {
-  const accountVersion = state.accountVersion, request = ++sessionRequest;
-  const offset = append ? state.sessions.length : 0;
-  const pages = background ? Math.max(1, Math.ceil(state.sessions.length / 50)) : 1;
-  sidebarLoading = true;
-  const [parts, projects] = await Promise.all([
-    Promise.all(Array.from({length:pages}, (_, i) => readChat(`/sessions?limit=50&offset=${offset+i*50}`))),
-    readChat("/api/projects"),
-  ]).finally(() => { if (request === sessionRequest) sidebarLoading = false; });
-  if (accountVersion !== state.accountVersion || request !== sessionRequest) return false;
-  const sessions = parts.flat();
-  projectNavigation.accept(projects);
-  research.projects(projects);
-  const merged = append ? [...state.sessions, ...sessions] : sessions;
-  state.sessions = Array.from(new Map(merged.map(item => [item.id, item])).values());
-  state.hasMore = parts.at(-1).length === 50;
-  void attention.refresh();
-  renderSessions();
-  void sessionSidebar.loadExtra();
-  if (!background) void syncSidebar();
-  return true;
-}
+const sessionFeed = createSessionFeed({
+  state, api, read:readChat, toast, projects:projectNavigation, render:renderSessions,
+  accept:projects => research.projects(projects), refreshAttention:() => attention.refresh(),
+  loadExtra:() => sessionSidebar.loadExtra(),
+});
+const {refresh:refreshSessions, title:updateSessionTitle} = sessionFeed;
 
 const workspaceFiles=createWorkspaceFiles({api, turns:()=>state.turns,session:()=>state.sessionId,
   attach:file=>{uploads.add(file);$("message-input").focus();},toast});
@@ -739,7 +681,7 @@ async function syncChat() {
     state.receipts=receipt.requests;
     const recovering = state.recovering;
     if (!recovering && signature === state.chatSignature) return;
-    if (runningSessions.has(id) !== Boolean(receipt.active_run_id)) void syncSidebar();
+    if (sessionFeed.running.has(id) !== Boolean(receipt.active_run_id)) void sessionFeed.poll();
     let runs = state.runs;
 
     if (state.recovering || receipt.updated_at !== state.loadedAt ||
@@ -938,7 +880,7 @@ function showLogin(message = "") {
   sessionSidebar.reset();
   chatBranches.reset();
   chatTools.reset();
-  runningSessions.clear(); sidebarVersion = null; sidebarLoading = false; sessionRequest++;
+  sessionFeed.reset();
   sideChat.reset(); attention.reset(); targetMenu.clear(); research.reset(); state.receipts=[];
   $("workspace-settings").close();
   memoryWorkspace.reset();
@@ -970,7 +912,6 @@ function showLogin(message = "") {
   $("conversation-title").textContent = t("新对话");
   draftEditor.clear();
   uploads.reset();
-  titledSessions.clear();
   sidebar.close();
   $("login-screen").hidden = false;
   document.body.classList.remove("auth-checking");
