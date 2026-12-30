@@ -21,6 +21,7 @@ extern NSString *const WorkspaceLocationKey;
 @property (nonatomic, strong) NSFileHandle *workerInput;
 @property (nonatomic, strong) NSURLSession *readiness;
 @property (nonatomic, strong) NSWindow *window;
+@property (nonatomic, weak) NSLayoutConstraint *toolbarTitleLimit;
 @property (nonatomic, strong) ChemSplashView *splashView;
 @property (nonatomic, strong) ChemWebView *webView;
 @property (nonatomic, strong) NSMutableArray<NSWindow *> *popups;
@@ -54,6 +55,7 @@ extern NSString *const WorkspaceLocationKey;
 - (void)showLocationMessage:(NSString *)message;
 - (NSDictionary<NSString *, NSString *> *)toolbarSymbols;
 - (void)updateToolbar:(NSDictionary *)state;
+- (void)fitToolbarItems;
 - (void)toolbarCommand:(NSToolbarItem *)sender;
 - (void)openChatSummary:(NSButton *)button;
 @end

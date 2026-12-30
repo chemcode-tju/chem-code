@@ -1,5 +1,7 @@
 #import "ChemCode.h"
 
+static NSString *const WindowCaption = @"workspace-caption";
+
 @implementation ChemCode (WorkspaceCommands)
 
 - (NSDictionary<NSString *, NSString *> *)toolbarSymbols {
@@ -19,7 +21,7 @@
 
 - (NSArray<NSToolbarItemIdentifier> *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar {
     return [self.toolbarSymbols.allKeys arrayByAddingObjectsFromArray:@[
-        NSToolbarFlexibleSpaceItemIdentifier, @"queue-host", @"job-board-host", @"wake-scope"
+        NSToolbarFlexibleSpaceItemIdentifier, WindowCaption, @"queue-host", @"job-board-host", @"wake-scope"
     ]];
 }
 
@@ -27,10 +29,34 @@
     return @[@"sidebar-toggle", @"navigate-back", @"navigate-forward", NSToolbarFlexibleSpaceItemIdentifier];
 }
 
+- (void)configureTitleView:(NSControl *)title {
+    title.font = [NSFont systemFontOfSize:13 weight:NSFontWeightRegular];
+    title.cell.lineBreakMode = NSLineBreakByTruncatingTail;
+    [title setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+                                   forOrientation:NSLayoutConstraintOrientationHorizontal];
+    NSLayoutConstraint *limit = [title.widthAnchor constraintLessThanOrEqualToConstant:320];
+    limit.active = YES;
+    self.toolbarTitleLimit = limit;
+}
+
 - (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)key
  willBeInsertedIntoToolbar:(BOOL)flag {
     NSString *symbol = self.toolbarSymbols[key];
     NSToolbarItem *item;
+    if ([key isEqual:WindowCaption]) {
+        // A passive title uses the same type as a conversation, without a
+        // disclosure affordance or a focusable button behind a modal sheet.
+        NSTextField *caption = [NSTextField labelWithString:self.window.title ?: @""];
+        [self configureTitleView:caption];
+        caption.textColor = [NSColor.labelColor colorWithAlphaComponent:0.82];
+        caption.maximumNumberOfLines = 1;
+        item = [[NSToolbarItem alloc] initWithItemIdentifier:key];
+        item.navigational = YES;
+        item.bordered = NO;
+        item.autovalidates = NO;
+        item.view = caption;
+        return item;
+    }
     if (symbol) {
         item = [[NSToolbarItem alloc] initWithItemIdentifier:key];
         item.navigational = [self.navigationIdentifiers containsObject:key];
@@ -47,15 +73,12 @@
         if ([key isEqual:@"chat-summary-toggle"]) {
             ChemChatTitleButton *button = [[ChemChatTitleButton alloc] initWithFrame:NSZeroRect];
             button.bordered = NO;
-            button.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
-            button.cell.lineBreakMode = NSLineBreakByTruncatingTail;
+            [self configureTitleView:button];
             button.imagePosition = NSImageRight;
             button.image = [item.image imageWithSymbolConfiguration:
                 [NSImageSymbolConfiguration configurationWithPointSize:10 weight:NSFontWeightRegular]];
             button.target = self;
             button.action = @selector(openChatSummary:);
-            [button setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
-                                             forOrientation:NSLayoutConstraintOrientationHorizontal];
             item.view = button;
         }
     } else {
@@ -70,6 +93,7 @@
     NSMenu *menu = [[NSMenu alloc] initWithTitle:data[@"label"]];
     menu.autoenablesItems = NO;
     NSString *current = data[@"label"];
+    BOOL filtered = NO;
     for (NSDictionary *choice in data[@"choices"]) {
         NSMenuItem *option = [menu addItemWithTitle:choice[@"text"] action:@selector(chooseScope:) keyEquivalent:@""];
         option.target = self;
@@ -77,20 +101,57 @@
         option.representedObject = @[item.itemIdentifier, choice[@"value"]];
         if ([choice[@"checked"] boolValue]) {
             current = option.title;
+            filtered = [choice[@"value"] length] > 0;
             option.state = NSControlStateValueOn;
         }
     }
     item.menu = menu;
+    item.image = nil;
+    item.tag = filtered;
     item.label = data[@"label"];
-    item.toolTip = current;
-    if (!current.length) current = data[@"label"];
+    item.toolTip = current.length ? current : data[@"label"];
+}
+
+- (void)fitScopeMenu:(NSMenuToolbarItem *)item compact:(BOOL)compact {
+    if (compact) {
+        if (item.image) return;
+        item.title = @"";
+        item.showsIndicator = NO;
+        item.bordered = NO;
+        NSString *symbol = item.tag ? @"line.3.horizontal.decrease.circle.fill" : @"line.3.horizontal.decrease.circle";
+        item.image = ChemToolbarImage([NSImage imageWithSystemSymbolName:symbol
+                                                accessibilityDescription:item.label]);
+        return;
+    }
+    if (!item.showsIndicator) {
+        item.image = nil;
+        item.bordered = YES;
+        item.showsIndicator = YES;
+    }
+    NSString *current = item.toolTip;
     item.title = current.length > 18
         ? [[current substringWithRange:[current rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 16)]]
             stringByAppendingString:@"…"] : current;
 }
 
+- (void)fitToolbarItems {
+    // Reserve the traffic lights, navigation and both panel toggles before
+    // AppKit decides to move controls into the toolbar overflow menu.
+    CGFloat width = NSWidth(self.window.frame);
+    CGFloat reserved = 310;
+    for (NSToolbarItem *item in self.window.toolbar.items) {
+        if (![item isKindOfClass:NSMenuToolbarItem.class]) continue;
+        BOOL compact = width < 660;
+        reserved += compact ? 36 : 270;
+        [self fitScopeMenu:(NSMenuToolbarItem *)item compact:compact];
+    }
+    self.toolbarTitleLimit.constant = MAX(60, MIN(320, width - reserved));
+}
+
 - (void)updateToolbar:(NSDictionary *)state {
     NSToolbar *toolbar = self.window.toolbar;
+    BOOL blocked = [state[@"blocked"] boolValue];
+    self.window.title = [state[@"title"] length] ? state[@"title"] : @"Chem Code";
     NSString *scopeID = @{@"monitor":@"queue-host", @"tasks":@"wake-scope",
                           @"board":@"job-board-host"}[state[@"workspace"]];
     NSMutableArray *ids = [NSMutableArray arrayWithObject:NSToolbarFlexibleSpaceItemIdentifier];
@@ -102,12 +163,16 @@
     for (NSDictionary *action in state[@"actions"]) {
         NSString *key = action[@"id"];
         if (!self.toolbarSymbols[key] || models[key]) continue;
+        if ([key isEqual:@"chat-summary-toggle"] && (blocked || [action[@"disabled"] boolValue])) continue;
         models[key] = action;
         if ([self.navigationIdentifiers containsObject:key]) {
             [ids insertObject:key atIndex:[ids indexOfObject:NSToolbarFlexibleSpaceItemIdentifier]];
         } else {
             [ids addObject:key];
         }
+    }
+    if (!models[@"chat-summary-toggle"]) {
+        [ids insertObject:WindowCaption atIndex:[ids indexOfObject:NSToolbarFlexibleSpaceItemIdentifier]];
     }
     if (![[toolbar.items valueForKey:@"itemIdentifier"] isEqualToArray:ids]) {
         // Keep the navigation items alive when switching pages or opening a dock.
@@ -120,9 +185,15 @@
         }
         while (toolbar.items.count > ids.count) [toolbar removeItemAtIndex:toolbar.items.count - 1];
     }
-    self.window.title = [state[@"title"] length] ? state[@"title"] : @"Chem Code";
-    self.window.titleVisibility = models[@"chat-summary-toggle"] ? NSWindowTitleHidden : NSWindowTitleVisible;
+    self.window.titleVisibility = NSWindowTitleHidden;
     for (NSToolbarItem *item in toolbar.items) {
+        if ([item.itemIdentifier isEqual:WindowCaption]) {
+            NSTextField *caption = (NSTextField *)item.view;
+            caption.stringValue = self.window.title;
+            item.label = self.window.title;
+            caption.toolTip = self.window.title;
+            continue;
+        }
         NSDictionary *model = models[item.itemIdentifier];
         if (!model) continue;
         if ([item isKindOfClass:NSMenuToolbarItem.class]) {
@@ -131,7 +202,7 @@
             item.label = model[@"label"];
             item.toolTip = item.label;
         }
-        item.enabled = ![state[@"blocked"] boolValue] && ![model[@"disabled"] boolValue];
+        item.enabled = !blocked && ![model[@"disabled"] boolValue];
         if ([item.view isKindOfClass:ChemChatTitleButton.class]) {
             ChemChatTitleButton *button = (ChemChatTitleButton *)item.view;
             button.enabled = item.enabled;
@@ -140,6 +211,7 @@
             [button setAccessibilityLabel:button.toolTip];
         }
     }
+    [self fitToolbarItems];
 }
 
 - (void)openChatSummary:(NSButton *)button {

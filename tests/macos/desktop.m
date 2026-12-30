@@ -44,8 +44,70 @@ static void checkReopen(void) {
 
 @implementation StartupTest
 
+- (void)checkWindowTitle {
+    self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 680, 480)
+        styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:YES];
+    NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"TestCaptions"];
+    toolbar.delegate = self;
+    self.window.toolbar = toolbar;
+    NSDictionary *summary = @{@"id":@"chat-summary-toggle", @"label":@"对话摘要"};
+    NSArray *states = @[
+        @{@"title":@"新对话", @"actions":@[]},
+        @{@"title":@"主对话", @"actions":@[summary]},
+        @{@"title":@"设置", @"actions":@[summary], @"blocked":@YES},
+        @{@"title":@"主对话", @"actions":@[summary]},
+        @{@"title":@"研究台账", @"actions":@[]},
+        @{@"title":@"作业监控", @"actions":@[]},
+    ];
+    for (NSDictionary *state in states) {
+        [self updateToolbar:state];
+        NSToolbarItem *item = toolbar.items.firstObject;
+        BOOL active = [state[@"title"] isEqual:@"主对话"];
+        if (toolbar.items.count != 2 || ![self.window.title isEqual:state[@"title"]] ||
+            self.window.titleVisibility != NSWindowTitleHidden || !item.isNavigational) exit(10);
+        if (self.toolbarTitleLimit.firstItem != item.view) exit(13);
+        for (NSNumber *width in @[@390, @960]) {
+            [self.window setContentSize:NSMakeSize(width.doubleValue, 660)];
+            [self fitToolbarItems];
+            CGFloat limit = self.toolbarTitleLimit.constant;
+            if (!self.toolbarTitleLimit.active || limit < 60 ||
+                (width.integerValue == 390 ? limit > 90 : limit != 320)) exit(14);
+        }
+        if (active) {
+            ChemChatTitleButton *button = (ChemChatTitleButton *)item.view;
+            if (![button isKindOfClass:ChemChatTitleButton.class] || !button.enabled ||
+                ![button.title isEqual:self.window.title] || button.font.pointSize != 13) exit(11);
+        } else {
+            NSTextField *caption = (NSTextField *)item.view;
+            if (![caption isKindOfClass:NSTextField.class] || caption.isEditable ||
+                ![caption.stringValue isEqual:self.window.title] || caption.font.pointSize != 13) exit(12);
+        }
+    }
+    // A narrow monitor window keeps the same menu, current host and action.
+    NSDictionary *scope = @{@"label":@"按服务器筛选", @"choices":@[
+        @{@"text":@"全部服务器", @"value":@""},
+        @{@"text":@"nd2.invalid", @"value":@"nd2", @"checked":@YES},
+    ]};
+    [self updateToolbar:@{@"title":@"作业监控", @"workspace":@"monitor", @"scope":scope, @"actions":@[]}];
+    NSMenuToolbarItem *filter = (NSMenuToolbarItem *)toolbar.items.lastObject;
+    if (![filter isKindOfClass:NSMenuToolbarItem.class] || ![filter.title isEqual:@"nd2.invalid"]) exit(15);
+    for (NSNumber *width in @[@390, @820, @390]) {
+        [self.window setContentSize:NSMakeSize(width.doubleValue, 660)];
+        [self fitToolbarItems];
+        BOOL compact = width.integerValue == 390;
+        NSMenuItem *selected = filter.menu.itemArray.lastObject;
+        if (compact != (filter.image != nil) || compact == filter.showsIndicator ||
+            filter.menu.numberOfItems != 2 || selected.state != NSControlStateValueOn ||
+            ![selected.representedObject isEqual:@[@"queue-host", @"nd2"]] ||
+            ![filter.toolTip isEqual:@"nd2.invalid"]) exit(16);
+    }
+    self.window.toolbar = nil;
+    self.window = nil;
+}
+
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     checkReopen();
+    [self checkWindowTitle];
     NSArray *login = @[@"/login/tools", @"/opt/homebrew/bin", @"/usr/bin"];
     NSString *standard = ChemWorkerPath(@{@"PATH":@"/usr/bin:/bin"}, @"/test", login);
     NSString *custom = ChemWorkerPath(@{@"PATH":@"/chosen/bin:/bin"}, @"/test", login);

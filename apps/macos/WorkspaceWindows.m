@@ -351,6 +351,7 @@ static NSString *const FontCatalogBridgeName = @"chemFontCatalog";
 }
 
 - (void)windowDidResize:(NSNotification *)notification {
+    if (notification.object == self.window) [self fitToolbarItems];
     [self syncChromeMetricsForWindow:notification.object];
 }
 
