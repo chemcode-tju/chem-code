@@ -239,14 +239,26 @@ export async function verifyBatchNotices({page,el,click,visible,hidden,capture,o
   assert.doesNotMatch(await el('#ps-content').innerText(),/同名的另一批/);
   await click(close);
 
+  // The right pane stays open as the automatic report arrives, without a project edit.
+  const pane=el('#project-pane-toggle');
+  if (await pane.getAttribute('aria-expanded')!=='true') await pane.click();
+  await click('#desk-tab-materials');
+  await el('#desk-files [data-desk=file]').first().waitFor();
+  assert.doesNotMatch(await el('#desk-files').innerText(),/训练汇总报告/);
+  const priorReads=spaceReads.length;
+
   // The answer arrives later. Polling must update the current notice, never add a second one.
   batch.report_id='note:'+randomUUID();
   batch.status='delivered';
-  library.items.push({...base,id:batch.report_id,title:'训练汇总报告',body:'验证集力误差为 0.046 eV/Å，需进一步复核。'});
+  library.items.push({...base,id:batch.report_id,title:'训练汇总报告',at:new Date(Date.now()+60000).toISOString(),body:'验证集力误差为 0.046 eV/Å，需进一步复核。'});
   const poll=page.waitForResponse(response=>response.url()===origin+api);
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await poll;
   await visible(read);
+  await el('#desk-files').getByText('训练汇总报告').waitFor();
+  assert.equal(spaceReads.length,priorReads+1);
+  await capture('materials-after-batch');
+  await click('#desk-tab-threads');
   assert.equal(await el('#conversation .batch-actions').count(),1);
   assert.equal((await el(read).innerText()).trim(),'批次报告');
   assert.equal(await el(read).getAttribute('aria-label'),'查看批次报告');

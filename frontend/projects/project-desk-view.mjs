@@ -1,9 +1,8 @@
 import {escapeHtml as esc} from "../components/core.mjs";
 import {fileIcon as icon} from "../workspace/files/file-actions.mjs";
 import {t} from "../components/i18n.mjs";
-import {executionLabel, hostLabel, threadGroup, threadLabel, timeLabel} from "./project-view.mjs";
+import {executionLabel, fileCaption, hostLabel, threadGroup, threadLabel, timeLabel} from "./project-view.mjs";
 import {relativeTime} from "../workspace/session-list.mjs";
-import {entryLabel} from "../workspace/files/file-links.mjs";
 import {categoryIcon, categoryLabel, fileSize, itemTitle, sourceLabel} from "./project-space-data.mjs";
 import {assistantState, projectRows, statusLabel, timeText} from "./continuation-view.mjs";
 import {batchStatus} from "./continuation-reports.mjs";
@@ -97,15 +96,16 @@ export function projectResources(project, inventory) {
   </section>`;
 }
 
-function fileButton(item) {
+function fileButton(item, index) {
+  const folder = index.folders.get(item.id);
   const title = itemTitle(item);
   const kind = categoryLabel(item.kind);
-  const hint = [title, kind, sourceLabel(item), fileSize(item.size), item.version && `v${item.version}`]
+  const hint = [folder ? item.path : title, kind, sourceLabel(item), fileSize(item.size), item.version && `v${item.version}`]
     .filter(Boolean).join(" · ");
   return `<button type="button" class="desk-row" data-desk="file" data-id="${esc(item.id)}"
       data-entry-kind="${esc(item.kind)}" title="${esc(hint)}">
     ${icon(categoryIcon(item.kind))}<span class="sr-only">${esc(kind)}</span>
-    <span class="desk-info" data-no-i18n>${entryLabel(title, !item.url)}</span>${relative(item.at)}</button>`;
+    <span class="desk-info" data-no-i18n>${item.url ? fileCaption(folder,title) : `<span>${esc(title)}</span>`}</span>${relative(item.at)}</button>`;
 }
 
 export function projectFiles(index, truncated) {
@@ -114,7 +114,7 @@ export function projectFiles(index, truncated) {
     `<button type="button" data-desk="category" data-id="${name}">${icon(categoryIcon(name))}
       <span>${categoryLabel(name)}</span><small>${index.kinds.get(name).length}</small></button>`).join("");
   const pinned = index.kinds.get("pins") || [];
-  const list = (title, items, tab) => items.length ? `<section>${heading(title)}${items.slice(0,5).map(fileButton).join("")}
+  const list = (title, items, tab) => items.length ? `<section>${heading(title)}${items.slice(0,5).map(item=>fileButton(item,index)).join("")}
     ${items.length > 5 ? action("category","chevron","全部",tab) : ""}</section>` : "";
   return `${truncated ? deskNote("仅显示已索引的资料。") : ""}
     ${list("最近更新",index.rows.filter(item => !index.pins.has(item.id)),"all")}

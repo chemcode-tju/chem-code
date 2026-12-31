@@ -5,13 +5,34 @@ import {setLanguage, t} from '../frontend/components/i18n.mjs';
 import {projectLocations} from '../frontend/projects/project-location.mjs';
 import {messagePage} from '../frontend/projects/project-mail.mjs';
 import {
-  executionLabel, isProjectEvent, messageBody, messageRow, projectActivity, projectChats, projectContacts,
+  executionLabel, isProjectEvent, materialSnapshot, messageBody, messageRow, projectActivity, projectChats, projectContacts,
   projectEventThread, threadReportBody, threadReportLink, threadRow,
 } from '../frontend/projects/project-view.mjs';
 
 const lead = '10000000-0000-4000-9000-000000000000';
 const child = '20000000-0000-4000-9000-000000000000';
 const event = `project:${child}:approval-xxx`;
+test('material signals ignore queue noise and unrelated projects',()=>{
+  const project={id:'cu',sessions:[{id:'lead',updated_at:'1'}]};
+  const other={id:'a',project_id:'ag',report_id:'new'};
+  const batch={id:'b',project_id:'cu',status:'running',done:2,total:3};
+  const event={id:'e',project_id:'cu',collection:{status:'ready',updated:1}};
+  const monitor={batches:[other,batch],jobs:[],events:[event]};
+  const initial=materialSnapshot(project,monitor);
+  other.report_id='elsewhere';
+  batch.checked=Date.now();
+  batch.done=3;
+  assert.equal(materialSnapshot(project,monitor),initial);
+  batch.report_id='ready';
+  const saved=materialSnapshot(project,monitor);
+  assert.notEqual(saved,initial);
+  event.collection.updated++;
+  const collected=materialSnapshot(project,monitor);
+  assert.notEqual(collected,saved);
+  project.sessions[0].updated_at='2';
+  assert.notEqual(materialSnapshot(project,monitor),collected);
+});
+
 const sample = () => ({
   lead_id:lead,
   threads:[{id:child, title:'CO · 0.046 eV/Å', status:'completed'}],

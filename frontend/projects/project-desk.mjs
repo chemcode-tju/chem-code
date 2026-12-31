@@ -1,5 +1,5 @@
 import {t} from "../components/i18n.mjs";
-import {projectContacts, projectSnapshot, threadGroup} from "./project-view.mjs";
+import {materialSnapshot, projectContacts, projectSnapshot, threadGroup} from "./project-view.mjs";
 import {spaceIndex} from "./project-space-data.mjs";
 import {deskError, deskNote, projectFiles, projectResources, projectWatches, threadDetails, threadGroups} from "./project-desk-view.mjs";
 
@@ -20,6 +20,7 @@ export function createProjectDesk({api, state, projects, inspector, continuation
   const markup = new Map();
   let project = null, signature = "", tab = "threads", selected = "";
   let monitor = {}, visible = false, previousTop = 0;
+  let materialsVersion = "";
   const narrow = matchMedia("(max-width:687px)");
   const backToChat = root.querySelector('[data-desk="close"]');
 
@@ -36,16 +37,27 @@ export function createProjectDesk({api, state, projects, inspector, continuation
     (focus || el("tab-" + tab)).focus({preventScroll:true});
   }
 
-  function invalidate(key) {
+  function invalidate(key, keepVisible = false) {
     requests.get(key)?.abort();
     requests.delete(key);
-    views.delete(key);
+    const previous = views.get(key);
+    if (keepVisible && previous?.index) previous.outdated = true;
+    else views.delete(key);
+  }
+
+  function syncMaterials() {
+    if (!project) return false;
+    const next = materialSnapshot(project, monitor.data);
+    if (next === materialsVersion) return false;
+    materialsVersion = next;
+    invalidate("space", true);
+    return true;
   }
 
   function reset() {
     for (const key of ["overview","space"]) invalidate(key);
     project = null;
-    signature = selected = search.value = "";
+    signature = materialsVersion = selected = search.value = "";
     previousTop = scroll.scrollTop = 0;
     tab = "threads";
     for (const target of markup.keys()) target.replaceChildren();
@@ -61,7 +73,7 @@ export function createProjectDesk({api, state, projects, inspector, continuation
   }
 
   async function read(key) {
-    if (requests.has(key) || views.has(key) || !project) return;
+    if (!project || requests.has(key) || (views.has(key) && !views.get(key).outdated)) return;
     const id = project.id;
     const account = state.accountVersion;
     const controller = new AbortController();
@@ -168,6 +180,7 @@ export function createProjectDesk({api, state, projects, inspector, continuation
       invalidate("overview");
       invalidate("space");
     }
+    syncMaterials();
     const attention = project.threads.filter(item => threadGroup(item) === "attention").length;
     toggle.toggleAttribute("data-attention", Boolean(attention));
     toggle.title = [t("项目概览"), attention && t(`${attention} 项需处理`)].filter(Boolean).join(" · ");
@@ -283,7 +296,8 @@ export function createProjectDesk({api, state, projects, inspector, continuation
   continuation.subscribe(snapshot => {
     monitor = snapshot;
     el("tab-watch").hidden = !snapshot.supported;
-    if (tab === "watch") draw();
+    const changed = !snapshot.stale && syncMaterials();
+    if (tab === "watch" || (changed && tab === "materials")) draw();
   });
   $("project-space").addEventListener("close", () => {
     invalidate("space");

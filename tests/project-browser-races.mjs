@@ -144,6 +144,61 @@ const cases = {
     await delegate.waitFor({state:'visible'});
   },
 
+  async materialUpdates({page,info,lead,route,reply,click,capture}) {
+    const pane=page.locator('#project-pane-toggle');
+    const files=page.locator('#desk-files');
+    const stale=gate();
+    const pending=gate();
+    let serial=0, version=11;
+    const sample=(folder)=>({
+      id:'file:'+folder,title:'train.csv',path:folder+'/train.csv',url:'/fixtures/'+folder,
+      kind:'data',source:'collection',collection_key:'batch',host:'nd2',job_id:'Cu',
+      at:'2026-12-30T06:00:00Z',session_id:lead,
+    });
+    const data=()=>({project:info,sessions:info.sessions,pins:[],items:[
+      {id:'report',kind:'report',source:'note',title:'Report '+version},
+      sample('502_1'),sample('501_1'),
+    ]});
+    await route('/api/chat/activity',req=>reply(req,{version,running:[]}));
+    await route('/api/projects/'+info.id+'/space',async req=>{
+      const value=data();
+      if (++serial===2) { pending.release(); await stale.wait; }
+      return reply(req,value);
+    });
+    if (await pane.getAttribute('aria-expanded')!=='true') await pane.click();
+    await click('#desk-tab-materials');
+    await files.getByText('Report 11').waitFor();
+    const signal=async n=>{
+      version=n;
+      info.sessions.find(item=>item.id===lead).updated_at='2026-12-31T00:'+n+':00Z';
+      const loaded=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/projects');
+      await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+      await loaded;
+    };
+    try {
+      await signal(12);
+      await Promise.race([pending.wait,page.waitForTimeout(1600)]);
+      assert.equal(serial,2);
+      assert.match(await files.innerText(),/Report 11/);
+      await signal(13);
+      await files.getByText('Report 13').waitFor();
+      stale.release();
+      await page.waitForTimeout(90);
+      assert.equal(serial,3);
+      assert.doesNotMatch(await files.innerText(),/Report 1[12]/);
+      assert.match(await files.innerText(),/502_1\//);
+      assert.match(await files.innerText(),/501_1\//);
+      await capture(page,'materials-updated');
+      await click('#desk-tab-threads');
+      await signal(14);
+      await page.waitForTimeout(120);
+      assert.equal(serial,3);
+      await click('#desk-tab-materials');
+      await files.getByText('Report 14').waitFor();
+      assert.equal(serial,4);
+    } finally { stale.release(); }
+  },
+
   async switching({page,worker,input,route}) {
     const history = gate();
     await route(`/sessions/${worker}`,async (_,next)=>{await history.wait;return next();});

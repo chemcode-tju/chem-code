@@ -154,7 +154,7 @@ async function serve(route) {
   if (path.endsWith('/chat-requests')) return reply({requests:[],updated_at:'1'});
   if (path.startsWith('/sessions/')) return reply({title:'主对话',messages:messages.get(path.slice(10)) || [],updated_at:'1'});
   if (path === '/api/projects') return reply(projects);
-  if (path === '/api/projects/'+project) return reply(main);
+  if (path === '/api/projects/'+project || path === '/api/projects/'+project+'/overview') return reply(main);
   if (path === space) {
     spaceReads.push(url.search);
     return reply(library);

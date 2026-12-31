@@ -1,4 +1,5 @@
 import {icon} from "../components/icons.mjs";
+import {entryLabel} from "../workspace/files/file-links.mjs";
 import {escapeHtml as esc} from '../components/core.mjs';
 import {getLanguage, t} from '../components/i18n.mjs';
 
@@ -24,6 +25,23 @@ export function projectSnapshot(project) {
   return JSON.stringify([project.revision, project.name, project.lead_id,
     project.threads?.map(item => [item.id, item.status, item.updated_at, item.pending_approval,
       item.host_id, item.instance_id, item.model, item.compute_host])]);
+}
+
+/** Ignore routine polling timestamps. Re-index only when this project gains or changes material. */
+export function materialSnapshot(project, monitor) {
+  const here = row => row.project_id === project.id;
+  const results = rows => rows?.filter(row => here(row) && row.collection)
+    .map(row => [row.id || row.key, row.collection.updated, row.collection.report_id, row.collection.status]);
+  return JSON.stringify([
+    project.sessions?.map(item => [item.id, item.updated_at]),
+    monitor?.batches?.filter(here).map(row => [row.id, row.report_id, row.progress_id, row.status]),
+    results(monitor?.jobs), results(monitor?.events),
+  ]);
+}
+
+export function fileCaption(folder,title) {
+  const prefix=folder ? `<span class="ps-folder">${esc(folder)}</span>` : '';
+  return prefix+entryLabel(title);
 }
 
 export function hostLabel(id, hosts = []) {

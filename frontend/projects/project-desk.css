@@ -87,6 +87,8 @@ body[data-project-pane] {--dock-default:var(--project-dock);}
 .desk-row .icon:last-child {width:13px;height:13px;}
 .desk-row time {flex:none;white-space:nowrap;}
 .desk-info {display:grid;gap:1px;flex:1;min-width:0;}
+.desk-info:has(.ps-folder) {display:flex;align-items:baseline;gap:3px;}
+.desk-info .ps-folder {font-size:var(--desk-meta-size);}
 .desk-info>* {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .desk-others {margin-top:16px;}
 .desk-others summary {

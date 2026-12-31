@@ -1,8 +1,7 @@
 import {escapeHtml as esc} from '../components/core.mjs';
 import {fileIcon as icon} from '../workspace/files/file-actions.mjs';
-import {entryLabel} from '../workspace/files/file-links.mjs';
 import {t} from '../components/i18n.mjs';
-import {timeLabel} from './project-view.mjs';
+import {fileCaption, timeLabel} from './project-view.mjs';
 import {categories, categoryIcon, categoryLabel, editable, excerpt, fileSize, itemTitle, jobLabel, resource, sessionLabel, sourceLabel,
   statusLabel, thumbnail, versionKey} from './project-space-data.mjs';
 
@@ -168,11 +167,6 @@ function actions(index,item,{exact=false,detail=false,compact=false}={}) {
       aria-label="${title}" title="${t('更多操作')}" aria-expanded="false" aria-haspopup="menu">${icon('more')}</button>
     <div class="agent-menu item-actions" role="menu" aria-label="${title}" hidden>${downloadLink}${commands}</div>` : '';
   return `<div class="workspace-file-actions ps-item-actions">${version}${picture?'':pin(index,item)}${more}</div>`;
-}
-
-function fileCaption(folder,title) {
-  const prefix=folder ? `<span class="ps-folder">${esc(folder)}</span>` : '';
-  return prefix+entryLabel(title);
 }
 
 function textEntry(index,item,tab,compact=false,grouped=false) {
