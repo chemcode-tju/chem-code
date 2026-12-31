@@ -292,6 +292,7 @@ try {
     assert.deepEqual(await page.evaluate(()=>window.events.at(-1)),['quote','note:'+writes.length,false,'model']);
     await open('empty');
     await capture('empty');
+    assert.doesNotMatch(await el('#project-space').innerText(),/请先为项目绑定/);
     await tab('data');
     await visible('.ps-empty');
     await tab('overview');

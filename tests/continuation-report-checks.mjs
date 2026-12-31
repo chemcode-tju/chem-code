@@ -223,6 +223,8 @@ export async function verifyBatchNotices({page,el,click,visible,hidden,capture,o
   const group='#ps-content [data-ps-kind="data"]';
   assert.equal(await el(group+' .ps-count').innerText(),'126');
   assert.equal(await el(group+' [data-ps-item]').count(),36);
+  assert.equal(await el(group+' .ps-file-source [data-ps-action=source]').count(),1);
+  assert.equal(await el(group+' .ps-entry [data-ps-action=source]').count(),0);
   const captions=el(group+' [data-ps-item] .ps-open strong');
   assert.equal(await captions.locator('.ps-folder').count(),36);
   assert.equal(await captions.first().textContent(),'frame-0/energy.csv');
@@ -263,7 +265,10 @@ export async function verifyBatchNotices({page,el,click,visible,hidden,capture,o
   await click(materials);
   await visible('#project-space[open] .ps-job-results');
   assert.equal(await el(group+' .ps-count').innerText(),'126');
-  await click(close);
+  assert.equal(await el(group).evaluate(n=>n.scrollWidth<=n.clientWidth),true);
+  await click(group+' .ps-file-source [data-ps-action=source]');
+  await hidden('#project-space[open]');
+  assert.equal(new URL(page.url()).searchParams.get('session'),lead);
   await page.goto(origin+'/?session='+worker);
   await visible('#conversation[data-history-loaded-ms]');
   await hidden(materials);

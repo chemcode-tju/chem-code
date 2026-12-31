@@ -82,7 +82,13 @@ export function spaceShell() {
   </div>`;
 }
 
+export function unboundFolder(project,directory) {
+  return directory?.available===false && !directory.access && project && !project.directory &&
+    (!project.host_id || project.host_id==='local');
+}
+
 export function folderLocation(project, directory, issue, pending) {
+  if (!issue && !pending && unboundFolder(project,directory)) return '';
   const host=project.host_id==='local' ? t('本机') : project.host_id;
   const location = [host,project.directory].filter(Boolean).join(' · ');
   const message = issue || (pending ? '正在读取项目目录…' : directory?.reason ||
@@ -124,14 +130,18 @@ function sourceInfo(index,item,compact) {
     ${esc(label)}${name ? ' · '+data(name) : ''}${icon('arrow-right')}</button>`;
 }
 
-function metadata(index,item,short=false) {
-  const status=statusLabel(item);
-  const concise=short && item.source==='collection' && item.collection_key;
+function attribution(index,item,compact) {
   const job=item.collection_key ? `<button type="button" class="ps-link" data-ps-action="open-job" title="${esc(t('查看此作业全部成果')+' · '+jobLabel(item))}">
     ${data(jobLabel(item))}${icon('chevron')}</button>` : '';
+  return sourceInfo(index,item,compact)+job;
+}
+
+function metadata(index,item,short=false,grouped=false) {
+  const status=statusLabel(item);
+  const concise=short && item.source==='collection' && item.collection_key && !grouped;
   const origin=item.collection_key && item.url ? data(item.truncated ? t('仅日志尾段') :
     item.derived ? t('自动生成') : t('原始文件')) : '';
-  return `<div class="ps-meta${concise?' ps-meta-brief':''}">${sourceInfo(index,item,concise)}${job}${origin}${status ? data(status) : ''}
+  return `<div class="ps-meta${concise?' ps-meta-brief':''}">${grouped?'':attribution(index,item,concise)}${origin}${status ? data(status) : ''}
     ${!short && Number.isFinite(item.size) ? data(fileSize(item.size)) : ''}${timeLabel(item.at)}</div>`;
 }
 
@@ -165,7 +175,7 @@ function fileCaption(folder,title) {
   return prefix+entryLabel(title);
 }
 
-function textEntry(index,item,tab,compact=false) {
+function textEntry(index,item,tab,compact=false,grouped=false) {
   const title = itemTitle(item), path = item.path && item.path!==title ? item.path : '';
   const sample = excerpt(item);
   const filename = item.url && ['data','structure','document','image'].includes(item.kind);
@@ -179,7 +189,7 @@ function textEntry(index,item,tab,compact=false) {
     ${symbol ? `<span class="ps-entry-icon">${icon(symbol)}</span>` : ''}
     <div class="ps-entry-body">${body}
       ${path && !compact && (!folder || folder+title!==path) ? `<span data-no-i18n class="ps-path" title="${esc(path)}">${esc(path)}</span>` : ''}
-      ${metadata(index,item,compact)}
+      ${metadata(index,item,compact,grouped)}
     </div>
     ${actions(index,item,{exact:tab==='pins',compact})}
   </article>`;
@@ -199,10 +209,22 @@ function imageEntry(index,item,compact=false) {
   </article>`;
 }
 
+function commonFileSource(items) {
+  const [first]=items;
+  if (items.length<2 || !first.collection_key) return false;
+  // A single chat link is only accurate when every result points to the same turn or step.
+  const fields=['collection_key','session_id','run_id','plan_id','node_id','host','job_id'];
+  return items.every(item=>item.source==='collection' && item.url &&
+    fields.every(key=>item[key]===first[key]));
+}
+
 function entries(index,tab,items,compact=false) {
   const gallery = tab==='image', timeline=tab==='progress';
-  return `<div class="${gallery?'ps-gallery':timeline?'ps-timeline':'ps-list'}">
-    ${items.map(item=>gallery?imageEntry(index,item,compact):textEntry(index,item,tab,compact)).join('')}
+  const grouped=['data','document','structure'].includes(tab) && commonFileSource(items);
+  const context=grouped ? `<div class="ps-meta ps-file-source" data-ps-context="${esc(items[0].id)}">
+    ${attribution(index,items[0],false)}</div>` : '';
+  return `<div class="${gallery?'ps-gallery':timeline?'ps-timeline':'ps-list'}">${context}
+    ${items.map(item=>gallery?imageEntry(index,item,compact):textEntry(index,item,tab,compact,grouped)).join('')}
   </div>`;
 }
 

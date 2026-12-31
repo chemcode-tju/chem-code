@@ -1,7 +1,7 @@
 import {escapeHtml as esc} from '../components/core.mjs';
 import {t} from '../components/i18n.mjs';
 import {categories, editable, itemSummary, jobLabel, resource, sessionLabel, spaceIndex, versionKey} from './project-space-data.mjs';
-import {folderLocation, noteView, spaceContent, spaceShell} from './project-space-view.mjs';
+import {folderLocation, noteView, spaceContent, spaceShell, unboundFolder} from './project-space-view.mjs';
 import {documentOutline} from './project-space-outline.mjs';
 import {bindItemActions} from '../components/item-actions.mjs';
 
@@ -121,7 +121,9 @@ export function createProjectSpace({api,toast,preview,source,quote,upload,markdo
           info.push(`<button type="button" class="secondary" data-ps-action="select-folder">${t('选择此文件夹')}</button>`);
         }
         info.push(`<button type="button" class="quiet-button" data-ps-action="retry-directory">${t('刷新资料')}</button>`);
-      } else info.push(`<span class="ps-small-folder">${esc(t(directory.reason))}</span>`);
+      } else if (!unboundFolder(snapshot?.project,directory)) {
+        info.push(`<span class="ps-small-folder">${esc(t(directory.reason))}</span>`);
+      }
     }
     if (directoryIssue) info.push(`<span class="ps-error">${esc(directoryIssue)}</span>
       <button type="button" class="quiet-button" data-ps-action="retry-directory">${t('重新读取')}</button>`);
@@ -188,6 +190,7 @@ export function createProjectSpace({api,toast,preview,source,quote,upload,markdo
     const previous=body.scrollTop;
     const focus=body.contains(document.activeElement) ? document.activeElement : null;
     const focusRow=focus?.closest('[data-ps-item]')?.dataset.psItem;
+    const contextRow=focus?.closest('[data-ps-context]')?.dataset.psContext;
     const focusAction=focus?.dataset.psAction;
     const item=index.byId.get(reading);
     if (!item) reading='';
@@ -201,8 +204,9 @@ export function createProjectSpace({api,toast,preview,source,quote,upload,markdo
       documentView=new AbortController();
       documentOutline(body.querySelector('.ps-reading-layout'),body,documentView.signal);
     }
-    if (focusRow) {
-      const row=[...body.querySelectorAll('[data-ps-item]')].find(row=>row.dataset.psItem===focusRow);
+    if (focusRow || contextRow) {
+      const row=contextRow ? [...body.querySelectorAll('[data-ps-context]')].find(row=>row.dataset.psContext===contextRow)
+        : [...body.querySelectorAll('[data-ps-item]')].find(row=>row.dataset.psItem===focusRow);
       const target=focusAction ? row?.querySelector(`[data-ps-action="${focusAction}"]`) : row?.querySelector('[data-ps-version]');
       (target || body).focus({preventScroll:true});
     }
@@ -559,7 +563,7 @@ export function createProjectSpace({api,toast,preview,source,quote,upload,markdo
       if (shortcut && !button.isConnected) el('content').focus({preventScroll:true});
       return;
     }
-    const key=button.closest('[data-ps-item]')?.dataset.psItem;
+    const key=button.closest('[data-ps-item]')?.dataset.psItem || button.closest('[data-ps-context]')?.dataset.psContext;
     const token=visit;
     void perform(button.dataset.psAction,index?.byId.get(key)).catch(error=>{
       if (current(token)) announce(message(error),true);

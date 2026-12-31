@@ -277,6 +277,28 @@ dialog#project-space {
 .ps-paper .markdown th {background:var(--panel);color:var(--text);}
 .ps-paper .markdown tbody tr:hover {background:var(--hover);}
 .ps-list {container:ps-list / inline-size;}
+.ps-file-source {margin:0 0 4px;padding-inline-start:24px;}
+.ps-file-source~.ps-entry {padding-block:6px;}
+.ps-file-source~.ps-entry .ps-meta {column-gap:12px;font-variant-numeric:tabular-nums;}
+@container ps-list (min-width:390px) {
+  .ps-list .ps-file-source~.ps-entry .ps-entry-body {
+    grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;
+  }
+  .ps-list .ps-file-source~.ps-entry .ps-meta {
+    grid-area:1/2/3/3;align-self:center;justify-content:end;
+  }
+}
+@container ps-list (min-width:390px) and (max-width:599px) {
+  .ps-list .ps-file-source~.ps-entry:not(.ps-compact) .ps-entry-body {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .ps-list .ps-file-source~.ps-entry:not(.ps-compact) .ps-meta {
+    grid-area:auto;justify-content:start;
+  }
+}
+@container ps-list (min-width:600px) {
+  .ps-file-source~.ps-entry .ps-meta>span:nth-last-child(2) {min-width:68px;text-align:end;}
+}
 @container ps-list (max-width:600px) {
   .ps-entry .ps-item-actions {max-width:calc(2 * var(--button-size) + 2px);}
   .ps-entry .ps-item-actions:has(select) {max-width:96px;}
@@ -284,7 +306,7 @@ dialog#project-space {
 }
 /* Read filenames and paths together while scanning source, size and time across a large batch. */
 @container ps-list (min-width:900px) {
-  .ps-entry:not(.ps-compact,[data-entry-kind=report],[data-entry-kind=progress]) {padding-block:9px;}
+  .ps-list:not(:has(.ps-file-source)) .ps-entry:not(.ps-compact,[data-entry-kind=report],[data-entry-kind=progress]) {padding-block:9px;}
   .ps-entry:not(.ps-compact,[data-entry-kind=report],[data-entry-kind=progress]) .ps-entry-body {
     grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 18px;
   }

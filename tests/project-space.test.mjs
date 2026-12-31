@@ -136,6 +136,12 @@ test('same-name files retain their source folders across a search, with stable l
   assert.match(visible,/nd2 · 训练/);
   assert.doesNotMatch(visible,/502_1|unrelated/);
   const gallery=spaceContent(index,{tab:'image',limit:6});
+  const combined=spaceContent(index,{tab:'data',limit:6});
+  assert.doesNotMatch(combined,/data-ps-context/);
+  const dataList=items=>spaceContent(spaceIndex({...base,items}),{tab:'data',limit:6});
+  assert.match(dataList([file,other]),/data-ps-context/);
+  assert.doesNotMatch(dataList([file,{...other,run_id:'different'}]),/data-ps-context/);
+  assert.doesNotMatch(dataList([file,{...other,session_id:'different'}]),/data-ps-context/);
   assert.match(gallery,/p&lt;1&gt;\/fit.png/);
   assert.doesNotMatch(gallery,/<1>/);
 });
