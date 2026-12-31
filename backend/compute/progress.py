@@ -84,6 +84,14 @@ class ProgressStore:
             (json.dumps(evidence, ensure_ascii=False), session, plan, key),
         )
 
+    def has_pending_summaries(self) -> bool:
+        """Retain outstanding leases without taking a write lock on an idle workspace."""
+        with self.connect() as db:
+            return db.execute(
+                "SELECT 1 FROM step_summaries q JOIN progress p ON p.seq=q.step_seq "
+                "WHERE q.evidence IS NOT NULL LIMIT 1"
+            ).fetchone() is not None
+
     def claim_summary(self) -> dict | None:
         now = int(time.time())
         with self.connect() as db:

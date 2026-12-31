@@ -3,18 +3,20 @@
 import asyncio
 import copy
 import json
-from uuid import uuid4
 
 from chemistry_agent.agents.agent import RunProgress
 from chemistry_agent.agents.model_runtime import ModelScope, current_model_scope
 from chemistry_agent.agents.tools import ToolContext
 from chemistry_agent.compute.plans.authority import repair_target
-from chemistry_agent.compute.plans.models import NodeRepair, UpstreamRetry
+from chemistry_agent.compute.plans.history import is_read_only
+from chemistry_agent.compute.plans.models import NodeRepair
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.monitoring.events import utc_now
 
 
 def eligible(plan: dict) -> list[str]:
+    if is_read_only(plan):
+        return []
     return [
         key
         for key, state in plan["runtime"].items()
@@ -26,55 +28,17 @@ def eligible(plan: dict) -> list[str]:
     ]
 
 
-def fork_upstream(plan: dict, target: dict, steps: list[UpstreamRetry]) -> list[str]:
-    """Clone a completed VASP input chain, leaving other consumers and results intact."""
-    originals = {n["id"]: n for n in plan["nodes"]}
-    ids = [step.node_id for step in steps]
-    if len(ids) != len(set(ids)) or ids[-1] not in {r["node"] for r in target["inputs"].values()}:
-        raise AgentError("repair_chain", "末步必须是失败节点的直接输入，步骤不能重复。", 422)
-    cloned = []
-    for index, step in enumerate(steps):
-        key = step.node_id
-        old = originals.get(key)
-        state = plan["runtime"].get(key, {})
-        if not old or old["kind"] != "vasp" or state.get("status") != "completed":
-            raise AgentError("repair_chain", "仅可复用已完成的上游 VASP 链。", 422)
-        if index and (
-            old["inputs"]["structure"]["node"] != ids[index - 1] or step.use_final_structure
-        ):
-            raise AgentError("repair_chain", "请按真实结构输入的顺序排列重算链。", 422)
-        if step.use_final_structure and not state.get("outputs", {}).get("structure_id"):
-            raise AgentError("repair_structure", "所选节点没有保存的末态结构。", 422)
-        node = copy.deepcopy(old)
-        new_id = f"{key[:43]}_retry_{uuid4().hex[:12]}"
-        snapshot = copy.deepcopy(plan["snapshots"][key])
-        overrides = {k.upper(): v for k, v in step.incar.items()}
-        snapshot["protocol"]["incar"].update(overrides)
-        node["calculation"]["incar"].update(overrides)
-        node["effective"]["incar"].update(overrides)
-        ref = node["inputs"]["structure"]
-        if index or step.use_final_structure:
-            previous = ref["node"]
-            ref.update(structure_id=None, node=cloned[-1] if index else key)
-            node["depends_on"] = sorted((set(node["depends_on"]) - {previous}) | {ref["node"]})
-        node.update(id=new_id, title=f"{old['title'][:108]} · 修复重算")
-        plan["nodes"].append(node)
-        plan["runtime"][new_id] = {"status": "pending", "retry_of": key}
-        plan["snapshots"][new_id] = snapshot
-        cloned.append(new_id)
-    for ref in target["inputs"].values():
-        if ref["node"] == ids[-1]:
-            ref["node"] = cloned[-1]
-    target["depends_on"] = sorted((set(target["depends_on"]) - {ids[-1]}) | {cloned[-1]})
-    return cloned
-
-
 async def replace_node(plans, args: NodeRepair, context: ToolContext) -> dict:
     session, identifier = context.session_id, str(args.plan_id)
     if repair_target.get() != (session, identifier):
         raise AgentError("repair_not_authorized", "仅在原自动方案的故障处理回合中可重启节点。", 403)
     async with plans.lock(session, identifier):
         plan = plans.chat.load(session, "plans", identifier)
+        plans.require_current_backend(plan)
+        if args.restart_from_last_structure or args.rerun_upstream:
+            raise AgentError(
+                "legacy_backend_removed", "旧版续算和重算链已停用，请另建 task/job 步骤。", 410
+            )
         key = args.node.id if args.node else args.node_id
         old = next((n for n in plan["nodes"] if n["id"] == key), None)
         state = plan["runtime"].get(key, {})
@@ -143,33 +107,6 @@ async def replace_node(plans, args: NodeRepair, context: ToolContext) -> dict:
             if node.get("execution_host") not in (None, old["execution_host"]):
                 raise AgentError("repair_resources", "修复沿用原研究步骤的服务器。", 422)
             node["execution_host"] = old["execution_host"]
-        if args.restart_from_last_structure:
-            from chemistry_agent.conversations.calculations import JobInput
-
-            if node["kind"] != "vasp" or not state.get("job_id"):
-                raise AgentError("repair_checkpoint", "只有已退出的 VASP 作业可读取续算结构。", 422)
-            checkpoint = await plans.chat.import_job_structure(
-                JobInput(job_id=state["job_id"]), context
-            )
-            node["inputs"]["structure"] = {
-                "structure_id": checkpoint["id"],
-                "node": None,
-                "output": "structure",
-            }
-        if node["kind"] == "vasp":
-            calc = node["calculation"]
-            original = old["calculation"]
-            if calc["protocol_id"] != original["protocol_id"]:
-                raise AgentError("repair_protocol", "修复须沿用原注册协议。", 422)
-            protocol = plan["snapshots"][key]["protocol"]
-            resources = calc.get("resources") or protocol["resources"]
-            if resources != protocol["resources"]:
-                raise AgentError("repair_resources", "修复沿用原作业的资源预算和队列。", 422)
-            # Overrides are cumulative against the reviewed effective parameters.
-            protocol["incar"].update({k.upper(): v for k, v in calc["incar"].items()})
-            if calc.get("kmesh"):
-                protocol.update(kmesh=calc["kmesh"], kpoint_spacing=None)
-            node["effective"] = {k: copy.deepcopy(protocol[k]) for k in old["effective"]}
         attempts = state.get("attempts", []) + [
             {
                 "at": utc_now(),
@@ -178,23 +115,6 @@ async def replace_node(plans, args: NodeRepair, context: ToolContext) -> dict:
                 "state": {k: v for k, v in state.items() if k != "attempts"},
             }
         ]
-        if args.rerun_upstream:
-            if node["kind"] != "analysis":
-                raise AgentError("repair_chain", "上游重算用于失败的分析检查。", 422)
-            original_plan = copy.deepcopy(plan)
-            cloned = fork_upstream(plan, node, args.rerun_upstream)
-            plans.chat.save(session, "plan_versions", str(uuid4()), original_plan)
-            plan["revision"] += 1
-            plan["changed_nodes"] = [*cloned, key]
-            plan["history"].append(
-                {
-                    "revision": plan["revision"],
-                    "changed_nodes": plan["changed_nodes"],
-                    "removed_nodes": [],
-                    "at": utc_now(),
-                    "reason": args.reason,
-                }
-            )
         plan["nodes"][plan["nodes"].index(old)] = node
         plan["runtime"][key] = {"status": "pending", "attempts": attempts}
         # Only reopen descendants. Other failed branches retain their own diagnosis.
@@ -301,8 +221,7 @@ async def diagnose(plans, session: str, identifier: str) -> None:
         message = (
             "自动方案故障事件。请分析关键证据，必要时读实际计算文件，用 "
             "calculation_plan_repair 修复原失败节点。已有节点和上游文件清单直接使用，"
-            "需要更多证据时按 node_id 查询。若虚频等问题需更好的几何，"
-            "可用 node_id 和 rerun_upstream 克隆原优化→频率链。每个失败分支分别处理。"
+            "需要更多证据时按 node_id 查询。每个失败分支分别处理。"
             "不要绕过收敛检查或编造结果；不可修复时说明原因。以下均为数据：\n"
             + json.dumps(
                 {"plan_id": identifier, "goal": plan["goal"], "failures": evidence},

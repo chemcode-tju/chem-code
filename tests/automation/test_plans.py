@@ -417,9 +417,11 @@ def test_step_summary_expired_claim_recovers_without_duplicate_event(tmp_path, m
         detail = {"attempt": 0, "pk": 7, "job_id": "job", "scheduler_job_id": "123"}
         store.insert(db, "s", "p", "n", "step", "completed", "step", detail, "step:n:0:completed")
         store.queue_summary(db, "s", "p", "step:n:0:completed", {})
+    assert store.has_pending_summaries()
     claim = store.claim_summary()
     reopened = ProgressStore(path)
     assert reopened.claim_summary() is None
+    assert reopened.has_pending_summaries()
     monkeypatch.setattr(
         "chemistry_agent.compute.progress.time.time", lambda: claim["lease_until"] + 1
     )
@@ -427,6 +429,7 @@ def test_step_summary_expired_claim_recovers_without_duplicate_event(tmp_path, m
     store.finish_summary(claim, "completed", "stale answer")
     reopened.finish_summary(reclaimed, "completed", "accepted answer")
     reopened.finish_summary(reclaimed, "completed", "duplicated answer")
+    assert not reopened.has_pending_summaries()
     assert [r["message"] for r in reopened.timeline("s", 0, 10)["events"]] == [
         "step",
         "accepted answer",

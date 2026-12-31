@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import Field, StringConstraints, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from chemistry_agent.compute.job_models import FileReference, JobSettings
 from chemistry_agent.compute.models import Resources, StrictModel
@@ -79,7 +80,8 @@ class PlanNode(StrictModel):
             "Reference measured scalars in this result. Never infer convergence from job exit."
         ),
     )
-    calculation: VaspSettings | None = None
+    # Historical files still deserialize. A new task/job never consumes the retired protocol.
+    calculation: SkipJsonSchema[VaspSettings | None] = None
     job: JobSettings | None = None
     files: list[FileReference] = Field(default_factory=list)
     purpose: str = Field(default="", max_length=8000)
@@ -254,11 +256,9 @@ class NodeRepair(StrictModel):
     plan_id: UUID
     node: PlanNode | None = None
     node_id: str | None = None
-    restart_from_last_structure: bool = Field(
-        default=False,
-        description="Restart this failed VASP node from its own latest saved geometry.",
-    )
-    rerun_upstream: list[UpstreamRetry] = Field(default_factory=list)
+    # Old queued requests receive a specific retirement error instead of a validation failure.
+    restart_from_last_structure: SkipJsonSchema[bool] = False
+    rerun_upstream: SkipJsonSchema[list[UpstreamRetry]] = Field(default_factory=list)
     reason: str = Field(min_length=1, max_length=2000)
 
     @model_validator(mode="after")

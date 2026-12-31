@@ -7,6 +7,7 @@ from uuid import uuid4
 from pydantic import Field, ValidationError
 
 from chemistry_agent.compute.models import StrictModel
+from chemistry_agent.compute.plans.history import is_read_only
 from chemistry_agent.compute.plans.models import PlanNode
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.storage.store import utc_now
@@ -19,7 +20,7 @@ class StepEdit(StrictModel):
 
 
 def edit_policy(plan: dict, node: dict) -> dict:
-    if plan.get("imported"):
+    if is_read_only(plan):
         return {"purpose": False, "files": False, "reason": "历史快照 · 只读"}
     state = plan["runtime"][node["id"]]
     started = (

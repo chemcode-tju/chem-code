@@ -20,8 +20,7 @@ def tools(plans) -> list[Tool]:
         Tool(
             "calculation_job_hosts",
             "List registered SSH hosts for generic Slurm tasks. "
-            "With host, query actual Slurm partitions/resources and account (read-only). "
-            "No AiiDA profile or executable plugin is required.",
+            "With host, query actual Slurm partitions/resources and account (read-only).",
             JobHosts,
             plans.platform.handler("job.hosts"),
             True,

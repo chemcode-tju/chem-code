@@ -16,7 +16,7 @@ from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from chemistry_agent.agents.tools import Tool, ToolContext
-from chemistry_agent.analysis.reporting import job_evidence, summarize_result
+from chemistry_agent.analysis.reporting import summarize_result
 from chemistry_agent.analysis.result_defaults import display_source
 from chemistry_agent.compute.execution.slurm_bridge import SlurmBridge
 from chemistry_agent.compute.job_models import JobSettings
@@ -25,6 +25,7 @@ from chemistry_agent.compute.models import StructureInput
 from chemistry_agent.compute.plans.authority import auto_queue, auto_request, repair_target
 from chemistry_agent.compute.plans.files import stage_dependencies
 from chemistry_agent.compute.plans.groups import display_nodes
+from chemistry_agent.compute.plans.history import is_read_only, prior_attempts
 from chemistry_agent.compute.plans.models import (
     NodeRepair,
     PlanDraft,
@@ -36,7 +37,7 @@ from chemistry_agent.compute.plans.models import (
     ProgramSource,
 )
 from chemistry_agent.compute.plans.repair import diagnose, eligible, replace_node
-from chemistry_agent.compute.plans.stop import PlanStop, job_ids
+from chemistry_agent.compute.plans.stop import PlanStop
 from chemistry_agent.compute.slurm.slurm_jobs import SlurmJobs
 from chemistry_agent.compute.structures import extxyz_to_poscar
 from chemistry_agent.core.errors import AgentError
@@ -117,7 +118,7 @@ class CalculationPlans:
         # Execution snapshots are retained privately; effective inputs remain reviewable.
         return {key: value for key, value in plan.items() if key != "snapshots"} | {
             "nodes": display_nodes(plan),
-            "read_only": any(node["kind"] == "vasp" for node in plan["nodes"]),
+            "read_only": is_read_only(plan),
         }
 
     def records(self, session: str) -> list[dict]:
@@ -125,7 +126,7 @@ class CalculationPlans:
 
     @staticmethod
     def require_current_backend(plan: dict) -> None:
-        if any(node["kind"] == "vasp" for node in plan["nodes"]) or job_ids(plan):
+        if is_read_only(plan):
             raise AgentError(
                 "legacy_backend_removed",
                 "此历史方案为只读；请用 task/job 节点创建当前平台方案。",
@@ -156,7 +157,6 @@ class CalculationPlans:
                 raise AgentError(
                     "plan_revision_conflict", "方案已确认或版本已变化，请读取当前方案。", 409
                 )
-            snapshots = {}
             queue = auto_queue.get()
             for node in args.nodes:
                 if node.execution_host and node.execution_host not in self.slurm.hosts():
@@ -179,20 +179,6 @@ class CalculationPlans:
                     )
             previous = {node["id"]: node for node in old["nodes"]} if old else {}
             nodes = [node.stored_record(previous.get(node.id)) for node in args.nodes]
-            for node in nodes:
-                if node["id"] in snapshots:
-                    protocol = snapshots[node["id"]]["protocol"]
-                    node["effective"] = {
-                        key: protocol[key]
-                        for key in (
-                            "incar",
-                            "kmesh",
-                            "kpoint_spacing",
-                            "resources",
-                            "server_id",
-                            "code_id",
-                        )
-                    }
             changed = [node["id"] for node in nodes if previous.get(node["id"]) != node]
             removed = sorted(previous.keys() - {node["id"] for node in nodes})
             revision = old["revision"] + 1 if old else 1
@@ -224,7 +210,7 @@ class CalculationPlans:
                     for node in nodes
                     if node["kind"] == "task" and node["id"] in old["task_agents"]
                 }} if old and old.get("task_agents") else {}),
-                "snapshots": snapshots,
+                "snapshots": {},
                 "changed_nodes": changed,
                 "removed_nodes": removed,
                 "created_at": old["created_at"] if old else utc_now(),
@@ -295,7 +281,6 @@ class CalculationPlans:
                 title=plan["title"], goal=plan["goal"], nodes=previous + requested
             )
             additions = validated.nodes[len(previous) :]
-            snapshots = {}
             for node in additions:
                 if node.execution_host and node.execution_host not in self.slurm.hosts():
                     raise AgentError("job_host_unknown", "未登记此服务器。", 422)
@@ -312,7 +297,6 @@ class CalculationPlans:
                         "legacy_backend_removed", "请使用 task/job 节点执行计算。", 410
                     )
             self.chat.save(session, "plan_versions", str(uuid4()), plan)
-            plan["snapshots"].update(snapshots)
             plan["nodes"].extend(node.stored_record() for node in additions)
             plan["runtime"].update({node.id: {"status": "pending"} for node in additions})
             plan["revision"] += 1
@@ -420,6 +404,7 @@ class CalculationPlans:
         )
         async with self.lock(session, identifier):
             plan = self.chat.load(session, "plans", identifier)
+            self.require_current_backend(plan)
             if args.source_node not in plan["runtime"]:
                 raise AgentError("missing_source", "找不到绘图所需的上游步骤。", 422)
             if key not in plan["runtime"]:
@@ -475,10 +460,7 @@ class CalculationPlans:
             self.save(session, plan)
             result = {"verified_stopped": True, "active_scheduler": []}
             for state in plan["runtime"].values():
-                for attempt in [
-                    state,
-                    *(a["state"] for a in state.get("attempts", []) if "state" in a),
-                ]:
+                for attempt in [state, *prior_attempts(state)]:
                     if not attempt.get("generic_job_id"):
                         continue
                     receipt = (
@@ -850,10 +832,7 @@ class CalculationPlans:
         with self.chat.progress.connect() as db:
             for node in nodes:
                 state = plan["runtime"][node["id"]]
-                attempts = state.get("attempts", [])
-                for attempt, saved in enumerate(
-                    [*(a["state"] for a in attempts if "state" in a), state]
-                ):
+                for attempt, saved in enumerate([*prior_attempts(state), state]):
                     job = saved.get("job") or {}
                     status = self.step_status(saved)
                     if status == "pending" and plan["status"] != "stopped":
@@ -880,23 +859,11 @@ class CalculationPlans:
                         detail,
                         key,
                     )
-                    if (
-                        saved.get("summary_requested")
-                        and saved["status"] == "completed"
-                        and node["kind"] == "vasp"
-                        and plan["status"] not in {"stopping", "stopped"}
-                    ):
-                        evidence = job_evidence(job) | {
-                            "step": node["title"],
-                            "purpose": node.get("purpose"),
-                            "scheduler_job_id": job.get("scheduler_job_id"),
-                        }
-                        self.chat.progress.queue_summary(db, session, plan["id"], key, evidence)
 
     async def tick_plan(self, session: str, identifier: str) -> None:
         async with self.lock(session, identifier):
             plan = self.chat.load(session, "plans", identifier)
-            if any(n["kind"] == "vasp" for n in plan["nodes"]):
+            if is_read_only(plan):
                 return  # Historical engine plans remain readable; do not advance or resubmit them.
             stopped = plan["status"] in {"stopping", "stopped"}
             projection_key = (session, identifier, plan["revision"], plan["status"] == "stopped")
@@ -1096,8 +1063,11 @@ class CalculationPlans:
         return True
 
     async def watch_summaries(self) -> None:
+        """Drain outstanding interpretations from prior releases, then retire the reader."""
         while True:
             try:
+                if not await asyncio.to_thread(self.chat.progress.has_pending_summaries):
+                    return
                 if self.desktop_wake and self.desktop_wake.background:
                     await asyncio.sleep(5)
                     continue
@@ -1225,7 +1195,7 @@ class CalculationPlans:
                 "An explicit /auto QUEUE user header starts it immediately. Otherwise draft. "
                 "Nodes: task (agent-owned research goal; execution_host; no fixed script), "
                 "job (arbitrary Slurm job.script, host, resources, text files, retrieve, "
-                "required_outputs; no AiiDA needed), model (ASE Python writes structure.vasp), "
+                "required_outputs), model (ASE Python writes structure.vasp), "
                 "analysis (Python writes result.json; passed=false "
                 "blocks descendants). inputs map aliases to structure_id OR upstream node/output. "
                 "Code reads alias.vasp and inputs.json (alias: {result} or {structure_id,file}). "
@@ -1284,13 +1254,9 @@ class CalculationPlans:
                 "calculation_plan_repair",
                 "During automatic fault handling replace one failed node in its existing plan. "
                 "Keep its ID, kind and upstream dependencies; supply the complete corrected node "
-                "and a reason, or pass node_id to retain settings. For a timed-out relaxation, "
-                "restart_from_last_structure=true reuses its own saved geometry and constraints. "
-                "Supply original inputs/dependencies. If a failed analysis needs a "
-                "better geometry or frequencies, pass rerun_upstream=[{node_id: relax_id, "
-                "use_final_structure: true, incar: {...}}, {node_id: freq_id, incar: {...}}]. "
-                "Clones that completed input chain with the original queue and resources; "
-                "only this analysis consumes the retries. Original jobs remain intact.",
+                "and a reason, or pass node_id to retain settings. Supply the original inputs. "
+                "Keep the authorized host, queue and resource limits. "
+                "Historical plans are read-only.",
                 NodeRepair,
                 self.platform.handler("plan.repair"),
                 True,
