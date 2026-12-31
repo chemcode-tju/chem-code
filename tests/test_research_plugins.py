@@ -99,8 +99,12 @@ def test_slurm_accounting_never_uses_batch_row():
 async def test_local_and_remote_slurm_queries(tmp_path, monkeypatch):
     ledger = MonitorLedger(tmp_path / "monitor.sqlite3")
     workspace = str(uuid4())
-    local = register(ledger, workspace, "local", backend="slurm", host="cluster-a", scheduler_id="100_3")
-    remote = register(ledger, workspace, "remote", backend="slurm", host="cluster-b", scheduler_id="101")
+    local = register(
+        ledger, workspace, "local", backend="slurm", host="cluster-a", scheduler_id="100_3"
+    )
+    remote = register(
+        ledger, workspace, "remote", backend="slurm", host="cluster-b", scheduler_id="101"
+    )
     denied = register(
         ledger, workspace, "denied", backend="slurm", host="other", scheduler_id="102"
     )

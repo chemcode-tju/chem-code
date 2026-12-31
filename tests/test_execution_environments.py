@@ -54,8 +54,12 @@ async def test_http_runner_auth_and_host_registry(tmp_path):
             == 401
         )
     environments = Environments(tmp_path, httpx.ASGITransport(app=app))
-    environments.save(Environment(id="cluster-b", name="GPU", endpoint="http://runner", token=token))
-    environments.save(Environment(id="cluster-a", name="CPU", transport="local", capabilities=["CPU"]))
+    environments.save(
+        Environment(id="cluster-b", name="GPU", endpoint="http://runner", token=token)
+    )
+    environments.save(
+        Environment(id="cluster-a", name="CPU", transport="local", capabilities=["CPU"])
+    )
     assert set(environments.hosts()) == {"cluster-a", "cluster-b"}
     assert "test-token" not in json.dumps(environments.public())
     assert (await environments.request("cluster-b", "probe"))["protocol"] == 1

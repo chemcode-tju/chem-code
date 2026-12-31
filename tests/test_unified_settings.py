@@ -45,7 +45,9 @@ def test_transport_switch_keeps_identity_and_removed_ssh_does_not_reappear(
     assert environments.available_hosts() == ["cpu"]
     assert [row["id"] for row in environments.inventory()] == ["cpu"]
     with pytest.raises(AgentError, match="另一个节点"):
-        environments.save(Environment(id="duplicate", name="CPU", transport="ssh", ssh_alias="cluster-a"))
+        environments.save(
+            Environment(id="duplicate", name="CPU", transport="ssh", ssh_alias="cluster-a")
+        )
     environments.remove("cpu")
     assert environments.inventory() == []
     assert environments.available_hosts() == []

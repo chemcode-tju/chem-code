@@ -337,7 +337,9 @@ async def test_remote_chat_resume_compact_and_publish(settings_factory, ssh_fixt
                 raise AssertionError("A duplicate delivery must not contact the remote Agent")
                 yield
 
-            monkeypatch.setattr("chemistry_agent.compute.hosts.native.native_scope", forbidden_connection)
+            monkeypatch.setattr(
+                "chemistry_agent.compute.hosts.native.native_scope", forbidden_connection
+            )
             replay = await backend.run([], None, session_id=session, run_id=receipt["run_id"])
             assert replay["messages"][-1]["content"] == "远端执行完成"
             async with backend.store.transaction():

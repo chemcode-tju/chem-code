@@ -25,7 +25,10 @@ def placements(tmp_path, monkeypatch):
         save=lambda session, record: saved.append(deepcopy(record)),
     )
     placement = MonitorPlacement(jobs)
-    desired, scheduler = ["cluster-a"], {"status": "running", "terminal": False, "scheduler_job_id": "42"}
+    desired, scheduler = (
+        ["cluster-a"],
+        {"status": "running", "terminal": False, "scheduler_job_id": "42"},
+    )
     monkeypatch.setattr(monitor_worker, "observe", lambda directory, watch: deepcopy(scheduler))
     monkeypatch.setattr(monitor_worker.subprocess, "Popen", lambda *a, **kw: commands.append(a))
 
