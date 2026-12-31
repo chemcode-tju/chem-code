@@ -107,6 +107,7 @@ Then open <http://127.0.0.1:8765/> in your browser.
 
 ## Documentation
 
+- [Desktop architecture](docs/architecture.md) · [Workspace UI](docs/UI_WORKSPACE.md) · [Project workflow](docs/project-workflow.md)
 - [macOS App Guide & Packaging](apps/macos/README.md) · [Windows App & Packaging](apps/windows/README.md) · [Computation Platform & Slurm](docs/AUTOMATION.md)
 - [3D Structure Viewer](docs/structure-viewer.md) · [Research Memory](docs/RESEARCH_MEMORY.md) · [Multi-Server & Shared Knowledge](docs/RESEARCH_ENVIRONMENTS.md)
 - [Model Sign-In & Configuration](docs/MODEL_LOGIN.md) · [UI Design Contract](docs/design/ui-spec.md)
