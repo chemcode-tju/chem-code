@@ -10,6 +10,8 @@ from chemistry_agent.compute.job_models import FileReference, JobSettings
 from chemistry_agent.compute.models import Resources, StrictModel
 from chemistry_agent.projects.scope import assign_plan_hosts
 
+TERMINAL_STEP_STATES = frozenset({"completed", "failed", "blocked"})
+
 
 class InputReference(StrictModel):
     structure_id: UUID | None = None
