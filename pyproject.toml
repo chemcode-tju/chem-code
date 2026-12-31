@@ -36,6 +36,22 @@ dev-mode-dirs = ["src"]
 
 [tool.hatch.build.targets.wheel]
 only-include = ["src/chemistry_agent", "backend", "frontend", "apps/monitor/windows_monitor"]
+# An unpacked build may have no .gitignore. Keep the wheel limited to runtime
+# modules, the shared interface and its scripts, fonts, codecs and notices.
+exclude = [
+  "*",
+  "!src/chemistry_agent/**/*.py", "!backend/**/*.py", "!apps/monitor/windows_monitor/**/*.py",
+  "!frontend/**/*.html", "!frontend/**/*.css", "!frontend/**/*.svg",
+  "!frontend/**/*.mjs", "!frontend/**/*.js", "!frontend/**/*.glsl",
+  "!frontend/**/*.bcmap", "!frontend/**/*.icc", "!frontend/**/*.wasm",
+  "!frontend/**/*.woff", "!frontend/**/*.woff2", "!frontend/**/*.ttf", "!frontend/**/*.pfb",
+  "!frontend/**/LICENSE", "!frontend/**/LICENSE.txt", "!frontend/**/LICENSE_*",
+  "!frontend/**/LICENSE-*.txt", "!frontend/**/license.txt", "!frontend/vendor/markdown-it-LICENSE.txt",
+  "!frontend/**/ORIGIN.md", "!frontend/vendor/file-preview-sources.md",
+  "!frontend/design/antigravity-source.txt", "!frontend/vendor/harness/Montserrat-OFL.txt",
+  "!frontend/vendor/*/icons.json", "!frontend/viewers/structure/locales.json",
+  "**/.*", "**/.*/**", "**/archive/**", "**/node_modules/**", "**/__pycache__/**",
+]
 
 [tool.hatch.build.targets.wheel.sources]
 "src/chemistry_agent" = "chemistry_agent"

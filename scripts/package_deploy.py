@@ -1,9 +1,13 @@
 """Package an allowlisted source deployment bundle, without credentials or runtime data."""
 
 import argparse
-import os
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
+
+if __package__:
+    from .package_audit import workspace_sources
+else:
+    from package_audit import workspace_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
@@ -21,22 +25,15 @@ FILES = (
     "deploy/Caddyfile",
     "scripts/setup_tokenizer.py",
     "scripts/package_deploy.py",
+    "scripts/package_audit.py",
 )
 
 
 def package(output: Path) -> int:
     sources = [ROOT / name for name in FILES]
-    for tree in ("src", "backend", "frontend", "apps/monitor/windows_monitor"):
-        for directory, folders, files in os.walk(ROOT / tree):
-            folders[:] = [
-                name for name in folders if name.casefold() not in {"__pycache__", "archive"}
-            ]
-            for name in files:
-                path = Path(directory) / name
-                if not path.is_symlink() and path.suffix != ".pyc" and not name.startswith("."):
-                    sources.append(path)
+    sources.extend(source for source, _ in workspace_sources(ROOT))
     for source in sources:
-        if not source.is_file():
+        if source.is_symlink() or not source.is_file():
             raise ValueError(f"Missing deployment source: {source.relative_to(ROOT)}")
     output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:

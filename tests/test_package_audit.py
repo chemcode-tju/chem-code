@@ -39,6 +39,15 @@ def test_workspace_package_matches_all_dynamic_assets_and_sources(tmp_path: Path
     with pytest.raises(RuntimeError, match="Missing package file.*reader.mjs"):
         audit.audit_workspace(root, site)
     (package / "frontend/projects/reader.mjs").write_bytes(b"v2")
+    # A local configuration may exist beside a source file, but it cannot
+    # become valid package content just because the two copies match.
+    for name in (".env", "preferences.json", "agent.sqlite3", "work.log"):
+        (root / "backend" / name).write_text("fixture", encoding="utf-8")
+        assert audit.audit_workspace(root, site) == 5
+        (package / name).write_text("fixture", encoding="utf-8")
+        with pytest.raises(RuntimeError, match="Unexpected package file"):
+            audit.audit_workspace(root, site)
+        (package / name).unlink()
     (package / "legacy.py").write_bytes(b"v1")
     with pytest.raises(RuntimeError, match="Unexpected package file.*legacy.py"):
         audit.audit_workspace(root, site)

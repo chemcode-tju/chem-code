@@ -6,7 +6,8 @@
 !README.md
 !LICENSE
 !src/
-!src/**
+!src/chemistry_agent/
+!src/chemistry_agent/**
 !backend/
 !backend/**
 !frontend/
@@ -19,3 +20,17 @@
 !scripts/setup_tokenizer.py
 **/__pycache__/
 **/*.pyc
+**/.*/
+**/.env*
+**/archive/
+**/node_modules/
+**/data/
+**/model-credentials/
+**/*.log
+**/*.sqlite*
+**/*.db*
+**/*.key
+**/*.pem
+**/*.json
+!frontend/vendor/*/icons.json
+!frontend/viewers/structure/locales.json
