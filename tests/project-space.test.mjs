@@ -107,6 +107,39 @@ test('job groups retain exact run identity across reused Slurm IDs, filenames, k
   assert.doesNotMatch(html,/nd3|data:prior|已收敛/);
 });
 
+test('collection snippets omit audit separators but preserve failures, negative values and the full original',()=>{
+  const entry={...note,source:'collection',body:'能量差 −0.032 eV\n\n---\n\n作业核对\n\n-0.013 eV'};
+  assert.equal(excerpt(entry),'能量差 −0.032 eV');
+  assert.equal(itemSummary(entry),entry.body);
+  assert.equal(excerpt({...entry,source:'note'}),'能量差 −0.032 eV 作业核对 -0.013 eV');
+  assert.equal(excerpt({...entry,body:'_ _ _\n-0.010 eV'}),'-0.010 eV');
+  const progress={...entry,kind:'progress',body:'COMPLETED 2 · FAILED 1\n\n'};
+  assert.equal(excerpt({...progress,body:progress.body+'主对话已汇报，报告已存入资料空间'}),'COMPLETED 2 · FAILED 1');
+  assert.match(excerpt({...progress,body:progress.body+'未找到主对话的完整回复'}),/FAILED 1 未找到/);
+});
+
+test('same-name files retain their source folders across a search, with stable links and no inferred job IDs',()=>{
+  const file={...recent,source:'collection',host:'nd2',job_id:'训练',collection_key:'batch',
+    path:'501_2/scan.csv',url:'/files/scan',version:1,versions:1};
+  const other={...file,id:'file:other',group:'b',path:'502_1/scan.csv'};
+  const anotherBatch={...file,id:'file:prior',collection_key:'previous',path:'unrelated/scan.csv'};
+  const picture={...file,id:'img',kind:'image',group:'plot',title:'fit.png',path:'p<1>/fit.png',url:'/files/fit'};
+  const pictures=[picture,{...picture,id:'img:other',group:'plot2',path:'second/fit.png'}];
+  const snapshot={...base,items:[file,other,anotherBatch,...pictures],pins:[]};
+  const index=spaceIndex(snapshot);
+  assert.equal(index.folders.get(other.id),'502_1/');
+  assert.equal(index.folders.has(anotherBatch.id),false);
+  const visible=spaceContent(spaceIndex(snapshot,null,{query:'501_2'}),{tab:'overview',limit:6});
+  assert.match(visible,/ps-folder">501_2\//);
+  assert.match(visible,/title="501_2\/scan.csv"/);
+  assert.match(visible,/data-ps-action="source"[\s\S]*aria-label="打开来源对话 · 第一轮优化"/);
+  assert.match(visible,/nd2 · 训练/);
+  assert.doesNotMatch(visible,/502_1|unrelated/);
+  const gallery=spaceContent(index,{tab:'image',limit:6});
+  assert.match(gallery,/p&lt;1&gt;\/fit.png/);
+  assert.doesNotMatch(gallery,/<1>/);
+});
+
 test('thumbnails reject external, active and SVG resources and allow same-origin raster images',()=>{
   const origin='https://project.test', image={kind:'image',name:'plot.png',url:'/files/one'};
   assert.equal(thumbnail(image,origin),origin+'/files/one');

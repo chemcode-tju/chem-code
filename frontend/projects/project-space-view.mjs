@@ -110,22 +110,28 @@ function pin(index,item) {
   return button('pin',pinned?'取消置顶':'置顶到收藏','pin',`aria-pressed="${pinned}"`);
 }
 
-function sourceInfo(index,item) {
+function sourceInfo(index,item,compact) {
   const label = sourceLabel(item);
   const name = sessionLabel(index.sessions.get(item.session_id));
   if (!item.session_id) return esc(label);
   const action = item.plan_id && item.node_id ? '查看原步骤' : item.run_id ? '查看原回复' : '打开来源对话';
+  if (compact) {
+    const hint=esc([t(action),name || label].join(' · '));
+    return `<button type="button" class="ps-link ps-origin" data-ps-action="source" title="${hint}"
+        aria-label="${hint}">${icon('chat')}</button>`;
+  }
   return `<button type="button" class="ps-link" data-ps-action="source" title="${esc(t(action))}">
     ${esc(label)}${name ? ' · '+data(name) : ''}${icon('arrow-right')}</button>`;
 }
 
 function metadata(index,item,short=false) {
   const status=statusLabel(item);
-  const job=item.collection_key ? `<button type="button" class="ps-link" data-ps-action="open-job" title="${t('查看此作业全部成果')}">
+  const concise=short && item.source==='collection' && item.collection_key;
+  const job=item.collection_key ? `<button type="button" class="ps-link" data-ps-action="open-job" title="${esc(t('查看此作业全部成果')+' · '+jobLabel(item))}">
     ${data(jobLabel(item))}${icon('chevron')}</button>` : '';
   const origin=item.collection_key && item.url ? data(item.truncated ? t('仅日志尾段') :
     item.derived ? t('自动生成') : t('原始文件')) : '';
-  return `<div class="ps-meta">${sourceInfo(index,item)}${job}${origin}${status ? data(status) : ''}
+  return `<div class="ps-meta${concise?' ps-meta-brief':''}">${sourceInfo(index,item,concise)}${job}${origin}${status ? data(status) : ''}
     ${!short && Number.isFinite(item.size) ? data(fileSize(item.size)) : ''}${timeLabel(item.at)}</div>`;
 }
 
@@ -154,19 +160,25 @@ function actions(index,item,{exact=false,detail=false,compact=false}={}) {
   return `<div class="workspace-file-actions ps-item-actions">${version}${picture?'':pin(index,item)}${more}</div>`;
 }
 
+function fileCaption(folder,title) {
+  const prefix=folder ? `<span class="ps-folder">${esc(folder)}</span>` : '';
+  return prefix+entryLabel(title);
+}
+
 function textEntry(index,item,tab,compact=false) {
   const title = itemTitle(item), path = item.path && item.path!==title ? item.path : '';
   const sample = excerpt(item);
   const filename = item.url && ['data','structure','document','image'].includes(item.kind);
-  const label = filename ? entryLabel(title) : esc(title);
-  const body = `<button type="button" class="ps-open" data-ps-action="read" data-no-i18n title="${esc(title)}">
+  const folder = filename && index.folders.get(item.id);
+  const label = filename ? fileCaption(folder,title) : esc(title);
+  const body = `<button type="button" class="ps-open" data-ps-action="read" data-no-i18n title="${esc(folder ? path : title)}">
         <strong>${label}</strong>${sample ? `<span class="ps-sample">${esc(sample)}</span>` : ''}
       </button>`;
   const symbol = tab==='progress' ? null : categoryIcon(item.kind);
   return `<article class="ps-entry${compact?' ps-compact':''}" data-item-row data-ps-item="${esc(item.id)}" data-entry-kind="${esc(item.kind)}">
     ${symbol ? `<span class="ps-entry-icon">${icon(symbol)}</span>` : ''}
     <div class="ps-entry-body">${body}
-      ${path && !compact ? `<span data-no-i18n class="ps-path" title="${esc(path)}">${esc(path)}</span>` : ''}
+      ${path && !compact && (!folder || folder+title!==path) ? `<span data-no-i18n class="ps-path" title="${esc(path)}">${esc(path)}</span>` : ''}
       ${metadata(index,item,compact)}
     </div>
     ${actions(index,item,{exact:tab==='pins',compact})}
@@ -174,13 +186,13 @@ function textEntry(index,item,tab,compact=false) {
 }
 
 function imageEntry(index,item,compact=false) {
-  const title = itemTitle(item), url = thumbnail(item);
+  const title = itemTitle(item), url = thumbnail(item), folder = index.folders.get(item.id);
   return `<article class="ps-picture" data-item-row data-ps-item="${esc(item.id)}">
-    <button type="button" class="ps-open" data-ps-action="read" title="${esc(title)}" data-no-i18n>
+    <button type="button" class="ps-open" data-ps-action="read" title="${esc(folder ? item.path : title)}" data-no-i18n>
       <span class="ps-media">
         ${icon('image')}${url ? `<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(url)}" alt="">` : ''}
       </span>
-      <strong>${entryLabel(title)}</strong>
+      <strong>${fileCaption(folder,title)}</strong>
     </button>
     ${actions(index,item,{compact})}
     ${compact ? '' : metadata(index,item,true)}

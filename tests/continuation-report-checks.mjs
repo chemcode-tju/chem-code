@@ -213,6 +213,8 @@ export async function verifyBatchNotices({page,el,click,visible,hidden,capture,o
   assert.equal(await el('#conversation [data-batch-event]:visible').count(),1);
   assert.doesNotMatch(await el('#conversation').innerText(),/另一项目的批次|普通接续通知/);
   assert.match(await el('#conversation').innerText(),/已保存 126 份资料/);
+  assert.doesNotMatch(await el('#conversation').innerText(),/本批共用一次主对话接续/);
+  assert.match(event.content,/本批共用一次主对话接续/);
   assert.match(await el('#conversation .batch-actions').innerText(),/主对话汇报中/);
   assert.equal(await el('#conversation [data-batch-event] [data-collect-report]').count(),0);
   await click(materials);
@@ -221,6 +223,10 @@ export async function verifyBatchNotices({page,el,click,visible,hidden,capture,o
   const group='#ps-content [data-ps-kind="data"]';
   assert.equal(await el(group+' .ps-count').innerText(),'126');
   assert.equal(await el(group+' [data-ps-item]').count(),36);
+  const captions=el(group+' [data-ps-item] .ps-open strong');
+  assert.equal(await captions.locator('.ps-folder').count(),36);
+  assert.equal(await captions.first().textContent(),'frame-0/energy.csv');
+  assert.equal(await captions.first().evaluate(n=>n.scrollWidth<=n.clientWidth),true);
   for (const expected of [72,108,126]) {
     await click('#ps-content [data-ps-action="more"]');
     assert.equal(await el(group+' [data-ps-item]').count(),expected);
@@ -240,6 +246,8 @@ export async function verifyBatchNotices({page,el,click,visible,hidden,capture,o
   await poll;
   await visible(read);
   assert.equal(await el('#conversation .batch-actions').count(),1);
+  assert.equal((await el(read).innerText()).trim(),'批次报告');
+  assert.equal(await el(read).getAttribute('aria-label'),'查看批次报告');
   await capture('batch-notice');
   await click(read);
   await visible('#project-space[open] .ps-reading');

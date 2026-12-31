@@ -25,8 +25,9 @@ export function batchSlot(event,index,session) {
   return `<article class="turn" data-batch-event="${esc(event)}" data-batch-session="${esc(session)}" data-batch-index="${index}" hidden></article>`;
 }
 
-function link(action,icon,label) {
-  return `<button type="button" class="quiet-button" data-batch-open="${action}" aria-haspopup="dialog">
+function link(action,icon,label,hint=label) {
+  return `<button type="button" class="quiet-button" data-batch-open="${action}" aria-haspopup="dialog"
+      title="${esc(t(hint))}" aria-label="${esc(t(hint))}">
     <svg class="icon" aria-hidden="true"><use href="/assets/design/ui-icons.svg#i-${icon}"/></svg>${t(label)}</button>`;
 }
 
@@ -59,10 +60,12 @@ export function createBatchNotices({root,scroll,chat,markdown,open,history}) {
       slot.dataset.batchState=signature;
       slot.hidden=false;
       const focused=slot.contains(document.activeElement) && document.activeElement.dataset.batchOpen;
+      // Only receipt-backed notices use this generated footer. Keep the original in history and exports.
+      const notice=turn.answer.replace(/\r?\n\r?\n本批共用一次主对话接续。\s*$/,'');
       slot.innerHTML=`<div class="assistant-message"><div class="assistant-body">
-        ${answerBox(markdown.render(turn.answer))}
+        ${answerBox(markdown.render(notice))}
         <div class="project-report-actions batch-actions">
-          ${row.report_id ? link('report','book-open','查看批次报告') : ''}
+          ${row.report_id ? link('report','book-open','批次报告','查看批次报告') : ''}
           ${link('materials','files','本批资料')}
           ${row.report_id ? '' : `<span class="continuation-note">${esc(batchLabel(row.status))}</span>`}
         </div>

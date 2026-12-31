@@ -74,8 +74,13 @@ html[data-native-toolbar="1"] #project-open .icon:last-child {display:block;}
 .project-report-actions .quiet-button {color:var(--text);background:var(--control-fill);}
 .project-report-actions .quiet-button:hover {background:var(--selected);}
 .project-report-actions .icon {width:15px;height:15px;}
-.project-report-actions.batch-actions {flex-wrap:wrap;gap:6px 8px;}
-.batch-actions .quiet-button {display:inline-flex;gap:6px;align-items:center;}
+.project-report-actions.batch-actions {flex-wrap:wrap;gap:4px 6px;margin:4px 0 0 -6px;}
+.batch-actions .quiet-button {
+  display:inline-flex;gap:5px;align-items:center;min-height:28px;padding:3px 6px;
+  font-size:var(--font-size-secondary);font-weight:400;background:transparent;color:var(--secondary-ink);
+}
+.batch-actions .quiet-button:is(:hover,:focus-visible) {background:var(--hover);color:var(--text);}
+.batch-actions .icon {width:var(--icon-inline);height:var(--icon-inline);}
 #project-dialog {
   width:min(560px,calc(100vw - 32px));padding:0;overflow:auto;
   max-height:calc(100dvh - 32px);overscroll-behavior:contain;

@@ -154,6 +154,14 @@ dialog#project-space {
 .ps-entry[data-entry-kind=report] .ps-open strong {font-size:var(--font-size-ui);}
 .ps-open strong:has(.file-stem) {display:block;white-space:nowrap;}
 .ps-open .file-stem>span:first-child {white-space:nowrap;}
+.ps-open strong:has(.ps-folder) {
+  display:flex;min-width:0;align-items:baseline;gap:3px;white-space:nowrap;
+}
+.ps-folder {
+  flex:none;max-width:48%;overflow:hidden;text-overflow:ellipsis;
+  font-size:var(--nav-caption);font-weight:400;font-variant-numeric:tabular-nums;color:var(--muted);
+}
+.ps-folder+span:not(.file-stem) {min-width:0;overflow:hidden;text-overflow:ellipsis;}
 .ps-entry[data-entry-kind=data] .ps-open strong {font-variant-numeric:tabular-nums;}
 .ps-entry[data-entry-kind=data] .ps-sample {-webkit-line-clamp:1;}
 .ps-open:is(:hover,:focus-visible) strong,.ps-link:is(:hover,:focus-visible) {text-decoration:underline;text-underline-offset:3px;}
@@ -165,6 +173,11 @@ dialog#project-space {
 .ps-entry:has([data-ps-version]) .ps-item-actions {margin-block-start:0;}
 .ps-meta {display:flex;align-items:center;gap:2px 14px;min-width:0;flex-wrap:wrap;overflow-wrap:anywhere;}
 .ps-meta time {white-space:nowrap;}
+.ps-meta-brief {column-gap:10px;}
+.ps-meta-brief .ps-origin {flex:none;justify-content:center;width:24px;margin-inline:-5px;}
+.ps-meta-brief [data-ps-action=open-job] {flex:0 1 auto;min-width:5em;}
+.ps-meta-brief [data-ps-action=open-job] .icon {flex:none;}
+.ps-meta-brief>span {white-space:nowrap;}
 .ps-link {
   display:inline-flex;align-items:center;gap:3px;max-width:100%;min-width:0;min-height:24px;white-space:nowrap;
   font-size:inherit;line-height:1.5;font-weight:400;color:var(--muted);border:0;background:transparent;padding:0;

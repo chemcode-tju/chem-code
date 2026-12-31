@@ -118,6 +118,13 @@ export function excerpt(item) {
       continue;
     }
     if (/^\s*(?:`{3,}|~{3,})/.test(rows[i])) break;
+    if (/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(rows[i])) {
+      // An automatic batch report appends the full audit after the lead's answer.
+      if (item.source==='collection' && item.kind==='report' && lines.length) break;
+      continue;
+    }
+    if (item.source==='collection' && item.kind==='progress' && lines.length &&
+        rows[i].trim()==='主对话已汇报，报告已存入资料空间') continue;
     const line = previewLine(rows[i]);
     if (line && (lines.length || line!==title)) lines.push(line);
   }
@@ -133,9 +140,32 @@ function compare(a,b,order) {
   return (order==='oldest' ? left-right : right-left) || itemTitle(a).localeCompare(itemTitle(b),getLanguage(),{numeric:true});
 }
 
+/** Derive relative folders from the entire collection, before filtering or limiting the list. */
+function fileFolders(items) {
+  const paths=new Map(), folders=new Map();
+  for (const item of items) {
+    if (item.source!=='collection' || !item.collection_key || !item.url || !item.path) continue;
+    const filename=itemTitle(item);
+    const key=JSON.stringify([item.collection_key,filename]);
+    if (!paths.has(key)) paths.set(key,new Map());
+    const distinct=paths.get(key);
+    if (!distinct.has(item.path)) distinct.set(item.path,[]);
+    distinct.get(item.path).push(item.id);
+  }
+  for (const distinct of paths.values()) {
+    if (distinct.size<2) continue;
+    for (const [path,ids] of distinct) {
+      const folder=path.slice(0,path.lastIndexOf('/')+1);
+      if (folder) for (const id of ids) folders.set(id,folder);
+    }
+  }
+  return folders;
+}
+
 /** Keep file versions bound to their exact IDs. A pinned older snapshot stays on that version. */
 export function spaceIndex(base, directory, filters={}, choices=new Map()) {
   const byId = new Map([...base.items,...(directory?.items || [])].map(item=>[item.id,item]));
+  const folders = fileFolders(byId.values());
   const sessions = new Map(base.sessions.map(session=>[session.id,session]));
   const pins = new Set(base.pins);
   const groups = new Map(), kinds = new Map(), sourceCounts = new Map();
@@ -181,5 +211,5 @@ export function spaceIndex(base, directory, filters={}, choices=new Map()) {
   kinds.set('pins',filters.order==='oldest' ? pinned.reverse() : pinned);
   kinds.set('all',rows);
   kinds.set('collections',[...jobs.values()]);
-  return {byId,sessions,pins,versions,groups,kinds,sourceCounts,rows,project:base.project};
+  return {byId,folders,sessions,pins,versions,groups,kinds,sourceCounts,rows,project:base.project};
 }

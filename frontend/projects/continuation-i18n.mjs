@@ -342,6 +342,7 @@ export const continuationMessages = {
   "新建整批汇报":"New batch report",
   "最早汇报时间":"Earliest report time",
   "本地时间":"Local time",
+  "批次报告":"Batch report",
   "查看批次报告":"Open batch report",
   "正在核对 {0} 项…":"Checking {0} jobs…",
   "每批需包含 2 至 50 个不同的作业号。":"Enter 2–50 distinct job IDs.",
