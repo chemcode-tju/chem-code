@@ -13,7 +13,7 @@ Choose x64 for Intel/AMD or ARM64 for Windows 11 on Arm. Extract the entire ZIP 
 
 - `Ctrl+K` 打开搜索与命令，`Ctrl+F` 查找当前对话。`Ctrl+/` 打开快捷键清单，`Ctrl+Shift+/` 打开常用提示词。
 - 回答下方的「更多操作」可保存摘录、创建分支或将项目答复存为报告。`Ctrl+Shift+B` 打开研究摘录，`Ctrl+Shift+E` 预览对话导出。
-- `Ctrl+Alt+T` 打开服务器终端。关闭仍有连接的窗口时，选择「取消」可继续使用当前连接。
+- `Ctrl+Alt+T` 打开服务器终端。单独关闭主窗口后，终端仍可使用。退出整个应用时，会先逐个确认仍有连接的终端。选择「取消」可保留当前连接和主窗口。已经确认断开的连接不会自动恢复。
 
 ## 退出后继续监控
 

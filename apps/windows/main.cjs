@@ -9,6 +9,7 @@ const { setTimeout: delay } = require("node:timers/promises");
 let worker;
 let window;
 let quitting = false;
+let closingTerminal;
 let handshake;
 const monitorWake = process.env.CHEM_CODE_MONITOR_WAKE === "1";
 delete process.env.CHEM_CODE_MONITOR_WAKE;
@@ -79,6 +80,31 @@ function isLocal(url) {
   }
 }
 
+function isTerminal(url) {
+  return isLocal(url) && /^\/terminal(?:\/|$)/.test(new URL(url).pathname);
+}
+
+function resumeQuit() {
+  closingTerminal = undefined;
+  // Let Electron finish removing the closed window before looking for the next.
+  setImmediate(() => { if (!quitting) app.quit(); });
+}
+
+function closeTerminalsFirst(event) {
+  if (quitting) return;
+  // Electron can destroy an opener even when its child cancels beforeunload.
+  // Ask each terminal to close before dispatching quit to the other windows.
+  const terminal = closingTerminal || BrowserWindow.getAllWindows().find(
+    candidate => isTerminal(candidate.webContents.getURL()),
+  );
+  if (!terminal) return;
+  event.preventDefault();
+  if (closingTerminal) return;
+  closingTerminal = terminal;
+  terminal.once("closed", resumeQuit);
+  terminal.close();
+}
+
 function openWebLink(url) {
   try {
     if (["http:", "https:"].includes(new URL(url).protocol)) {
@@ -94,9 +120,10 @@ function protectNavigation(contents) {
     // Only a live SSH terminal vetoes closing. Acknowledge it in the owning
     // window before the local worker (which holds the socket) is asked to stop.
     const url = contents.getURL();
-    if (!isLocal(url) || !/^\/terminal(?:\/|$)/.test(new URL(url).pathname)) return;
+    if (!isTerminal(url)) return;
     const zh = app.getLocale().startsWith("zh");
-    const selected = dialog.showMessageBoxSync(BrowserWindow.fromWebContents(contents), {
+    const owner = BrowserWindow.fromWebContents(contents);
+    const selected = dialog.showMessageBoxSync(owner, {
       type: "warning",
       title: "Chem Code",
       message: zh ? "断开 SSH 终端？" : "Disconnect the SSH terminal?",
@@ -107,7 +134,12 @@ function protectNavigation(contents) {
       cancelId: 0,
     });
     // Electron's preventDefault here overrides the renderer's veto.
-    if (selected === 1) event.preventDefault();
+    if (selected === 1) {
+      event.preventDefault();
+    } else if (owner && owner === closingTerminal) {
+      owner.removeListener("closed", resumeQuit);
+      closingTerminal = undefined;
+    }
   });
   contents.on("will-navigate", (event) => {
     if (!isLocal(event.url)) {
@@ -119,6 +151,7 @@ function protectNavigation(contents) {
     if (event.isMainFrame && !isLocal(event.url)) event.preventDefault();
   });
   contents.setWindowOpenHandler(({ url }) => {
+    if (isTerminal(url)) return { action: "allow", outlivesOpener: true };
     if (isLocal(url)) return { action: "allow" };
     openWebLink(url);
     return { action: "deny" };
@@ -337,6 +370,7 @@ if (!app.requestSingleInstanceLock({ monitorWake })) {
       app.relaunch({ args: [] });
     }
   });
+  app.on("before-quit", closeTerminalsFirst);
   app.on("window-all-closed", () => app.quit());
   // will-quit runs only after all windows have accepted the close. If a terminal
   // vetoes the quit, it must retain its worker and its established connection.

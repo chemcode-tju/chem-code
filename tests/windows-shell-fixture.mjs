@@ -24,7 +24,7 @@ export async function launchShell({
   };
   const audit = {
     app, workers, helpers, windows, notifications, errors, requests, external, profile, timers, removed,
-    confirmed:false, terminal:null, prompts:[], relaunches:[], finished:0, bound:initiallyBound,
+    confirmed:false, prompts:[], relaunches:[], finished:0, bound:initiallyBound,
     second:monitorWake => app.emit("second-instance", {}, [], "", {monitorWake}),
     resume:async () => {delays.shift()?.(); await tick();},
     tick,
@@ -43,12 +43,23 @@ export async function launchShell({
     show() {this.visible = true;}
     focus() {this.focused = true;}
     isMinimized() {return false;}
+    static getAllWindows() {return windows.filter(win => !win.closed);}
     static fromWebContents(contents) {return windows.find(win => win.webContents === contents);}
     popup(url) {
       const child = new Window();
+      child.opener = this.openHandler({url}).outlivesOpener ? null : this;
       child.url = url;
       this.webContents.emit("did-create-window", child, {url});
       return child;
+    }
+    close() {
+      if (this.closed || (this.connected && !this.closeRequested())) return;
+      this.destroy();
+    }
+    destroy() {
+      this.closed = true;
+      for (const child of Window.getAllWindows()) if (child.opener === this) child.destroy();
+      this.emit("closed");
     }
     closeRequested() {
       const event = cancellable();
@@ -74,8 +85,9 @@ export async function launchShell({
     quit() {
       const before = cancellable();
       app.emit("before-quit", before);
-      if (before.cancelled || (audit.terminal && !audit.terminal.closeRequested())) return;
-      audit.terminal = null;
+      if (before.cancelled) return;
+      for (const win of Window.getAllWindows()) win.close();
+      if (Window.getAllWindows().length) return;
       const last = cancellable();
       app.emit("will-quit", last);
       if (!last.cancelled) audit.finished++;
@@ -140,6 +152,7 @@ export async function launchShell({
       if (!Object.hasOwn(modules, name)) throw new Error("Unexpected dependency: " + name);
       return modules[name];
     },
+    setImmediate,
     setTimeout(fn) {timers.add(fn); return fn;},
     clearTimeout(fn) {timers.delete(fn);},
   });

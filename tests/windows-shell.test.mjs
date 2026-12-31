@@ -59,8 +59,10 @@ test("only a local live terminal can prompt for a single window disconnect", asy
 
 test("a pending SSH window can cancel application quit before worker shutdown", async () => {
   const s = await launchShell(), worker = s.workers[0];
-  s.terminal = s.windows[0].popup(origin + "/terminal?host=sample");
+  const main = s.windows[0], terminal = main.popup(origin + "/terminal?host=sample");
+  terminal.connected = true;
   s.app.quit();
+  assert.ok(!main.closed && !terminal.closed);
   assert.equal(worker.ends, undefined);
   assert.equal(s.prompts.length, 1);
   assert.equal(s.prompts[0].defaultId, 0);
@@ -68,6 +70,8 @@ test("a pending SSH window can cancel application quit before worker shutdown", 
   assert.equal(s.timers.size, 0);
   s.confirmed = true;
   s.app.quit();
+  await s.tick();
+  assert.ok(main.closed && terminal.closed);
   assert.equal(worker.ends, 1);
   assert.equal(s.finished, 0);
   s.app.quit();
@@ -81,6 +85,56 @@ test("a pending SSH window can cancel application quit before worker shutdown", 
   assert.equal(s.timers.size, 0);
   assert.equal(s.lock, null);
   assert.deepEqual(s.errors, []);
+});
+
+test("closing only the opener leaves its terminal and worker running", async () => {
+  const s = await launchShell(), main = s.windows[0];
+  const terminal = main.popup(origin + "/terminal/id");
+  const settings = main.popup(origin + "/settings");
+  terminal.connected = true;
+  main.close();
+  assert.ok(main.closed && settings.closed && !terminal.closed);
+  assert.equal(s.workers[0].ends, undefined);
+  assert.equal(s.prompts.length, 0);
+  s.second(false);
+  await s.tick();
+  assert.ok(s.windows.at(-1).visible);
+  assert.equal(s.workers.length, 1);
+});
+
+test("a cancelled quit does not resume after a later individual disconnect", async () => {
+  const s = await launchShell(), main = s.windows[0];
+  const idle = main.popup(origin + "/terminal");
+  const live = main.popup(origin + "/terminal?host=sample");
+  live.connected = true;
+  s.app.quit();
+  await s.tick();
+  assert.ok(idle.closed && !live.closed && !main.closed);
+  assert.equal(s.prompts.length, 1);
+  s.confirmed = true;
+  live.close();
+  await s.tick();
+  assert.ok(live.closed && !main.closed);
+  assert.equal(s.workers[0].ends, undefined);
+});
+
+test("multiple live terminals each decide before closing the workspace", async () => {
+  const s = await launchShell(), main = s.windows[0];
+  const first = main.popup(origin + "/terminal?host=first");
+  const second = main.popup(origin + "/terminal/id?host=second");
+  first.connected = second.connected = true;
+  s.confirmed = true;
+  s.app.quit();
+  s.confirmed = false;
+  await s.tick();
+  assert.equal(s.prompts.length, 2);
+  assert.ok(first.closed && !second.closed && !main.closed);
+  assert.equal(s.workers[0].ends, undefined);
+  s.confirmed = true;
+  s.app.quit();
+  await s.tick();
+  assert.ok(second.closed && main.closed);
+  assert.equal(s.workers[0].ends, 1);
 });
 
 test("hidden approval wakes stay quiet until the user opens them and never double-start", async () => {
