@@ -465,6 +465,9 @@ static NSString *const WindowCaption = @"workspace-caption";
     NSMenuItem *inspector = [view addItemWithTitle:@"切换研究面板" action:@selector(toggleInspector:) keyEquivalent:@"i"];
     inspector.target = self;
     inspector.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
+    NSMenuItem *shortcuts = [view addItemWithTitle:@"键盘快捷键…" action:@selector(goToWorkspace:) keyEquivalent:@"/"];
+    shortcuts.target = self;
+    shortcuts.representedObject = @"shortcuts";
     [view addItem:NSMenuItem.separatorItem];
     [view addItemWithTitle:@"重新加载" action:@selector(reloadPage:) keyEquivalent:@"r"].target = self;
     [view addItem:NSMenuItem.separatorItem];
@@ -488,14 +491,14 @@ static NSString *const WindowCaption = @"workspace-caption";
     [go addItem:NSMenuItem.separatorItem];
     NSArray *toolTitles = @[@"搜索对话与命令…", @"常用提示词…", @"研究摘录…", @"导出对话…", @"服务器终端…"];
     NSArray *toolActions = @[@"search", @"prompts", @"marks", @"export", @"terminal"];
-    NSArray *toolKeys = @[@"p", @"/", @"b", @"e", @"t"];
+    NSArray *toolKeys = @[@"P", @"?", @"B", @"E", @"t"];
     for (NSUInteger idx = 0; idx < toolActions.count; idx++) {
         NSMenuItem *item = [go addItemWithTitle:toolTitles[idx] action:@selector(goToWorkspace:)
             keyEquivalent:toolKeys[idx]];
         item.target = self;
         item.representedObject = toolActions[idx];
         item.keyEquivalentModifierMask = NSEventModifierFlagCommand |
-            (idx == 4 ? NSEventModifierFlagOption : (idx == 1 ? 0 : NSEventModifierFlagShift));
+            (idx == 4 ? NSEventModifierFlagOption : NSEventModifierFlagShift);
     }
 
     BOOL installed = [self monitorApplication] != nil;

@@ -19,7 +19,7 @@ export const chatToolMessages = {
   "移除此摘录和批注？原对话会保留。":"Remove this highlight and its note? The original chat will be kept.",
   "已移除摘录":"Highlight removed", "定位原文":"Go to source", "引用到草稿":"Quote in draft",
   "搜索摘录、批注或标签":"Search highlights, notes or tags", "选择摘录":"Select highlight",
-  "没有匹配的摘录":"No matching highlights", "在回答下方点书签，保存第一条研究摘录。":"Use the bookmark below a reply to save your first highlight.",
+  "没有匹配的摘录":"No matching highlights", "在回答的「更多操作」中选择「保存摘录」。":"Choose Save highlight from More actions below a reply.",
   "全选":"Select all", "清空选择":"Clear selection", "包含提问":"Include questions",
   "导出对话":"Export chat", "当前对话还没有可导出的内容。":"This chat has nothing to export yet.",
   "仅导出勾选的正文，不含工具日志和附件。":"Export selected text only. Tool logs and attachments are excluded.",

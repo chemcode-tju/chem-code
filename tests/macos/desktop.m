@@ -1,6 +1,7 @@
 // Exercise the actual AppKit shutdown handshake without a visible window or Python workspace.
 #import "../../apps/macos/ChemCode.h"
 #import "../../apps/macos/WorkerPaths.h"
+#import <Carbon/Carbon.h>
 
 @interface ReopenProbe : ChemCode
 @property(nonatomic) NSUInteger restarts;
@@ -40,9 +41,36 @@ static void checkReopen(void) {
 @interface StartupTest : ChemCode
 @property(nonatomic) BOOL sawTimeout;
 @property(nonatomic) BOOL sawExit;
+@property(nonatomic, copy) NSString *receivedCommand;
 @end
 
 @implementation StartupTest
+
+- (void)runDesktopCommand:(NSString *)command fallbackPath:(NSString *)fallbackPath {
+    self.receivedCommand = command;
+}
+
+- (void)checkMenuKeys {
+    [self installMenus];
+    // Synthetic NSEvents pass literal menu equivalents. Keep Shift explicit
+    // instead of depending on the active input source for letter case.
+    for (NSArray *row in @[
+        @[@"/", @"shortcuts", @(NSEventModifierFlagCommand), @(kVK_ANSI_Slash)],
+        @[@"?", @"prompts", @(NSEventModifierFlagCommand | NSEventModifierFlagShift), @(kVK_ANSI_Slash)],
+        @[@"P", @"search", @(NSEventModifierFlagCommand | NSEventModifierFlagShift), @(kVK_ANSI_P)],
+        @[@"B", @"marks", @(NSEventModifierFlagCommand | NSEventModifierFlagShift), @(kVK_ANSI_B)],
+        @[@"E", @"export", @(NSEventModifierFlagCommand | NSEventModifierFlagShift), @(kVK_ANSI_E)],
+    ]) {
+        self.receivedCommand = nil;
+        NSEvent *key = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+            modifierFlags:[row[2] unsignedIntegerValue] timestamp:0 windowNumber:0 context:nil
+            characters:row[0] charactersIgnoringModifiers:row[0] isARepeat:NO keyCode:[row[3] unsignedShortValue]];
+        if (![NSApp.mainMenu performKeyEquivalent:key] || ![self.receivedCommand isEqual:row[1]]) {
+            NSLog(@"%@ selected %@, expected %@", row[0], self.receivedCommand, row[1]);
+            exit(17);
+        }
+    }
+}
 
 - (void)checkWindowTitle {
     self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 680, 480)
@@ -108,6 +136,7 @@ static void checkReopen(void) {
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     checkReopen();
     [self checkWindowTitle];
+    [self checkMenuKeys];
     NSArray *login = @[@"/login/tools", @"/opt/homebrew/bin", @"/usr/bin"];
     NSString *standard = ChemWorkerPath(@{@"PATH":@"/usr/bin:/bin"}, @"/test", login);
     NSString *custom = ChemWorkerPath(@{@"PATH":@"/chosen/bin:/bin"}, @"/test", login);

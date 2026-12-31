@@ -66,6 +66,20 @@ try {
   const desktop=await workspace(1440,"zh-CN",source,"light");
   const original="保留我已有的草稿";
   await el(draft).fill(original);
+  await page.keyboard.press("Control+/");
+  await visible("#keyboard-help[open]");
+  const commands = await el("#keyboard-list dt").allTextContents();
+  for (const label of ["研究摘录","导出对话","常用提示词","键盘快捷键"]) {
+    assert.equal(commands.filter(name => name === label).length, 1);
+  }
+  await page.keyboard.press("Escape");
+  await el("#keyboard-help").waitFor({state:"hidden"});
+  for (const [keys, target] of [["Control+Shift+B","marks"],["Control+Shift+E","export"]]) {
+    await page.keyboard.press(keys);
+    await visible(tab(target)+'[aria-pressed="true"]');
+    await close();
+  }
+  assert.equal(await el(draft).inputValue(),original);
   await page.keyboard.press("Control+Shift+P");
   await visible("[data-command]");
   await screenshot("commands-1440");

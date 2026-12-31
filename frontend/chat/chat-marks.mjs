@@ -141,7 +141,7 @@ export function mountMarks(ctx,{turn}={}) {
           </span><span class="hit-meta">${item.project?data(item.project):""}<time>${esc(stamp(item.modified_at))}</time></span>
         </button>
         ${glyph('data-source-mark="'+esc(item.id)+'"',"arrow-right","定位原文")}
-        </div>`).join("") || empty(items.length?"没有匹配的摘录":"在回答下方点书签，保存第一条研究摘录。","bookmark");
+        </div>`).join("") || empty(items.length?"没有匹配的摘录":"在回答的「更多操作」中选择「保存摘录」。","bookmark");
       update();
     }
     field.oninput=draw;filter.onchange=draw;

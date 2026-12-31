@@ -728,6 +728,7 @@ $("conversation").addEventListener("click", async (event) => {
 sidebar.sync();
 installShortcuts({
   find:() => chatTools.open("search",{current:true}),
+  exportChat:() => chatTools.open("export"),
   inChat:router.inChat,
   research:secondary.researchShortcut,
 });
@@ -844,6 +845,10 @@ globalThis.__chemDesktopCommand = (command, choice) => {
   }
   if (command === "settings") {
     settingsDialog.open("appearance", state.sessionId);
+    return true;
+  }
+  if (command === "shortcuts") {
+    $("shortcuts-entry").click();
     return true;
   }
   if (["search","prompts","marks","export"].includes(command)) {

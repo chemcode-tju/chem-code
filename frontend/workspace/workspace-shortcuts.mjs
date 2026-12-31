@@ -13,7 +13,7 @@ function formatted(binding) {
 }
 
 /** Both the key map and the help sheet read each control's aria-keyshortcuts. */
-export function installShortcuts({find, research, inChat}) {
+export function installShortcuts({find, exportChat, research, inChat}) {
   const dialog = $("keyboard-help");
   const modifier = mac ? "Meta+" : "Control+";
   const searchable = () => !$("chat-search").hidden;
@@ -22,6 +22,8 @@ export function installShortcuts({find, research, inChat}) {
     ["chat-search", "搜索对话与命令", searchable],
     ["chat-scroll", "在对话中查找", () => searchable() && inChat(), find],
     ["prompt-upload", "常用提示词", searchable],
+    ["marks-entry", "研究摘录", searchable],
+    ["conversation", "导出对话", () => searchable() && inChat() && !$("conversation").hidden, exportChat],
     ["sidebar-toggle", "展开或收起侧栏"],
     ["tools-toggle", "切换研究面板", inChat],
     ["navigate-back", "后退"],
