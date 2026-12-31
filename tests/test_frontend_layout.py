@@ -55,14 +55,47 @@ def test_bookmarked_assets_resolve_without_mixing_import_roots(settings_factory)
             reply = client.get(f"/assets/{old}")
             assert reply.status_code == 200 and reply.url.path == f"/assets/{new}"
             assert reply.content == (WEB_DIRECTORY / new).read_bytes()
-        assert client.get("/assets/structure/parser.js").content == (
-            WEB_DIRECTORY / "viewers/structure/parser.js"
-        ).read_bytes()
-        assert client.get("/assets/automation/index.html", follow_redirects=False).headers[
-            "location"
-        ] == "/settings#automation"
+        assert (
+            client.get("/assets/structure/parser.js").content
+            == (WEB_DIRECTORY / "viewers/structure/parser.js").read_bytes()
+        )
+        assert (
+            client.get("/assets/automation/index.html", follow_redirects=False).headers["location"]
+            == "/settings#automation"
+        )
         assert client.get("/assets/%2e%2e/pyproject.toml").status_code == 404
         assert client.post("/assets/theme.css").status_code == 405
+
+
+def test_real_flat_files_take_priority_over_compatibility_redirects(tmp_path: Path) -> None:
+    """A running old UI or a newer module with the same basename must keep its import graph."""
+    for name in ("projects", "settings", "automation", "structure"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "structure/parser.js").write_bytes(b"original parser")
+    (tmp_path / "app.mjs").write_bytes(b"root")
+    (tmp_path / "settings/app.mjs").write_bytes(b"child")
+    (tmp_path / "settings/common.css").write_bytes(b"settings")
+    (tmp_path / "projects/common.css").write_bytes(b"projects")
+    (tmp_path / "projects/frame.mjs").write_bytes(b"moved")
+    (tmp_path / "automation/index.html").write_bytes(b"old entry")
+    for modular in (False, True):
+        if modular:
+            viewer = tmp_path / "viewers/structure/index.html"
+            viewer.parent.mkdir(parents=True)
+            viewer.touch()
+        app = FastAPI()
+        app.mount("/assets", WorkspaceAssets(tmp_path))
+        with TestClient(app, follow_redirects=False) as client:
+            assert client.get("/assets/app.mjs").content == b"root"
+            assert client.get("/assets/structure/parser.js").content == b"original parser"
+            assert client.get("/assets/settings/app.mjs").content == b"child"
+            assert client.get("/assets/common.css").status_code == 404
+            assert client.get("/assets/automation/index.html").content == b"old entry"
+            moved = client.head("/assets/frame.mjs")
+            if modular:
+                assert moved.headers["location"] == "/assets/projects/frame.mjs"
+            else:
+                assert moved.status_code == 404
 
 
 def test_replaced_asset_never_reuses_metadata_only_cache(tmp_path: Path) -> None:
@@ -88,9 +121,12 @@ def test_replaced_asset_never_reuses_metadata_only_cache(tmp_path: Path) -> None
         assert updated.status_code == 200
         assert updated.headers["etag"] != etag
         assert updated.content == source.read_bytes()
-        assert client.get(
-            "/app.mjs", headers={"If-Modified-Since": first.headers["last-modified"]}
-        ).status_code == 200
+        assert (
+            client.get(
+                "/app.mjs", headers={"If-Modified-Since": first.headers["last-modified"]}
+            ).status_code
+            == 200
+        )
         partial = client.get("/app.mjs", headers={"Range": "bytes=0-5"})
         assert partial.status_code == 206 and partial.content == b"export"
         assert client.get("/app.mjs", headers={"If-None-Match": "*"}).status_code == 304

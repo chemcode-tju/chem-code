@@ -25,6 +25,26 @@ _COMPONENTS = (
 )
 
 
+def _legacy_aliases(directory: Path) -> dict[str, str]:
+    """Only a unique component may stand in for a missing flat file from v0.2."""
+    reserved = {entry.name for entry in directory.iterdir()}
+    aliases: dict[str, str] = {}
+    for component in _COMPONENTS:
+        for item in (directory / component).glob("*"):
+            if item.name in reserved or item.suffix not in {".mjs", ".css", ".js", ".svg"}:
+                continue
+            if not item.is_file():
+                continue
+            if item.name in aliases:
+                del aliases[item.name]
+                reserved.add(item.name)
+            else:
+                aliases[item.name] = f"/assets/{component}/{item.name}"
+    if not (directory / "automation/index.html").is_file():
+        aliases["automation/index.html"] = "/settings#automation"
+    return aliases
+
+
 def _content_tag(path: Path) -> str:
     with path.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256")
@@ -37,14 +57,10 @@ class WorkspaceAssets(StaticFiles):
     def __init__(self, directory: Path) -> None:
         super().__init__(directory=directory)
         # A shared worker may still own a complete copy of the previous release.
-        self.modular = (directory / "viewers" / "structure" / "index.html").is_file()
-        self.viewer = directory / ("viewers" if self.modular else "") / "structure" / "index.html"
-        self.redirects = {
-            item.name: f"/assets/{component}/{item.name}"
-            for component in _COMPONENTS
-            for item in (directory / component).glob("*")
-            if item.suffix in {".mjs", ".css", ".js", ".svg"} and item.is_file()
-        }
+        modular = (directory / "viewers/structure/index.html").is_file()
+        self.viewer = directory / ("viewers" if modular else "") / "structure/index.html"
+        self.redirects = _legacy_aliases(directory) if modular else {}
+        self.alias_viewer = modular and not (directory / "structure").is_dir()
 
     def file_response(
         self,
@@ -61,12 +77,10 @@ class WorkspaceAssets(StaticFiles):
         # Keep StaticFiles' method and path checks for everything outside the old URL set.
         if scope["method"] in {"GET", "HEAD"}:
             normalized = path.replace("\\", "/")
-            if normalized == "automation/index.html":
-                return RedirectResponse("/settings#automation")
             if normalized in self.redirects:
                 return RedirectResponse(self.redirects[normalized])
             if (
-                self.modular
+                self.alias_viewer
                 and normalized.startswith("structure/")
                 and ".." not in normalized.split("/")
             ):
