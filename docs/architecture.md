@@ -77,3 +77,14 @@ Chem Code 是本地优先的模块化单体。普通桌面用户打开一套工�
 - [Mac 启动与菜单](../tests/macos/desktop.m)、[Windows 主进程事件](../tests/windows-shell.test.mjs)、[Windows 助手](../tests/test_windows_monitor.py)
 - [接续隔离](../tests/test_continuation_isolation.py)、[批次](../tests/test_batch_continuation.py)、[退出后交付](../tests/test_desktop_continuation.py)
 - [Mac 构建](../apps/macos/README.md)、[Windows 构建](../apps/windows/README.md)、[可选服务部署](../DEPLOYMENT.md)
+
+### Windows 终端退出回归
+
+普通单元测试可检查主进程调用顺序。要复现 Electron 在父窗口销毁时连带关闭子窗口的行为，还需在 Windows 上运行一次[实窗测试](../tests/windows-terminal-electron.cjs)。准备好解压的应用、Node.js 和可由 Node 加载的 `playwright-core`，在仓库根目录用 PowerShell 运行以下命令。
+
+```powershell
+$env:CHEM_CODE_TEST_EXECUTABLE = 'C:\测试\Chem Code\Chem Code.exe'
+node tests/windows-terminal-electron.cjs
+```
+
+测试使用临时工作区和本地端口，模拟终端目标、WebSocket 与断开确认。取消退出后要在原连接继续收发，主窗口与后台都应保留。单独关闭主窗口后，终端应仍能访问同一个服务。确认断开后才能结束服务。此检查不连接真实 SSH 主机。
