@@ -338,7 +338,11 @@ function mount(map, previous) {
     else if(btn.hasAttribute('data-reset-card')) resetCard(btn.closest('[data-vertex]').dataset.vertex);
     else if(btn.hasAttribute('data-branch')) toggle(btn.dataset.branch);
     else if(btn.dataset.command) command(btn.dataset.command);
-    else if(btn.hasAttribute('data-zoom')) Number(btn.dataset.zoom)?zoomBy(1.25**Number(btn.dataset.zoom)):zoom(1);
+    else if(btn.hasAttribute('data-zoom')) {
+      const steps=Number(btn.dataset.zoom);
+      if(steps) zoomBy(1.25**steps);
+      else zoom(1);
+    }
     else if(btn.matches('.map-node')) choose(btn.closest('[data-vertex]').dataset.vertex);
   });
   view.onpointerover=e=>{if(e.pointerType!=='touch') {const el=e.target.closest('[data-vertex]');mark(el?.dataset.vertex || (interacted?active:null));}};

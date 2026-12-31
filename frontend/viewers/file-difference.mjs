@@ -137,7 +137,9 @@ export function changeWindow(model,index,offset=0,onlyChanges=false) {
   // Keep small inputs in view as a whole, while retaining a bounded number of DOM rows for logs.
   const whole=model.rows.length<=250 && change.end-change.start<=step;
   let start=whole?0:from,end=whole?model.rows.length:to;
-  for (let i=0;!onlyChanges && i<3 && model.rows[start-1]?.kind==='same';i++) start--;
-  for (let i=0;!onlyChanges && i<3 && model.rows[end]?.kind==='same';i++) end++;
+  if (!onlyChanges) {
+    for (let i=0;i<3 && model.rows[start-1]?.kind==='same';i++) start--;
+    for (let i=0;i<3 && model.rows[end]?.kind==='same';i++) end++;
+  }
   return {start,end,from,to,first:change.start,last:change.end,step,whole};
 }
