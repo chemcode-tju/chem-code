@@ -384,6 +384,43 @@ async def test_quota_wait_release_consumed_once(cluster):
     )
 
 
+async def test_each_revision_reads_one_host_list_and_each_input_once(cluster, monkeypatch) -> None:
+    plans, context, tmp = cluster
+    session = context.session_id
+    structure = str(uuid4())
+    plans.chat.save(session, "structures", structure, {"id": structure})
+    load = plans.chat.load
+    available = ["test"]
+    lookups = []
+
+    def hosts() -> list[str]:
+        lookups.append("hosts")
+        return list(available)
+
+    def record(session_id: str, kind: str, identifier: str) -> dict:
+        if kind == "structures":
+            lookups.append(identifier)
+        return load(session_id, kind, identifier)
+
+    monkeypatch.setattr(plans.slurm, "hosts", hosts)
+    monkeypatch.setattr(plans.chat, "load", record)
+    nodes = [
+        job(tmp, f"fit_{index}") | {"inputs": {"slab": {"structure_id": structure}}}
+        for index in range(100)
+    ]
+    request = PlanDraft(title="Cu", goal="labels", nodes=nodes)
+    plan = await plans.draft(request, context)
+    assert lookups.count("hosts") == 1
+    assert lookups.count(structure) == 1
+    available.clear()
+    edit = request.model_copy(update={"plan_id": plan["id"], "expected_revision": 1})
+    with pytest.raises(AgentError) as exc:
+        await plans.draft(edit, context)
+    assert exc.value.code == "job_host_unknown"
+    assert lookups.count("hosts") == 2
+    assert load(session, "plans", plan["id"])["revision"] == 1
+
+
 async def test_generic_job_extension_is_idempotent(cluster):
     plans, context, tmp = cluster
     token = auto_queue.set("low")

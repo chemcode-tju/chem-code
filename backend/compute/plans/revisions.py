@@ -13,12 +13,38 @@ from chemistry_agent.compute.plans.models import (
 )
 from chemistry_agent.core.errors import AgentError
 from chemistry_agent.knowledge.memory.capture import safely_capture_plan
-from chemistry_agent.monitoring.events import (
-    utc_now,
-)
+from chemistry_agent.monitoring.events import utc_now
 
 if TYPE_CHECKING:
     from chemistry_agent.compute.plans.service import CalculationPlans
+
+
+def _validate_nodes(
+    plans: "CalculationPlans", session: str, nodes: list[PlanNode], queue: str | None
+) -> None:
+    """Read local authorizations and referenced inputs once per revision, never across edits."""
+    hosts = set(plans.slurm.hosts()) if any(n.job or n.execution_host for n in nodes) else set()
+    checked: set[str] = set()
+    for node in nodes:
+        if node.calculation:
+            raise AgentError("legacy_backend_removed", "请使用 task/job 节点执行计算。", 410)
+        if node.execution_host and node.execution_host not in hosts:
+            raise AgentError("job_host_unknown", "请先登记研究步骤使用的 SSH 服务器。", 422)
+        for reference in node.inputs.values():
+            if reference.structure_id:
+                key = str(reference.structure_id)
+                if key not in checked:
+                    plans.chat.load(session, "structures", key)
+                    checked.add(key)
+        job = node.job
+        if not job:
+            continue
+        if job.adopted:
+            raise AgentError("use_job_adopt", "已有作业请用 calculation_job_adopt 登记。", 422)
+        if job.host not in hosts:
+            raise AgentError("job_host_unknown", "请先登记 SSH 服务器。", 422)
+        if queue and job.resources.queue != queue:
+            raise AgentError("wrong_queue", f"本轮只授权 {queue} 队列。", 422)
 
 
 async def draft(plans: "CalculationPlans", args: PlanDraft, context: ToolContext) -> dict:
@@ -29,12 +55,13 @@ async def draft(plans: "CalculationPlans", args: PlanDraft, context: ToolContext
             422,
         )
     session, identifier = context.session_id, str(args.plan_id or uuid4())
-    if auto_queue.get() and not args.plan_id:
+    queue = auto_queue.get()
+    if queue and not args.plan_id:
         identifier = str(
             uuid5(NAMESPACE_URL, f"plan:{session}:{auto_request.get() or context.run_id}")
         )
     async with plans.lock(session, identifier):
-        if auto_queue.get() and not args.plan_id:
+        if queue and not args.plan_id:
             path = plans.chat.directory(session, "plans") / f"{identifier}.json"
             if path.is_file():
                 return plans.public(plans.chat.load(session, "plans", identifier))
@@ -45,24 +72,7 @@ async def draft(plans: "CalculationPlans", args: PlanDraft, context: ToolContext
             raise AgentError(
                 "plan_revision_conflict", "方案已确认或版本已变化，请读取当前方案。", 409
             )
-        queue = auto_queue.get()
-        for node in args.nodes:
-            if node.execution_host and node.execution_host not in plans.slurm.hosts():
-                raise AgentError("job_host_unknown", "请先登记研究步骤使用的 SSH 服务器。", 422)
-            for reference in node.inputs.values():
-                if reference.structure_id:
-                    plans.chat.load(session, "structures", str(reference.structure_id))
-            if node.job:
-                if node.job.adopted:
-                    raise AgentError(
-                        "use_job_adopt", "已有作业请用 calculation_job_adopt 登记。", 422
-                    )
-                if node.job.host not in plans.slurm.hosts():
-                    raise AgentError("job_host_unknown", "请先登记 SSH 服务器。", 422)
-                if queue and node.job.resources.queue != queue:
-                    raise AgentError("wrong_queue", f"本轮只授权 {queue} 队列。", 422)
-            if node.calculation:
-                raise AgentError("legacy_backend_removed", "请使用 task/job 节点执行计算。", 410)
+        _validate_nodes(plans, session, args.nodes, queue)
         previous = {node["id"]: node for node in old["nodes"]} if old else {}
         nodes = [node.stored_record(previous.get(node.id)) for node in args.nodes]
         changed = [node["id"] for node in nodes if previous.get(node["id"]) != node]
@@ -167,17 +177,7 @@ async def extend(plans: "CalculationPlans", args: PlanExtension, context: ToolCo
         ]
         validated = PlanDraft(title=plan["title"], goal=plan["goal"], nodes=previous + requested)
         additions = validated.nodes[len(previous) :]
-        for node in additions:
-            if node.execution_host and node.execution_host not in plans.slurm.hosts():
-                raise AgentError("job_host_unknown", "未登记此服务器。", 422)
-            if node.job and node.job.adopted:
-                raise AgentError("use_job_adopt", "已有作业请用 calculation_job_adopt 登记。", 422)
-            if node.job and node.job.resources.queue != plan["auto_queue"]:
-                raise AgentError("wrong_queue", "后续任务沿用已授权队列。", 422)
-            if node.job and node.job.host not in plans.slurm.hosts():
-                raise AgentError("job_host_unknown", "未登记此服务器。", 422)
-            if node.calculation:
-                raise AgentError("legacy_backend_removed", "请使用 task/job 节点执行计算。", 410)
+        _validate_nodes(plans, session, additions, plan["auto_queue"])
         plans.chat.save(session, "plan_versions", str(uuid4()), plan)
         plan["nodes"].extend(node.stored_record() for node in additions)
         plan["runtime"].update({node.id: {"status": "pending"} for node in additions})
