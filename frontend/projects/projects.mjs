@@ -124,6 +124,24 @@ export function createProjectNavigation({api, state, selectSession, newConversat
     $('message-input').placeholder = t(isLead ? '向主对话更新进展或分派任务…' : '输入研究问题…');
   }
 
+  // History may paint before the project list. Only name links owned by this project.
+  function syncReportLinks() {
+    const rows = $("conversation").querySelectorAll("[data-project-thread]");
+    if (!rows.length) return;
+    const threads = new Map(activeProject()?.threads?.map(item => [item.id, item.title]));
+    for (const button of rows) {
+      const name = threads.get(button.dataset.projectThread);
+      const label = name || t("子任务");
+      const hint = [t("查看子任务"),name].filter(Boolean).join(" · ");
+      const caption = button.querySelector("span");
+      if (caption && caption.textContent !== label) caption.textContent = label;
+      if (button.title !== hint) {
+        button.title = hint;
+        button.setAttribute("aria-label",hint);
+      }
+    }
+  }
+
   function render() {
     selected = state.sessionId ? activeProject()?.id || '' : state.draftProject || '';
     // The initial session and sidebar list can arrive in either order.
@@ -135,6 +153,7 @@ export function createProjectNavigation({api, state, selectSession, newConversat
     const empty = accountId === null ? "" :
       `<button type="button" class="load-more" data-create-project>${icon('plus')}${t('新建项目')}</button>`;
     renderList($("project-list"), projects.map(folder).join("") || empty);
+    syncReportLinks();
     context();
   }
 
@@ -232,7 +251,7 @@ export function createProjectNavigation({api, state, selectSession, newConversat
     if (projectId && version === state.accountVersion) expanded.add(projectId);
   }
   return {
-    accept, render, reset, assign, fixedTitle, context, poll:dialog.poll,
+    accept, render, reset, assign, fixedTitle, context, syncReportLinks, poll:dialog.poll,
     get ready() { return accountId !== null; },
     get inventory() { return inventory; },
     get current() { return activeProject(); },

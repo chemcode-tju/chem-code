@@ -114,7 +114,8 @@ function windowLink(id) {
 /** A thread update is a chat message, separate from plan progress and convergence. */
 export function threadReportLink(id) {
   return `<div class="project-report-actions">
-    <button type="button" class="quiet-button" data-project-thread="${esc(id)}">${icon('chat')}${t('查看子任务')}</button>
+    <button type="button" class="quiet-button" data-project-thread="${esc(id)}"
+      aria-label="${t('查看子任务')}" title="${t('查看子任务')}">${icon('chat')}<span data-no-i18n>${t('子任务')}</span></button>
     ${windowLink(id)}
   </div>`;
 }

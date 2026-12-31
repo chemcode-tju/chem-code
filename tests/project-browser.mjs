@@ -160,8 +160,12 @@ try {
   await page.goto(origin);
   await unavailable;
   await visible('#conversation [data-project-thread]');
+  const subtaskLink=el('#conversation [data-project-thread]').first();
+  assert.equal((await subtaskLink.innerText()).trim(),'子任务');
   await focus();
   await visible('#project-open');
+  assert.equal((await subtaskLink.innerText()).trim(),thread.title);
+  assert.equal(await subtaskLink.getAttribute('aria-label'),'查看子任务 · '+thread.title);
   assert.equal(await el('[data-session]').first().getAttribute('data-session'),lead);
   assert.ok(await el('#location-choices').isHidden());
   await click('#chat-summary-toggle');

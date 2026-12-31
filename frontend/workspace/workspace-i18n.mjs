@@ -14,7 +14,7 @@ export const workspaceMessages = {
   "对话命令":"Chat commands", "引用文件或成员":"Mention a file or agent",
   "对话消息":"Chat messages", "正在读取会话…":"Loading chats…",
   "今天想研究什么？":"What would you like to research?", "从哪里开始研究？":"Where should we start?",
-  "输入研究问题":"Enter a research question", "查看命令":"Commands",
+  "输入研究问题":"Enter a research question", "命令":"Commands",
   "选择已变化，请重新选择。":"The options changed. Choose again.",
   "粘贴内容超过输入上限，可改为上传文件。":"This text is too long. Attach it as a file instead.",
   "添加附件或工具":"Add files or tools", "浏览工作区文件":"Browse workspace files",

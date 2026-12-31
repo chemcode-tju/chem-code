@@ -139,7 +139,8 @@ export function createReportDialog(save) {
 }
 
 const toolIcons={report:'book-open',progress:'timeline',cancel:'stop',retry:'refresh',chat:'chat'};
-const action=(name,label,disabled=false)=>`<button type="button" class="quiet-button" data-cont-action="batch-${name}"${disabled?' disabled':''}>${icon(toolIcons[name])}${t(label)}</button>`;
+const action=(name,label,disabled=false,hint=label)=>`<button type="button" class="quiet-button"
+    title="${esc(t(hint))}" aria-label="${esc(t(hint))}" data-cont-action="batch-${name}"${disabled?' disabled':''}>${icon(toolIcons[name])}${t(label)}</button>`;
 
 export function batchStatus(batch, now=Date.now()/1000) {
   const {status,done,total,report_after:after}=batch;
@@ -155,11 +156,11 @@ export function reportRow(batch,stale=false) {
   const {timed,label}=batchStatus(batch);
   const detail=batch.detail!==`已结束 ${done}/${total} 个作业` ? batch.detail : '';
   const actions=[];
-  if (batch.report_id) actions.push(action('report','查看批次报告'));
-  else if (batch.progress_id) actions.push(action('progress','查看进展'));
+  if (batch.report_id) actions.push(action('report','批次报告',false,'查看批次报告'));
+  else if (batch.progress_id) actions.push(action('progress','最新进展',false,'查看进展'));
   if (['watching','collecting'].includes(status)) actions.push(action('cancel','停止等候',stale));
   if (failed) actions.push(action('retry','重试汇报',stale));
-  if (delivered || status==='running') actions.push(action('chat','打开主对话'));
+  if (delivered || status==='running') actions.push(action('chat','主对话',false,'打开主对话'));
   const members=new Map((batch.members || []).map(row=>[row.job_id,row]));
   const submitted=batch.members?.some(member=>member.submitted);
   const details=ids.map(job=>{

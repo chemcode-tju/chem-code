@@ -24,7 +24,7 @@ export const continuationMessages = {
   "核对后由主对话接着处理。需要批准时会等待你的回复。":"The main chat resumes after verification and waits for any approvals you need to give.",
   "暂停接续不取消作业，也不改变方案原有的等待条件或定时任务。":"Pausing follow-up leaves running jobs, plan waits and schedules unchanged.",
   "监控助手":"Monitor helper",
-  "查看队列":"View queue",
+  "队列":"Queue",
   "项目作业与接续记录":"Project jobs and follow-up history",
   "接续视图":"Follow-up views",
   "已登记":"Registered",

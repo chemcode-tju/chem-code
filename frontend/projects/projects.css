@@ -68,19 +68,20 @@ html[data-native-toolbar="1"] #project-open .icon:last-child {display:block;}
   background:var(--accent);box-shadow:0 0 0 2px var(--surface);
 }
 .project-report-actions {
-  display:flex;gap:2px;align-items:center;margin-block-start:8px;
+  display:flex;align-items:center;gap:4px 6px;margin:4px 0 0 -6px;
   color:var(--muted);
 }
-.project-report-actions .quiet-button {color:var(--text);background:var(--control-fill);}
-.project-report-actions .quiet-button:hover {background:var(--selected);}
-.project-report-actions .icon {width:15px;height:15px;}
-.project-report-actions.batch-actions {flex-wrap:wrap;gap:4px 6px;margin:4px 0 0 -6px;}
-.batch-actions .quiet-button {
-  display:inline-flex;gap:5px;align-items:center;min-height:28px;padding:3px 6px;
+.project-report-actions.batch-actions {flex-wrap:wrap;}
+.project-report-actions .quiet-button {
+  display:inline-flex;gap:5px;align-items:center;min-height:28px;min-width:0;padding:3px 6px;
   font-size:var(--font-size-secondary);font-weight:400;background:transparent;color:var(--secondary-ink);
 }
-.batch-actions .quiet-button:is(:hover,:focus-visible) {background:var(--hover);color:var(--text);}
-.batch-actions .icon {width:var(--icon-inline);height:var(--icon-inline);}
+.project-report-actions [data-project-thread] span {
+  min-width:0;max-width:36em;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;text-align:start;
+}
+.project-report-actions .quiet-button:is(:hover,:focus-visible) {background:var(--hover);color:var(--text);}
+.project-report-actions .icon {flex:none;width:var(--icon-inline);height:var(--icon-inline);}
+.project-report-actions .icon-button {width:28px;height:28px;flex:none;}
 #project-dialog {
   width:min(560px,calc(100vw - 32px));padding:0;overflow:auto;
   max-height:calc(100dvh - 32px);overscroll-behavior:contain;

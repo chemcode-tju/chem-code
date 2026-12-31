@@ -467,6 +467,7 @@ const conversation = createConversationView({
   api, state, markdown, toast, sync:syncChat, appendDraft, roster:() => chatModels?.mentionable || [],
   isFinal:event => progressFeed.isFinal(event),
   onTurns() {
+    projectNavigation.syncReportLinks();
     batchNotices.sync();
     chatBranches.render();
     chatTools.sync();
